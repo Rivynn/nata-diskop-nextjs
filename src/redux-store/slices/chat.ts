@@ -26,6 +26,7 @@ export const chatSlice = createSlice({
     },
     addNewChat: (state, action) => {
       const { id } = action.payload
+
       state.contacts.find(contact => {
         if (contact.id === id && !state.chats.find(chat => chat.userId === contact.id)) {
           state.chats.unshift({

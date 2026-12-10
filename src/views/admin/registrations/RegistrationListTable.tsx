@@ -1,8 +1,7 @@
-
 'use client'
 
 // React Imports
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -20,6 +19,8 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import Divider from '@mui/material/Divider'
 import Checkbox from '@mui/material/Checkbox'
+import Box from '@mui/material/Box'
+import InputAdornment from '@mui/material/InputAdornment'
 import type { TextFieldProps } from '@mui/material/TextField'
 
 // Third-party Imports
@@ -37,11 +38,7 @@ import {
   useReactTable
 } from '@tanstack/react-table'
 
-import type {
-  ColumnDef,
-  FilterFn
-} from '@tanstack/react-table'
-
+import type { ColumnDef, FilterFn, Table } from '@tanstack/react-table'
 import type { RankingInfo } from '@tanstack/match-sorter-utils'
 
 // Type Imports
@@ -55,6 +52,7 @@ import type {
 } from '@/types/apps/registrationTypes'
 
 // Component Imports
+import TableFilters from './TableFilters'
 import OptionMenu from '@core/components/option-menu'
 import TablePaginationComponent from '@components/TablePaginationComponent'
 import CustomTextField from '@core/components/mui/TextField'
@@ -96,20 +94,24 @@ type RegistrationAction = {
 type RegistrationStatusConfig = {
   color: ThemeColor
   label: string
+  icon: string
 }
 
-type RegistrationListTableProps = {
-  tableData?: TrainingRegistrationTableType[]
-}
-
-type HistoryAction = RegistrationHistoryType['action']
-
-type RegistrationDecision = {
-  action: HistoryAction
+export type RegistrationDecisionPayload = {
+  action: RegistrationHistoryType['action']
   description: string
   newStatus?: RegistrationStatus
   notes?: string
   rejectionReason?: string
+}
+
+type RegistrationListTableProps = {
+  tableData?: TrainingRegistrationTableType[] | null
+  onApplyDecision?: (
+    registrationId: string,
+    decision: RegistrationDecisionPayload
+  ) => Promise<void>
+  onRefresh?: () => Promise<void> | void
 }
 
 type DetailRowProps = {
@@ -127,29 +129,43 @@ const registrationStatusConfig: Record<
 > = {
   pending: {
     color: 'warning',
-    label: 'Menunggu'
+    label: 'Menunggu',
+    icon: 'tabler-clock-hour-4'
   },
   approved: {
     color: 'success',
-    label: 'Disetujui'
+    label: 'Disetujui',
+    icon: 'tabler-circle-check'
   },
   rejected: {
     color: 'error',
-    label: 'Ditolak'
+    label: 'Ditolak',
+    icon: 'tabler-circle-x'
   },
   waitlisted: {
     color: 'info',
-    label: 'Daftar Tunggu'
+    label: 'Daftar Tunggu',
+    icon: 'tabler-hourglass'
   },
   cancelled: {
     color: 'secondary',
-    label: 'Dibatalkan'
+    label: 'Dibatalkan',
+    icon: 'tabler-ban'
   }
+}
+
+const getRegistrationStatusMeta = (
+  status?: string | null
+): RegistrationStatusConfig => {
+  const key = String(status || 'pending')
+    .trim()
+    .toLowerCase() as RegistrationStatus
+  return registrationStatusConfig[key] ?? registrationStatusConfig.pending
 }
 
 const documentStatusConfig: Record<
   RegistrationDocumentType['verificationStatus'],
-  RegistrationStatusConfig
+  { color: ThemeColor; label: string }
 > = {
   pending: {
     color: 'warning',
@@ -165,7 +181,7 @@ const documentStatusConfig: Record<
   }
 }
 
-const historyActionLabels: Record<HistoryAction, string> = {
+const historyActionLabels: Record<RegistrationHistoryType['action'], string> = {
   submitted: 'Pendaftaran Dikirim',
   approved: 'Pendaftaran Disetujui',
   rejected: 'Pendaftaran Ditolak',
@@ -177,7 +193,7 @@ const historyActionLabels: Record<HistoryAction, string> = {
   status_changed: 'Status Diubah'
 }
 
-const historyActionIcons: Record<HistoryAction, string> = {
+const historyActionIcons: Record<RegistrationHistoryType['action'], string> = {
   submitted: 'tabler-send',
   approved: 'tabler-circle-check',
   rejected: 'tabler-circle-x',
@@ -193,13 +209,10 @@ const historyActionIcons: Record<HistoryAction, string> = {
 // Helpers
 // ---------------------------------------------------------
 
-const formatDate = (value?: string) => {
+const formatDate = (value?: string | null) => {
   if (!value) return '-'
-
   const date = new Date(value)
-
   if (Number.isNaN(date.getTime())) return '-'
-
   return new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
     month: 'short',
@@ -209,13 +222,10 @@ const formatDate = (value?: string) => {
   }).format(date)
 }
 
-const formatShortDate = (value?: string) => {
+const formatShortDate = (value?: string | null) => {
   if (!value) return '-'
-
   const date = new Date(value)
-
   if (Number.isNaN(date.getTime())) return '-'
-
   return new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
     month: 'short',
@@ -231,10 +241,6 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;')
 
-// ---------------------------------------------------------
-// Fuzzy Filter
-// ---------------------------------------------------------
-
 const fuzzyFilter: FilterFn<TrainingRegistrationTableType> = (
   row,
   _columnId,
@@ -242,7 +248,6 @@ const fuzzyFilter: FilterFn<TrainingRegistrationTableType> = (
   addMeta
 ) => {
   const searchValue = String(value ?? '').trim().toLowerCase()
-
   if (!searchValue) return true
 
   const registration = row.original
@@ -256,6 +261,7 @@ const fuzzyFilter: FilterFn<TrainingRegistrationTableType> = (
     registration.participant?.email,
     registration.participant?.phone,
     registration.trainingId,
+    registration.trainingCode,
     registration.trainingName,
     registration.trainingBatch,
     registration.registrationStatus,
@@ -266,20 +272,14 @@ const fuzzyFilter: FilterFn<TrainingRegistrationTableType> = (
     .toLowerCase()
 
   const itemRank = rankItem(searchableText, searchValue)
-
   addMeta({ itemRank })
-
   return itemRank.passed
 }
-
-// ---------------------------------------------------------
-// Debounced Input
-// ---------------------------------------------------------
 
 const DebouncedInput = ({
                           value: initialValue,
                           onChange,
-                          debounce = 500,
+                          debounce = 350,
                           ...props
                         }: {
   value: string | number
@@ -305,34 +305,38 @@ const DebouncedInput = ({
       {...props}
       value={value}
       onChange={event => setValue(event.target.value)}
+      slotProps={{
+        input: {
+          startAdornment: (
+            <InputAdornment position='start'>
+              <i className='tabler-search text-lg text-textSecondary' />
+            </InputAdornment>
+          ),
+          ...(props.slotProps?.input ?? {})
+        }
+      }}
     />
   )
 }
 
-// ---------------------------------------------------------
-// Status Chip
-// ---------------------------------------------------------
-
 const RegistrationStatusChip = ({
                                   status
                                 }: {
-  status: RegistrationStatus
+  status?: string | null
 }) => {
-  const config = registrationStatusConfig[status]
+  const config = getRegistrationStatusMeta(status)
 
   return (
     <Chip
       variant='tonal'
       size='small'
-      color={config?.color ?? 'secondary'}
-      label={config?.label ?? status}
+      color={config.color}
+      icon={<i className={`${config.icon} text-sm`} />}
+      label={config.label}
+      sx={{ fontWeight: 600 }}
     />
   )
 }
-
-// ---------------------------------------------------------
-// Participant Avatar
-// ---------------------------------------------------------
 
 const ParticipantAvatar = ({
                              registration
@@ -343,24 +347,15 @@ const ParticipantAvatar = ({
   const name = participant?.fullName || 'Peserta'
 
   if (participant?.avatar) {
-    return (
-      <CustomAvatar
-        src={participant.avatar}
-        size={34}
-      />
-    )
+    return <CustomAvatar src={participant.avatar} size={36} />
   }
 
   return (
-    <CustomAvatar size={34}>
+    <CustomAvatar skin='light' color='primary' size={36} className='font-semibold'>
       {getInitials(name)}
     </CustomAvatar>
   )
 }
-
-// ---------------------------------------------------------
-// Detail Row
-// ---------------------------------------------------------
 
 const DetailRow = ({ label, value }: DetailRowProps) => (
   <div className='flex flex-col sm:flex-row gap-1 sm:gap-4'>
@@ -389,104 +384,63 @@ const DetailRow = ({ label, value }: DetailRowProps) => (
 // ---------------------------------------------------------
 
 const RegistrationListTable = ({
-                                 tableData
+                                 tableData,
+                                 onApplyDecision,
+                                 onRefresh
                                }: RegistrationListTableProps) => {
-  // -------------------------------------------------------
-  // States
-  // -------------------------------------------------------
+  const isMountedRef = useRef(false)
 
   const [data, setData] = useState<TrainingRegistrationTableType[]>(
     tableData ?? []
   )
-
+  const [filteredData, setFilteredData] = useState<
+    TrainingRegistrationTableType[]
+  >(tableData ?? [])
   const [globalFilter, setGlobalFilter] = useState('')
-
-  const [statusFilter, setStatusFilter] = useState<
-    RegistrationStatus | 'all'
-  >('all')
-
-  const [trainingFilter, setTrainingFilter] = useState('all')
-
   const [rowSelection, setRowSelection] = useState({})
-
-  const [selectedRegistrationId, setSelectedRegistrationId] =
-    useState<number | null>(null)
-
+  const [selectedRegistrationId, setSelectedRegistrationId] = useState<
+    string | null
+  >(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-
-  // -------------------------------------------------------
-  // Sync Server Data
-  // -------------------------------------------------------
+  const [busyId, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
-    setData(tableData ?? [])
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const nextData = tableData ?? []
+    setData(nextData)
+    setFilteredData(nextData)
   }, [tableData])
 
-  // -------------------------------------------------------
-  // Selected Registration
-  // -------------------------------------------------------
-
   const selectedRegistration = useMemo(() => {
-    if (selectedRegistrationId === null) return null
-
+    if (!selectedRegistrationId) return null
     return data.find(item => item.id === selectedRegistrationId) ?? null
   }, [data, selectedRegistrationId])
 
-  // -------------------------------------------------------
-  // Training Options
-  // -------------------------------------------------------
-
-  const trainingOptions = useMemo(() => {
-    const trainings = new Map<string, string>()
-
-    data.forEach(registration => {
-      trainings.set(
-        registration.trainingId,
-        registration.trainingName || registration.trainingId
-      )
+  const showSuccessAlert = useCallback(async (title: string, message: string) => {
+    await Swal.fire({
+      title,
+      text: message,
+      icon: 'success',
+      confirmButtonText: 'OK',
+      confirmButtonColor: '#16805A'
     })
+  }, [])
 
-    return Array.from(trainings.entries()).map(([id, name]) => ({
-      id,
-      name
-    }))
-  }, [data])
-
-  // -------------------------------------------------------
-  // Filtered Data
-  // -------------------------------------------------------
-
-  const filteredData = useMemo(() => {
-    return data.filter(registration => {
-      const matchesStatus =
-        statusFilter === 'all' ||
-        registration.registrationStatus === statusFilter
-
-      const matchesTraining =
-        trainingFilter === 'all' ||
-        registration.trainingId === trainingFilter
-
-      return matchesStatus && matchesTraining
+  const showErrorAlert = useCallback(async (message: string) => {
+    await Swal.fire({
+      title: 'Gagal',
+      text: message,
+      icon: 'error',
+      confirmButtonText: 'Tutup'
     })
-  }, [data, statusFilter, trainingFilter])
-
-  // -------------------------------------------------------
-  // Alert Helpers
-  // -------------------------------------------------------
-
-  const showSuccessAlert = useCallback(
-    async (title: string, message: string) => {
-      await Swal.fire({
-        title,
-        text: message,
-        icon: 'success',
-        confirmButtonText: 'OK',
-        confirmButtonColor: '#16805A'
-      })
-    },
-    []
-  )
+  }, [])
 
   const confirmAction = useCallback(
     async ({
@@ -518,72 +472,39 @@ const RegistrationListTable = ({
     []
   )
 
-  // -------------------------------------------------------
-  // Update Registration + History
-  // -------------------------------------------------------
-
-  const updateRegistration = useCallback(
-    (
-      registrationId: number,
-      decision: RegistrationDecision
+  const commitDecision = useCallback(
+    async (
+      registration: TrainingRegistrationTableType,
+      decision: RegistrationDecisionPayload
     ) => {
-      const now = new Date().toISOString()
-
-      setData(previous =>
-        previous.map(registration => {
-          if (registration.id !== registrationId) {
-            return registration
+      if (isMountedRef.current) setBusyId(registration.id)
+      try {
+        if (onApplyDecision) {
+          await onApplyDecision(registration.id, decision)
+        } else {
+          const res = await fetch(
+            `/api/admin/registrations/${encodeURIComponent(registration.id)}/decision`,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(decision)
+            }
+          )
+          const json = await res.json().catch(() => null)
+          if (!res.ok || json?.success === false) {
+            throw new Error(
+              json?.message || 'Gagal memperbarui keputusan pendaftaran.'
+            )
           }
-
-          const history: RegistrationHistoryType = {
-            id:
-              Math.max(
-                0,
-                ...(registration.history ?? []).map(item => item.id)
-              ) + 1,
-            action: decision.action,
-            previousStatus: decision.newStatus
-              ? registration.registrationStatus
-              : undefined,
-            newStatus: decision.newStatus,
-            description: decision.description,
-            notes: decision.notes,
-            changedBy: 1,
-            changedByName: 'Administrator',
-            changedAt: now
-          }
-
-          return {
-            ...registration,
-            registrationStatus:
-              decision.newStatus ?? registration.registrationStatus,
-            reviewedAt:
-              decision.newStatus ? now : registration.reviewedAt,
-            reviewedBy:
-              decision.newStatus ? 1 : registration.reviewedBy,
-            reviewedByName:
-              decision.newStatus
-                ? 'Administrator'
-                : registration.reviewedByName,
-            rejectionReason:
-              decision.rejectionReason ??
-              registration.rejectionReason,
-            adminNotes:
-              decision.action === 'note_added'
-                ? decision.notes
-                : registration.adminNotes,
-            history: [...(registration.history ?? []), history],
-            updatedAt: now
-          }
-        })
-      )
+          await onRefresh?.()
+        }
+      } finally {
+        if (isMountedRef.current) setBusyId(null)
+      }
     },
-    []
+    [onApplyDecision, onRefresh]
   )
-
-  // -------------------------------------------------------
-  // Approve Registration
-  // -------------------------------------------------------
 
   const handleApproveRegistration = useCallback(
     async (registration: TrainingRegistrationTableType) => {
@@ -598,35 +519,30 @@ const RegistrationListTable = ({
 
       const confirmed = await confirmAction({
         title: 'Setujui pendaftaran?',
-        html: `
-          Pendaftaran
-          <strong>${escapeHtml(name)}</strong>
-          untuk pelatihan
-          <strong>${escapeHtml(registration.trainingName || '-')}</strong>
-          akan disetujui.
-        `,
+        html: `Pendaftaran <strong>${escapeHtml(name)}</strong> untuk pelatihan <strong>${escapeHtml(registration.trainingName || '-')}</strong> akan disetujui.`,
         confirmButtonText: 'Ya, setujui'
       })
 
       if (!confirmed) return
 
-      updateRegistration(registration.id, {
-        action: 'approved',
-        description: 'Pendaftaran disetujui oleh administrator',
-        newStatus: 'approved'
-      })
-
-      await showSuccessAlert(
-        'Pendaftaran disetujui',
-        `Pendaftaran ${name} berhasil disetujui.`
-      )
+      try {
+        await commitDecision(registration, {
+          action: 'approved',
+          description: 'Pendaftaran disetujui oleh administrator',
+          newStatus: 'approved'
+        })
+        await showSuccessAlert(
+          'Pendaftaran disetujui',
+          `Pendaftaran ${name} berhasil disetujui.`
+        )
+      } catch (err) {
+        await showErrorAlert(
+          err instanceof Error ? err.message : 'Gagal menyetujui pendaftaran.'
+        )
+      }
     },
-    [confirmAction, updateRegistration, showSuccessAlert]
+    [confirmAction, commitDecision, showSuccessAlert, showErrorAlert]
   )
-
-  // -------------------------------------------------------
-  // Reject Registration
-  // -------------------------------------------------------
 
   const handleRejectRegistration = useCallback(
     async (registration: TrainingRegistrationTableType) => {
@@ -644,10 +560,7 @@ const RegistrationListTable = ({
         inputLabel: 'Alasan Penolakan',
         inputPlaceholder: 'Tuliskan alasan penolakan...',
         inputValidator: value => {
-          if (!value?.trim()) {
-            return 'Alasan penolakan wajib diisi.'
-          }
-
+          if (!value?.trim()) return 'Alasan penolakan wajib diisi.'
           return undefined
         },
         icon: 'warning',
@@ -660,28 +573,28 @@ const RegistrationListTable = ({
       })
 
       const reason = String(result.value ?? '').trim()
-
       if (!result.isConfirmed || !reason) return
 
-      updateRegistration(registration.id, {
-        action: 'rejected',
-        description: 'Pendaftaran ditolak oleh administrator',
-        newStatus: 'rejected',
-        rejectionReason: reason,
-        notes: reason
-      })
-
-      await showSuccessAlert(
-        'Pendaftaran ditolak',
-        'Pendaftaran berhasil ditolak dan alasan telah dicatat.'
-      )
+      try {
+        await commitDecision(registration, {
+          action: 'rejected',
+          description: 'Pendaftaran ditolak oleh administrator',
+          newStatus: 'rejected',
+          rejectionReason: reason,
+          notes: reason
+        })
+        await showSuccessAlert(
+          'Pendaftaran ditolak',
+          'Pendaftaran berhasil ditolak dan alasan telah dicatat.'
+        )
+      } catch (err) {
+        await showErrorAlert(
+          err instanceof Error ? err.message : 'Gagal menolak pendaftaran.'
+        )
+      }
     },
-    [updateRegistration, showSuccessAlert]
+    [commitDecision, showSuccessAlert, showErrorAlert]
   )
-
-  // -------------------------------------------------------
-  // Waitlist Registration
-  // -------------------------------------------------------
 
   const handleWaitlistRegistration = useCallback(
     async (registration: TrainingRegistrationTableType) => {
@@ -689,33 +602,32 @@ const RegistrationListTable = ({
 
       const confirmed = await confirmAction({
         title: 'Masukkan ke daftar tunggu?',
-        html: `
-          Pendaftaran
-          <strong>${escapeHtml(registration.participant?.fullName || 'Peserta')}</strong>
-          akan dipindahkan ke daftar tunggu.
-        `,
+        html: `Pendaftaran <strong>${escapeHtml(registration.participant?.fullName || 'Peserta')}</strong> akan dipindahkan ke daftar tunggu.`,
         confirmButtonText: 'Ya, pindahkan'
       })
 
       if (!confirmed) return
 
-      updateRegistration(registration.id, {
-        action: 'waitlisted',
-        description: 'Pendaftaran dipindahkan ke daftar tunggu',
-        newStatus: 'waitlisted'
-      })
-
-      await showSuccessAlert(
-        'Berhasil dipindahkan',
-        'Pendaftaran sekarang berstatus daftar tunggu.'
-      )
+      try {
+        await commitDecision(registration, {
+          action: 'waitlisted',
+          description: 'Pendaftaran dipindahkan ke daftar tunggu',
+          newStatus: 'waitlisted'
+        })
+        await showSuccessAlert(
+          'Berhasil dipindahkan',
+          'Pendaftaran sekarang berstatus daftar tunggu.'
+        )
+      } catch (err) {
+        await showErrorAlert(
+          err instanceof Error
+            ? err.message
+            : 'Gagal memindahkan ke daftar tunggu.'
+        )
+      }
     },
-    [confirmAction, updateRegistration, showSuccessAlert]
+    [confirmAction, commitDecision, showSuccessAlert, showErrorAlert]
   )
-
-  // -------------------------------------------------------
-  // Cancel Registration
-  // -------------------------------------------------------
 
   const handleCancelRegistration = useCallback(
     async (registration: TrainingRegistrationTableType) => {
@@ -733,10 +645,7 @@ const RegistrationListTable = ({
         inputLabel: 'Alasan Pembatalan',
         inputPlaceholder: 'Tuliskan alasan pembatalan...',
         inputValidator: value => {
-          if (!value?.trim()) {
-            return 'Alasan pembatalan wajib diisi.'
-          }
-
+          if (!value?.trim()) return 'Alasan pembatalan wajib diisi.'
           return undefined
         },
         icon: 'warning',
@@ -749,27 +658,27 @@ const RegistrationListTable = ({
       })
 
       const notes = String(result.value ?? '').trim()
-
       if (!result.isConfirmed || !notes) return
 
-      updateRegistration(registration.id, {
-        action: 'cancelled',
-        description: 'Pendaftaran dibatalkan oleh administrator',
-        newStatus: 'cancelled',
-        notes
-      })
-
-      await showSuccessAlert(
-        'Pendaftaran dibatalkan',
-        'Pembatalan berhasil dicatat dalam riwayat.'
-      )
+      try {
+        await commitDecision(registration, {
+          action: 'cancelled',
+          description: 'Pendaftaran dibatalkan oleh administrator',
+          newStatus: 'cancelled',
+          notes
+        })
+        await showSuccessAlert(
+          'Pendaftaran dibatalkan',
+          'Pembatalan berhasil dicatat dalam riwayat.'
+        )
+      } catch (err) {
+        await showErrorAlert(
+          err instanceof Error ? err.message : 'Gagal membatalkan pendaftaran.'
+        )
+      }
     },
-    [updateRegistration, showSuccessAlert]
+    [commitDecision, showSuccessAlert, showErrorAlert]
   )
-
-  // -------------------------------------------------------
-  // Add Admin Note
-  // -------------------------------------------------------
 
   const handleAddNote = useCallback(
     async (registration: TrainingRegistrationTableType) => {
@@ -780,10 +689,7 @@ const RegistrationListTable = ({
         inputValue: registration.adminNotes || '',
         inputPlaceholder: 'Tuliskan catatan internal...',
         inputValidator: value => {
-          if (!value?.trim()) {
-            return 'Catatan tidak boleh kosong.'
-          }
-
+          if (!value?.trim()) return 'Catatan tidak boleh kosong.'
           return undefined
         },
         showCancelButton: true,
@@ -795,26 +701,26 @@ const RegistrationListTable = ({
       })
 
       const notes = String(result.value ?? '').trim()
-
       if (!result.isConfirmed || !notes) return
 
-      updateRegistration(registration.id, {
-        action: 'note_added',
-        description: 'Administrator menambahkan atau memperbarui catatan',
-        notes
-      })
-
-      await showSuccessAlert(
-        'Catatan disimpan',
-        'Catatan administrator berhasil disimpan.'
-      )
+      try {
+        await commitDecision(registration, {
+          action: 'note_added',
+          description: 'Administrator menambahkan atau memperbarui catatan',
+          notes
+        })
+        await showSuccessAlert(
+          'Catatan disimpan',
+          'Catatan administrator berhasil disimpan.'
+        )
+      } catch (err) {
+        await showErrorAlert(
+          err instanceof Error ? err.message : 'Gagal menyimpan catatan.'
+        )
+      }
     },
-    [updateRegistration, showSuccessAlert]
+    [commitDecision, showSuccessAlert, showErrorAlert]
   )
-
-  // -------------------------------------------------------
-  // Open Detail
-  // -------------------------------------------------------
 
   const handleOpenDetail = useCallback(
     (registration: TrainingRegistrationTableType) => {
@@ -824,10 +730,6 @@ const RegistrationListTable = ({
     []
   )
 
-  // -------------------------------------------------------
-  // Open History
-  // -------------------------------------------------------
-
   const handleOpenHistory = useCallback(
     (registration: TrainingRegistrationTableType) => {
       setSelectedRegistrationId(registration.id)
@@ -835,10 +737,6 @@ const RegistrationListTable = ({
     },
     []
   )
-
-  // -------------------------------------------------------
-  // Registration Actions
-  // -------------------------------------------------------
 
   const getRegistrationActions = useCallback(
     (registration: TrainingRegistrationTableType): RegistrationAction[] => {
@@ -869,7 +767,7 @@ const RegistrationListTable = ({
             icon: 'tabler-circle-check',
             menuItemProps: {
               className: 'flex items-center gap-2 text-success',
-              onClick: () => handleApproveRegistration(registration)
+              onClick: () => void handleApproveRegistration(registration)
             }
           },
           {
@@ -877,7 +775,7 @@ const RegistrationListTable = ({
             icon: 'tabler-circle-x',
             menuItemProps: {
               className: 'flex items-center gap-2 text-error',
-              onClick: () => handleRejectRegistration(registration)
+              onClick: () => void handleRejectRegistration(registration)
             }
           }
         )
@@ -888,7 +786,7 @@ const RegistrationListTable = ({
           text: 'Masukkan Daftar Tunggu',
           icon: 'tabler-clock',
           menuItemProps: {
-            onClick: () => handleWaitlistRegistration(registration)
+            onClick: () => void handleWaitlistRegistration(registration)
           }
         })
       }
@@ -902,7 +800,7 @@ const RegistrationListTable = ({
           icon: 'tabler-ban',
           menuItemProps: {
             className: 'flex items-center gap-2 text-error',
-            onClick: () => handleCancelRegistration(registration)
+            onClick: () => void handleCancelRegistration(registration)
           }
         })
       }
@@ -911,7 +809,7 @@ const RegistrationListTable = ({
         text: 'Catatan Administrator',
         icon: 'tabler-note',
         menuItemProps: {
-          onClick: () => handleAddNote(registration)
+          onClick: () => void handleAddNote(registration)
         }
       })
 
@@ -928,22 +826,17 @@ const RegistrationListTable = ({
     ]
   )
 
-  // -------------------------------------------------------
-  // Column Definitions
-  // -------------------------------------------------------
-
   const columnHelper = createColumnHelper<TrainingRegistrationTableType>()
 
   const columns = useMemo<ColumnDef<TrainingRegistrationTableType, any>[]>(
     () => [
-      // Checkbox
       {
         id: 'select',
         header: ({ table }) => (
           <Checkbox
-            checked={table.getIsAllRowsSelected()}
-            indeterminate={table.getIsSomeRowsSelected()}
-            onChange={table.getToggleAllRowsSelectedHandler()}
+            checked={table.getIsAllPageRowsSelected()}
+            indeterminate={table.getIsSomePageRowsSelected()}
+            onChange={table.getToggleAllPageRowsSelectedHandler()}
           />
         ),
         cell: ({ row }) => (
@@ -956,129 +849,102 @@ const RegistrationListTable = ({
         ),
         enableSorting: false
       },
-
-      // Registration Code
       columnHelper.accessor('registrationCode', {
-        header: 'ID Pendaftaran',
+        header: 'Kode Registrasi',
         cell: ({ row }) => (
           <Typography
             variant='body2'
-            color='text.secondary'
-            className='font-medium whitespace-nowrap'
+            color='text.primary'
+            className='font-semibold whitespace-nowrap'
+            sx={{ fontVariantNumeric: 'tabular-nums' }}
           >
             {row.original.registrationCode}
           </Typography>
         )
       }),
-
-      // Participant
-      columnHelper.accessor(
-        row => row.participant?.fullName ?? '',
-        {
-          id: 'participant',
-          header: 'Peserta',
-          cell: ({ row }) => (
-            <div className='flex items-center gap-3 min-is-[220px]'>
-              <ParticipantAvatar registration={row.original} />
-
-              <div className='flex flex-col'>
-                <Typography
-                  color='text.primary'
-                  className='font-medium'
-                >
-                  {row.original.participant?.fullName || '-'}
-                </Typography>
-
-                <Typography variant='body2'>
-                  {row.original.participant?.email || '-'}
-                </Typography>
-              </div>
-            </div>
-          )
-        }
-      ),
-
-      // Training
-      columnHelper.accessor(
-        row => row.trainingName ?? '',
-        {
-          id: 'training',
-          header: 'Program Pelatihan',
-          cell: ({ row }) => (
-            <div className='flex flex-col min-is-[220px]'>
-              <Typography
-                color='text.primary'
-                className='font-medium'
-              >
-                {row.original.trainingName || '-'}
+      columnHelper.accessor(row => row.participant?.fullName ?? '', {
+        id: 'participant',
+        header: 'Peserta',
+        cell: ({ row }) => (
+          <div className='flex items-center gap-3 min-is-[220px]'>
+            <ParticipantAvatar registration={row.original} />
+            <div className='flex flex-col min-w-0'>
+              <Typography color='text.primary' className='font-medium truncate'>
+                {row.original.participant?.fullName || '-'}
               </Typography>
-
-              <Typography variant='body2'>
-                {row.original.trainingBatch || row.original.trainingId}
+              <Typography variant='caption' color='text.secondary' className='truncate'>
+                {row.original.participant?.email || '-'}
               </Typography>
             </div>
-          )
-        }
-      ),
-
-      // Registered Date
+          </div>
+        )
+      }),
+      columnHelper.accessor(row => row.trainingName ?? '', {
+        id: 'training',
+        header: 'Program Pelatihan',
+        cell: ({ row }) => (
+          <div className='flex flex-col min-is-[220px]'>
+            <Typography color='text.primary' className='font-medium'>
+              {row.original.trainingName || '-'}
+            </Typography>
+            <Typography variant='caption' color='text.secondary'>
+              {row.original.trainingBatch ||
+                row.original.trainingCode ||
+                row.original.trainingId}
+            </Typography>
+          </div>
+        )
+      }),
       columnHelper.accessor('registeredAt', {
-        header: 'Tanggal Pendaftaran',
+        header: 'Tanggal Daftar',
         cell: ({ row }) => (
           <Typography
             variant='body2'
+            color='text.secondary'
             className='whitespace-nowrap'
+            sx={{ fontVariantNumeric: 'tabular-nums' }}
           >
             {formatShortDate(row.original.registeredAt)}
           </Typography>
         )
       }),
-
-      // Status
       columnHelper.accessor('registrationStatus', {
         header: 'Status',
         cell: ({ row }) => (
-          <RegistrationStatusChip
-            status={row.original.registrationStatus}
-          />
+          <RegistrationStatusChip status={row.original.registrationStatus} />
         )
       }),
-
-      // Reviewer
-      columnHelper.accessor(
-        row => row.reviewedByName ?? '',
-        {
-          id: 'reviewer',
-          header: 'Ditinjau Oleh',
-          cell: ({ row }) => (
-            <div className='flex flex-col min-is-[140px]'>
-              <Typography
-                variant='body2'
-                color='text.primary'
-              >
-                {row.original.reviewedByName || '-'}
-              </Typography>
-
-              <Typography variant='body2'>
-                {formatShortDate(row.original.reviewedAt)}
-              </Typography>
-            </div>
-          )
-        }
-      ),
-
-      // Actions
+      columnHelper.accessor(row => row.reviewedByName ?? '', {
+        id: 'reviewer',
+        header: 'Ditinjau Oleh',
+        cell: ({ row }) => (
+          <div className='flex flex-col min-is-[140px]'>
+            <Typography variant='body2' color='text.primary'>
+              {row.original.reviewedByName || '-'}
+            </Typography>
+            <Typography
+              variant='caption'
+              color='text.secondary'
+              sx={{ fontVariantNumeric: 'tabular-nums' }}
+            >
+              {formatShortDate(row.original.reviewedAt)}
+            </Typography>
+          </div>
+        )
+      }),
       columnHelper.display({
         id: 'action',
         header: 'Aksi',
         cell: ({ row }) => {
           const registration = row.original
+          const isBusy = busyId === registration.id
 
           return (
             <div className='flex items-center justify-end gap-1'>
               <Tooltip title='Lihat detail'>
                 <IconButton
                   size='small'
+                  disabled={isBusy}
                   onClick={() => handleOpenDetail(registration)}
                 >
                   <i className='tabler-eye text-textSecondary' />
@@ -1088,6 +954,7 @@ const RegistrationListTable = ({
               <Tooltip title='Riwayat pendaftaran'>
                 <IconButton
                   size='small'
+                  disabled={isBusy}
                   onClick={() => handleOpenHistory(registration)}
                 >
                   <i className='tabler-history text-textSecondary' />
@@ -1095,9 +962,7 @@ const RegistrationListTable = ({
               </Tooltip>
 
               <OptionMenu
-                iconButtonProps={{
-                  size: 'small'
-                }}
+                iconButtonProps={{ size: 'small', disabled: isBusy }}
                 iconClassName='text-textSecondary'
                 options={getRegistrationActions(registration)}
               />
@@ -1108,172 +973,96 @@ const RegistrationListTable = ({
       })
     ],
     [
-      columnHelper,
+      busyId,
       getRegistrationActions,
       handleOpenDetail,
       handleOpenHistory
     ]
   )
 
-  // -------------------------------------------------------
-  // TanStack Table
-  // -------------------------------------------------------
-
   const table = useReactTable({
     data: filteredData,
     columns,
-
-    filterFns: {
-      fuzzy: fuzzyFilter
-    },
-
-    state: {
-      rowSelection,
-      globalFilter
-    },
-
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    },
-
+    autoResetPageIndex: false,
+    filterFns: { fuzzy: fuzzyFilter },
+    state: { rowSelection, globalFilter },
+    initialState: { pagination: { pageSize: 10 } },
     enableRowSelection: true,
-
     globalFilterFn: fuzzyFilter,
-
     onRowSelectionChange: setRowSelection,
     onGlobalFilterChange: setGlobalFilter,
-
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel()
   })
 
-  // -------------------------------------------------------
-  // Reset Filters
-  // -------------------------------------------------------
+  const visibleCount = table.getFilteredRowModel().rows.length
 
-  const handleResetFilters = () => {
-    setStatusFilter('all')
-    setTrainingFilter('all')
-    setGlobalFilter('')
+  const handleResetPage = useCallback(() => {
     table.setPageIndex(0)
-  }
-
-  // -------------------------------------------------------
-  // Render
-  // -------------------------------------------------------
+  }, [table])
 
   return (
     <>
-      <Card>
-        {/* Filter Header */}
+      <Card
+        sx={{
+          borderRadius: 2.5,
+          border: '1px solid',
+          borderColor: 'divider',
+          boxShadow: '0 4px 20px rgba(38, 56, 50, 0.04)'
+        }}
+      >
         <CardHeader
-          title='Filter Pendaftaran'
-          subheader='Filter berdasarkan status dan program pelatihan'
-          className='pbe-4'
+          title={
+            <div className='flex items-center gap-2.5 flex-wrap'>
+              <Typography variant='h5' className='font-semibold'>
+                Daftar Pendaftaran Pelatihan
+              </Typography>
+              <Chip
+                size='small'
+                variant='tonal'
+                color='primary'
+                label={`${visibleCount} Pendaftaran`}
+                sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+              />
+            </div>
+          }
+          subheader='Peserta yang sama dapat terdaftar pada beberapa program pelatihan berbeda.'
+          className='pbe-2'
         />
 
-        {/* Filters */}
-        <div className='flex flex-col md:flex-row gap-4 p-6 pt-0'>
-          <CustomTextField
-            select
-            fullWidth
-            label='Status Pendaftaran'
-            value={statusFilter}
-            onChange={event => {
-              setStatusFilter(
-                event.target.value as RegistrationStatus | 'all'
-              )
-              table.setPageIndex(0)
-            }}
-          >
-            <MenuItem value='all'>Semua Status</MenuItem>
-            <MenuItem value='pending'>Menunggu</MenuItem>
-            <MenuItem value='approved'>Disetujui</MenuItem>
-            <MenuItem value='rejected'>Ditolak</MenuItem>
-            <MenuItem value='waitlisted'>Daftar Tunggu</MenuItem>
-            <MenuItem value='cancelled'>Dibatalkan</MenuItem>
-          </CustomTextField>
+        <TableFilters
+          tableData={data}
+          setData={setFilteredData}
+          onResetPage={handleResetPage}
+        />
 
-          <CustomTextField
-            select
-            fullWidth
-            label='Program Pelatihan'
-            value={trainingFilter}
-            onChange={event => {
-              setTrainingFilter(event.target.value)
-              table.setPageIndex(0)
-            }}
-          >
-            <MenuItem value='all'>Semua Pelatihan</MenuItem>
-
-            {trainingOptions.map(training => (
-              <MenuItem
-                key={training.id}
-                value={training.id}
-              >
-                {training.name}
-              </MenuItem>
-            ))}
-          </CustomTextField>
-
-          <div className='flex items-end'>
-            <Button
-              color='secondary'
-              variant='outlined'
-              onClick={handleResetFilters}
-              startIcon={<i className='tabler-refresh' />}
-              className='whitespace-nowrap max-md:is-full'
-            >
-              Reset Filter
-            </Button>
-          </div>
-        </div>
-
-        {/* Toolbar */}
         <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
-          {/* Page Size */}
           <CustomTextField
             select
+            size='small'
             value={table.getState().pagination.pageSize}
-            onChange={event => {
-              table.setPageSize(Number(event.target.value))
-            }}
-            className='max-sm:is-full sm:is-[70px]'
+            onChange={event => table.setPageSize(Number(event.target.value))}
+            className='max-sm:is-full sm:is-[82px]'
           >
-            <MenuItem value='10'>10</MenuItem>
-            <MenuItem value='25'>25</MenuItem>
-            <MenuItem value='50'>50</MenuItem>
+            <MenuItem value={10}>10</MenuItem>
+            <MenuItem value={25}>25</MenuItem>
+            <MenuItem value={50}>50</MenuItem>
           </CustomTextField>
 
-          {/* Toolbar Actions */}
-          <div className='flex flex-col sm:flex-row max-sm:is-full items-start sm:items-center gap-4'>
-            <DebouncedInput
-              value={globalFilter ?? ''}
-              onChange={value => {
-                setGlobalFilter(String(value))
-                table.setPageIndex(0)
-              }}
-              placeholder='Cari peserta, kode, atau pelatihan...'
-              className='max-sm:is-full'
-            />
-
-            <Button
-              color='secondary'
-              variant='tonal'
-              startIcon={<i className='tabler-upload' />}
-              className='max-sm:is-full'
-              disabled
-            >
-              Export
-            </Button>
-          </div>
+          <DebouncedInput
+            size='small'
+            value={globalFilter ?? ''}
+            onChange={value => {
+              setGlobalFilter(String(value))
+              table.setPageIndex(0)
+            }}
+            placeholder='Cari peserta, kode, atau pelatihan...'
+            className='max-sm:is-full sm:is-[280px]'
+          />
         </div>
 
-        {/* Table */}
         <div className='overflow-x-auto'>
           <table className={tableStyles.table}>
             <thead>
@@ -1284,7 +1073,7 @@ const RegistrationListTable = ({
                     {header.isPlaceholder ? null : (
                       <div
                         className={classnames({
-                          'flex items-center': header.column.getIsSorted(),
+                          'flex items-center gap-1': header.column.getIsSorted(),
                           'cursor-pointer select-none':
                             header.column.getCanSort()
                         })}
@@ -1294,19 +1083,10 @@ const RegistrationListTable = ({
                           header.column.columnDef.header,
                           header.getContext()
                         )}
-
                         {{
-                          asc: (
-                            <i className='tabler-chevron-up text-xl' />
-                          ),
-                          desc: (
-                            <i className='tabler-chevron-down text-xl' />
-                          )
-                        }[
-                          header.column.getIsSorted() as
-                            | 'asc'
-                            | 'desc'
-                          ] ?? null}
+                          asc: <i className='tabler-chevron-up text-base' />,
+                          desc: <i className='tabler-chevron-down text-base' />
+                        }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
                       </div>
                     )}
                   </th>
@@ -1315,14 +1095,27 @@ const RegistrationListTable = ({
             ))}
             </thead>
 
-            {table.getFilteredRowModel().rows.length === 0 ? (
+            {visibleCount === 0 ? (
               <tbody>
               <tr>
                 <td
                   colSpan={table.getVisibleFlatColumns().length}
                   className='text-center'
                 >
-                  Belum ada data pendaftaran
+                  <Box
+                    py={7}
+                    display='flex'
+                    flexDirection='column'
+                    alignItems='center'
+                    gap={1}
+                  >
+                    <Typography variant='body1' fontWeight={600}>
+                      Belum ada data pendaftaran
+                    </Typography>
+                    <Typography variant='caption' color='text.secondary'>
+                      Coba ubah filter status, pelatihan, batch, atau kata kunci.
+                    </Typography>
+                  </Box>
                 </td>
               </tr>
               </tbody>
@@ -1331,9 +1124,7 @@ const RegistrationListTable = ({
               {table.getRowModel().rows.map(row => (
                 <tr
                   key={row.id}
-                  className={classnames({
-                    selected: row.getIsSelected()
-                  })}
+                  className={classnames({ selected: row.getIsSelected() })}
                 >
                   {row.getVisibleCells().map(cell => (
                     <td key={cell.id}>
@@ -1350,21 +1141,18 @@ const RegistrationListTable = ({
           </table>
         </div>
 
-        {/* Pagination */}
         <TablePagination
           component={() => (
-            <TablePaginationComponent table={table} />
+            <TablePaginationComponent table={table as unknown as Table<unknown>} />
           )}
-          count={table.getFilteredRowModel().rows.length}
+          count={visibleCount}
           rowsPerPage={table.getState().pagination.pageSize}
           page={table.getState().pagination.pageIndex}
-          onPageChange={(_, page) => {
-            table.setPageIndex(page)
-          }}
+          onPageChange={(_, page) => table.setPageIndex(page)}
         />
       </Card>
 
-      {/* Registration Detail Dialog */}
+      {/* Detail Dialog */}
       <Dialog
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
@@ -1374,15 +1162,11 @@ const RegistrationListTable = ({
       >
         <DialogTitle className='flex items-center justify-between'>
           <div>
-            <Typography variant='h5'>
-              Detail Pendaftaran
-            </Typography>
-
+            <Typography variant='h5'>Detail Pendaftaran</Typography>
             <Typography variant='body2' color='text.secondary'>
               {selectedRegistration?.registrationCode || '-'}
             </Typography>
           </div>
-
           <IconButton onClick={() => setDetailOpen(false)}>
             <i className='tabler-x' />
           </IconButton>
@@ -1393,32 +1177,20 @@ const RegistrationListTable = ({
         <DialogContent className='flex flex-col gap-6'>
           {selectedRegistration && (
             <>
-              {/* Participant */}
               <div>
-                <Typography
-                  variant='h6'
-                  className='mbe-4'
-                >
+                <Typography variant='h6' className='mbe-4'>
                   Informasi Peserta
                 </Typography>
 
                 <div className='flex items-center gap-4'>
-                  <ParticipantAvatar
-                    registration={selectedRegistration}
-                  />
-
+                  <ParticipantAvatar registration={selectedRegistration} />
                   <div className='flex flex-col'>
-                    <Typography
-                      color='text.primary'
-                      className='font-medium'
-                    >
+                    <Typography color='text.primary' className='font-medium'>
                       {selectedRegistration.participant?.fullName || '-'}
                     </Typography>
-
                     <Typography variant='body2'>
                       {selectedRegistration.participant?.email || '-'}
                     </Typography>
-
                     <Typography variant='body2'>
                       {selectedRegistration.participant?.phone || '-'}
                     </Typography>
@@ -1427,12 +1199,11 @@ const RegistrationListTable = ({
 
                 <div className='flex flex-col gap-3 mbs-4'>
                   <DetailRow
-                    label='ID Peserta'
+                    label='Kode Peserta'
                     value={
                       selectedRegistration.participant?.participantCode || '-'
                     }
                   />
-
                   <DetailRow
                     label='NIK'
                     value={selectedRegistration.participant?.nik || '-'}
@@ -1442,7 +1213,6 @@ const RegistrationListTable = ({
 
               <Divider />
 
-              {/* Training */}
               <div>
                 <Typography variant='h6' className='mbe-4'>
                   Informasi Pelatihan
@@ -1453,12 +1223,13 @@ const RegistrationListTable = ({
                     label='Nama Pelatihan'
                     value={selectedRegistration.trainingName || '-'}
                   />
-
                   <DetailRow
-                    label='ID Pelatihan'
-                    value={selectedRegistration.trainingId}
+                    label='Kode Pelatihan'
+                    value={
+                      selectedRegistration.trainingCode ||
+                      selectedRegistration.trainingId
+                    }
                   />
-
                   <DetailRow
                     label='Batch'
                     value={selectedRegistration.trainingBatch || '-'}
@@ -1468,18 +1239,12 @@ const RegistrationListTable = ({
 
               <Divider />
 
-              {/* Registration */}
               <div>
                 <Typography variant='h6' className='mbe-4'>
-                  Informasi Pendaftaran
+                  Status & Peninjauan
                 </Typography>
 
                 <div className='flex flex-col gap-3'>
-                  <DetailRow
-                    label='Kode Pendaftaran'
-                    value={selectedRegistration.registrationCode}
-                  />
-
                   <DetailRow
                     label='Status'
                     value={
@@ -1488,17 +1253,14 @@ const RegistrationListTable = ({
                       />
                     }
                   />
-
                   <DetailRow
                     label='Tanggal Pendaftaran'
                     value={formatDate(selectedRegistration.registeredAt)}
                   />
-
                   <DetailRow
                     label='Ditinjau Oleh'
                     value={selectedRegistration.reviewedByName || '-'}
                   />
-
                   <DetailRow
                     label='Tanggal Peninjauan'
                     value={formatDate(selectedRegistration.reviewedAt)}
@@ -1506,20 +1268,13 @@ const RegistrationListTable = ({
                 </div>
               </div>
 
-              {/* Rejection Reason */}
               {selectedRegistration.rejectionReason && (
                 <>
                   <Divider />
-
                   <div>
-                    <Typography
-                      variant='h6'
-                      color='error.main'
-                      className='mbe-3'
-                    >
+                    <Typography variant='h6' color='error.main' className='mbe-2'>
                       Alasan Penolakan
                     </Typography>
-
                     <Typography variant='body2'>
                       {selectedRegistration.rejectionReason}
                     </Typography>
@@ -1529,7 +1284,6 @@ const RegistrationListTable = ({
 
               <Divider />
 
-              {/* Documents */}
               <div>
                 <Typography variant='h6' className='mbe-4'>
                   Dokumen Pendaftaran
@@ -1537,60 +1291,39 @@ const RegistrationListTable = ({
 
                 {selectedRegistration.documents?.length ? (
                   <div className='flex flex-col gap-3'>
-                    {selectedRegistration.documents.map(document => {
-                      const config =
-                        documentStatusConfig[document.verificationStatus]
-
+                    {selectedRegistration.documents.map(doc => {
+                      const cfg = documentStatusConfig[doc.verificationStatus]
                       return (
                         <div
-                          key={document.id}
+                          key={doc.id}
                           className='flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded border p-4'
                         >
                           <div className='flex items-center gap-3'>
-                            <CustomAvatar
-                              skin='light'
-                              color='primary'
-                              size={40}
-                            >
+                            <CustomAvatar skin='light' color='primary' size={40}>
                               <i className='tabler-file-text text-xl' />
                             </CustomAvatar>
-
                             <div className='flex flex-col'>
-                              <Typography
-                                color='text.primary'
-                                className='font-medium'
-                              >
-                                {document.documentName}
+                              <Typography color='text.primary' className='font-medium'>
+                                {doc.documentName}
                               </Typography>
-
-                              <Typography variant='body2'>
-                                {document.fileName}
-                              </Typography>
-
-                              <Typography
-                                variant='caption'
-                                color='text.secondary'
-                              >
-                                Diunggah: {formatDate(document.uploadedAt)}
+                              <Typography variant='body2'>{doc.fileName}</Typography>
+                              <Typography variant='caption' color='text.secondary'>
+                                Diunggah: {formatDate(doc.uploadedAt)}
                               </Typography>
                             </div>
                           </div>
-
                           <Chip
                             variant='tonal'
                             size='small'
-                            color={config?.color ?? 'secondary'}
-                            label={config?.label ?? '-'}
+                            color={cfg?.color ?? 'secondary'}
+                            label={cfg?.label ?? '-'}
                           />
                         </div>
                       )
                     })}
                   </div>
                 ) : (
-                  <Typography
-                    variant='body2'
-                    color='text.secondary'
-                  >
+                  <Typography variant='body2' color='text.secondary'>
                     Belum ada dokumen pendaftaran.
                   </Typography>
                 )}
@@ -1598,23 +1331,18 @@ const RegistrationListTable = ({
 
               <Divider />
 
-              {/* Admin Notes */}
               <div>
                 <div className='flex items-center justify-between gap-3 mbe-3'>
-                  <Typography variant='h6'>
-                    Catatan Administrator
-                  </Typography>
-
+                  <Typography variant='h6'>Catatan Administrator</Typography>
                   <Button
                     size='small'
                     variant='tonal'
                     startIcon={<i className='tabler-edit' />}
-                    onClick={() => handleAddNote(selectedRegistration)}
+                    onClick={() => void handleAddNote(selectedRegistration)}
                   >
                     Edit Catatan
                   </Button>
                 </div>
-
                 <div className='rounded border p-4'>
                   <Typography variant='body2'>
                     {selectedRegistration.adminNotes ||
@@ -1636,7 +1364,6 @@ const RegistrationListTable = ({
           >
             Tutup
           </Button>
-
           {selectedRegistration && (
             <Button
               variant='contained'
@@ -1652,7 +1379,7 @@ const RegistrationListTable = ({
         </DialogActions>
       </Dialog>
 
-      {/* Registration History Dialog */}
+      {/* History Dialog */}
       <Dialog
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
@@ -1662,15 +1389,11 @@ const RegistrationListTable = ({
       >
         <DialogTitle className='flex items-center justify-between'>
           <div>
-            <Typography variant='h5'>
-              Riwayat Pendaftaran
-            </Typography>
-
+            <Typography variant='h5'>Riwayat Pendaftaran</Typography>
             <Typography variant='body2' color='text.secondary'>
               {selectedRegistration?.registrationCode || '-'}
             </Typography>
           </div>
-
           <IconButton onClick={() => setHistoryOpen(false)}>
             <i className='tabler-x' />
           </IconButton>
@@ -1682,18 +1405,11 @@ const RegistrationListTable = ({
           {selectedRegistration && (
             <>
               <div className='flex items-center gap-3 mbe-6'>
-                <ParticipantAvatar
-                  registration={selectedRegistration}
-                />
-
+                <ParticipantAvatar registration={selectedRegistration} />
                 <div className='flex flex-col'>
-                  <Typography
-                    color='text.primary'
-                    className='font-medium'
-                  >
+                  <Typography color='text.primary' className='font-medium'>
                     {selectedRegistration.participant?.fullName || '-'}
                   </Typography>
-
                   <Typography variant='body2'>
                     {selectedRegistration.trainingName || '-'}
                   </Typography>
@@ -1710,18 +1426,15 @@ const RegistrationListTable = ({
                         new Date(b.changedAt).getTime() -
                         new Date(a.changedAt).getTime()
                     )
-                    .map(history => (
-                      <div
-                        key={history.id}
-                        className='flex gap-4'
-                      >
+                    .map(h => (
+                      <div key={h.id} className='flex gap-4'>
                         <CustomAvatar
                           skin='light'
                           color={
-                            history.action === 'approved'
+                            h.action === 'approved'
                               ? 'success'
-                              : history.action === 'rejected' ||
-                              history.action === 'cancelled'
+                              : h.action === 'rejected' ||
+                              h.action === 'cancelled'
                                 ? 'error'
                                 : 'primary'
                           }
@@ -1729,74 +1442,45 @@ const RegistrationListTable = ({
                         >
                           <i
                             className={classnames(
-                              historyActionIcons[history.action],
+                              historyActionIcons[h.action],
                               'text-xl'
                             )}
                           />
                         </CustomAvatar>
 
                         <div className='flex-1 min-is-0'>
-                          <Typography
-                            color='text.primary'
-                            className='font-medium'
-                          >
-                            {historyActionLabels[history.action]}
+                          <Typography color='text.primary' className='font-medium'>
+                            {historyActionLabels[h.action]}
+                          </Typography>
+                          <Typography variant='body2' className='mbs-1'>
+                            {h.description}
                           </Typography>
 
-                          <Typography
-                            variant='body2'
-                            className='mbs-1'
-                          >
-                            {history.description}
-                          </Typography>
+                          {h.previousStatus && h.newStatus && (
+                            <div className='flex items-center flex-wrap gap-2 mbs-3'>
+                              <RegistrationStatusChip status={h.previousStatus} />
+                              <i className='tabler-arrow-right text-textSecondary' />
+                              <RegistrationStatusChip status={h.newStatus} />
+                            </div>
+                          )}
 
-                          {history.previousStatus &&
-                            history.newStatus && (
-                              <div className='flex items-center flex-wrap gap-2 mbs-3'>
-                                <RegistrationStatusChip
-                                  status={history.previousStatus}
-                                />
-
-                                <i className='tabler-arrow-right text-textSecondary' />
-
-                                <RegistrationStatusChip
-                                  status={history.newStatus}
-                                />
-                              </div>
-                            )}
-
-                          {history.notes && (
+                          {h.notes && (
                             <div className='rounded border p-3 mbs-3'>
-                              <Typography
-                                variant='caption'
-                                color='text.secondary'
-                              >
+                              <Typography variant='caption' color='text.secondary'>
                                 Catatan
                               </Typography>
-
-                              <Typography variant='body2'>
-                                {history.notes}
-                              </Typography>
+                              <Typography variant='body2'>{h.notes}</Typography>
                             </div>
                           )}
 
                           <div className='flex items-center flex-wrap gap-2 mbs-2'>
                             <i className='tabler-user text-textSecondary' />
-
-                            <Typography
-                              variant='caption'
-                              color='text.secondary'
-                            >
-                              {history.changedByName}
+                            <Typography variant='caption' color='text.secondary'>
+                              {h.changedByName}
                             </Typography>
-
                             <span className='text-textDisabled'>•</span>
-
-                            <Typography
-                              variant='caption'
-                              color='text.secondary'
-                            >
-                              {formatDate(history.changedAt)}
+                            <Typography variant='caption' color='text.secondary'>
+                              {formatDate(h.changedAt)}
                             </Typography>
                           </div>
                         </div>
@@ -1806,11 +1490,7 @@ const RegistrationListTable = ({
               ) : (
                 <div className='flex flex-col items-center justify-center gap-3 p-6'>
                   <i className='tabler-history text-4xl text-textDisabled' />
-
-                  <Typography
-                    variant='body2'
-                    color='text.secondary'
-                  >
+                  <Typography variant='body2' color='text.secondary'>
                     Belum ada riwayat pendaftaran.
                   </Typography>
                 </div>

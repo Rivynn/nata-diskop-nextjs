@@ -23,9 +23,7 @@ import MenuItem from '@mui/material/MenuItem'
 // Third-party Imports
 import classnames from 'classnames'
 import Swal from 'sweetalert2'
-
 import { rankItem } from '@tanstack/match-sorter-utils'
-
 import {
   createColumnHelper,
   flexRender,
@@ -38,12 +36,7 @@ import {
   getPaginationRowModel,
   getSortedRowModel
 } from '@tanstack/react-table'
-
-import type {
-  ColumnDef,
-  FilterFn
-} from '@tanstack/react-table'
-
+import type { ColumnDef, FilterFn } from '@tanstack/react-table'
 import type { RankingInfo } from '@tanstack/match-sorter-utils'
 
 // Type Imports
@@ -53,6 +46,9 @@ import type { UsersType } from '@/types/apps/userTypes'
 // Component Imports
 import TableFilters from './TableFilters'
 import AddUserDrawer from './AddUserDrawer'
+import ChangeRoleDialog from './ChangeRoleDialog'
+import ChangePasswordDialog from './ChangePasswordDialog'
+import UserListTableSkeleton from './UserListTableSkeleton'
 import OptionMenu from '@core/components/option-menu'
 import TablePaginationComponent from '@components/TablePaginationComponent'
 import CustomTextField from '@core/components/mui/TextField'
@@ -64,10 +60,6 @@ import { getInitials } from '@/utils/getInitials'
 // Style Imports
 import tableStyles from '@core/styles/table.module.css'
 
-// ---------------------------------------------------------
-// TanStack Types
-// ---------------------------------------------------------
-
 declare module '@tanstack/table-core' {
   interface FilterFns {
     fuzzy: FilterFn<unknown>
@@ -77,10 +69,6 @@ declare module '@tanstack/table-core' {
     itemRank: RankingInfo
   }
 }
-
-// ---------------------------------------------------------
-// Types
-// ---------------------------------------------------------
 
 type UsersTypeWithAction = UsersType & {
   action?: string
@@ -107,22 +95,48 @@ type UserAction = {
   }
 }
 
-// ---------------------------------------------------------
-// Styled Components
-// ---------------------------------------------------------
+type TableProps = {
+  tableData?: UsersType[]
+  currentUserId?: string | number | null
+  loading?: boolean
+  onDataChange?: (data: UsersType[]) => void
+  onCreateUser?: (
+    payload: Record<string, unknown>
+  ) => Promise<{ ok: boolean; message: string; user?: UsersType }>
+  onPatchUser?: (
+    userId: string | number,
+    payload: Record<string, unknown>
+  ) => Promise<{ ok: boolean; message: string }>
+  onRemoveUser?: (
+    userId: string | number
+  ) => Promise<{ ok: boolean; message: string }>
+}
 
 const Icon = styled('i')({})
 
-// ---------------------------------------------------------
-// Fuzzy Filter
-// ---------------------------------------------------------
+const STRICT_ROLE_LABELS: Record<string, string> = {
+  admin: 'Administrator',
+  pegawai: 'Pegawai',
+  pelatih: 'Pelatih',
+  peserta: 'Peserta',
+  mitra: 'Mitra'
+}
 
-const fuzzyFilter: FilterFn<UsersTypeWithAction> = (
-  row,
-  _columnId,
-  value,
-  addMeta
-) => {
+const VALID_ROLES = new Set(Object.keys(STRICT_ROLE_LABELS))
+
+const STRICT_PASSWORD_REGEX =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+
+const formatPhone62 = (rawPhone?: string | null) => {
+  const digits = String(rawPhone ?? '').replace(/\D/g, '')
+  if (!digits) return '—'
+  if (digits.startsWith('62')) return digits
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`
+
+  return `62${digits}`
+}
+
+const fuzzyFilter: FilterFn<UsersTypeWithAction> = (row, _columnId, value, addMeta) => {
   const searchValue = String(value ?? '')
     .trim()
     .toLowerCase()
@@ -132,35 +146,30 @@ const fuzzyFilter: FilterFn<UsersTypeWithAction> = (
   }
 
   const user = row.original
+  const rawId = String(user.id ?? '')
+  const shortCode = rawId.slice(-6).toUpperCase()
+  const formattedPhone = formatPhone62(user.phone)
 
   const searchableText = [
-    user.id,
-    `USR-${String(user.id).padStart(6, '0')}`,
-    `#USR-${String(user.id).padStart(6, '0')}`,
+    rawId,
+    `USR-${shortCode}`,
+    `#USR-${shortCode}`,
     user.fullName,
     user.username,
     user.email,
-    user.phone
+    user.phone,
+    formattedPhone
   ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
 
-  const itemRank = rankItem(
-    searchableText,
-    searchValue
-  )
+  const itemRank = rankItem(searchableText, searchValue)
 
-  addMeta({
-    itemRank
-  })
+  addMeta({ itemRank })
 
   return itemRank.passed
 }
-
-// ---------------------------------------------------------
-// Debounced Input
-// ---------------------------------------------------------
 
 const DebouncedInput = ({
                           value: initialValue,
@@ -190,16 +199,10 @@ const DebouncedInput = ({
     <CustomTextField
       {...props}
       value={value}
-      onChange={e =>
-        setValue(e.target.value)
-      }
+      onChange={e => setValue(e.target.value)}
     />
   )
 }
-
-// ---------------------------------------------------------
-// User Roles
-// ---------------------------------------------------------
 
 const userRoleObj: UserRoleType = {
   admin: {
@@ -207,25 +210,21 @@ const userRoleObj: UserRoleType = {
     color: 'error',
     label: 'Administrator'
   },
-
   pegawai: {
     icon: 'tabler-briefcase',
     color: 'info',
     label: 'Pegawai'
   },
-
   pelatih: {
     icon: 'tabler-chalkboard',
     color: 'success',
     label: 'Pelatih'
   },
-
   peserta: {
     icon: 'tabler-user',
     color: 'primary',
     label: 'Peserta'
   },
-
   mitra: {
     icon: 'tabler-building-community',
     color: 'warning',
@@ -233,147 +232,110 @@ const userRoleObj: UserRoleType = {
   }
 }
 
-// ---------------------------------------------------------
-// User Status
-// ---------------------------------------------------------
-
 const userStatusObj: UserStatusType = {
   active: 'success',
-  pending: 'warning'
+  pending: 'warning',
+  inactive: 'secondary'
 }
 
-const userStatusLabel: Record<
-  string,
-  string
-> = {
+const userStatusLabel: Record<string, string> = {
   active: 'Aktif',
-  pending: 'Menunggu'
+  pending: 'Menunggu',
+  inactive: 'Nonaktif'
 }
 
-// ---------------------------------------------------------
-// Format User ID
-// ---------------------------------------------------------
+const formatUserId = (id: string | number) => {
+  const clean = String(id ?? '').trim()
+  if (/^\d+$/.test(clean)) {
+    return `#USR-${clean.padStart(6, '0')}`
+  }
 
-const formatUserId = (id: number) => {
-  return `#USR-${String(id).padStart(6, '0')}`
+  return `#USR-${clean.slice(-6).toUpperCase()}`
 }
-
-// ---------------------------------------------------------
-// Avatar
-// ---------------------------------------------------------
 
 const getAvatar = ({
                      avatar,
                      fullName
-                   }: Pick<
-  UsersType,
-  'avatar' | 'fullName'
->) => {
+                   }: Pick<UsersType, 'avatar' | 'fullName'>) => {
   if (avatar) {
-    return (
-      <CustomAvatar
-        src={avatar}
-        size={34}
-      />
-    )
+    return <CustomAvatar src={avatar} size={34} />
   }
 
-  return (
-    <CustomAvatar size={34}>
-      {getInitials(fullName)}
-    </CustomAvatar>
-  )
+  return <CustomAvatar size={34}>{getInitials(fullName)}</CustomAvatar>
 }
 
-// ---------------------------------------------------------
-// Component
-// ---------------------------------------------------------
-
 const UserListTable = ({
-                         tableData
-                       }: {
-  tableData?: UsersType[]
-}) => {
-  // -------------------------------------------------------
-  // States
-  // -------------------------------------------------------
+                         tableData,
+                         currentUserId,
+                         loading = false,
+                         onDataChange,
+                         onCreateUser,
+                         onPatchUser,
+                         onRemoveUser
+                       }: TableProps) => {
+  const [addUserOpen, setAddUserOpen] = useState(false)
+  const [editingUser, setEditingUser] = useState<UsersType | null>(null)
 
-  const [addUserOpen, setAddUserOpen] =
-    useState(false)
+  const [roleDialogUser, setRoleDialogUser] = useState<UsersType | null>(null)
+  const [selectedRole, setSelectedRole] = useState<string>('')
+  const [isUpdatingRole, setIsUpdatingRole] = useState(false)
 
-  const [editingUser, setEditingUser] =
-    useState<UsersType | null>(null)
+  const [passwordDialogUser, setPasswordDialogUser] = useState<UsersType | null>(null)
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false)
 
-  const [rowSelection, setRowSelection] =
-    useState({})
-
-  const [data, setData] =
-    useState<UsersType[]>(
-      tableData ?? []
-    )
-
-  const [filteredData, setFilteredData] =
-    useState<UsersType[]>(
-      tableData ?? []
-    )
-
-  const [globalFilter, setGlobalFilter] =
-    useState('')
-
-  // -------------------------------------------------------
-  // Sync Local Data
-  // -------------------------------------------------------
+  const [rowSelection, setRowSelection] = useState({})
+  const [data, setData] = useState<UsersType[]>(tableData ?? [])
+  const [filteredData, setFilteredData] = useState<UsersType[]>(tableData ?? [])
+  const [globalFilter, setGlobalFilter] = useState('')
 
   useEffect(() => {
     const nextData = tableData ?? []
-
     setData(nextData)
     setFilteredData(nextData)
   }, [tableData])
 
-  // -------------------------------------------------------
-  // Drawer
-  // -------------------------------------------------------
+  const syncData = useCallback(
+    (nextData: UsersType[]) => {
+      setData(nextData)
+      onDataChange?.(nextData)
+    },
+    [onDataChange]
+  )
 
   const handleAddUser = useCallback(() => {
     setEditingUser(null)
     setAddUserOpen(true)
   }, [])
 
-  const handleEditUser = useCallback(
-    (user: UsersType) => {
-      setEditingUser(user)
-      setAddUserOpen(true)
-    },
-    []
-  )
+  const handleEditUser = useCallback((user: UsersType) => {
+    setEditingUser(user)
+    setAddUserOpen(true)
+  }, [])
 
-  const handleCloseUserDrawer =
-    useCallback(() => {
-      setAddUserOpen(false)
-      setEditingUser(null)
-    }, [])
+  const handleCloseUserDrawer = useCallback(() => {
+    setAddUserOpen(false)
+    setEditingUser(null)
+  }, [])
 
-  // -------------------------------------------------------
-  // SweetAlert Helpers
-  // -------------------------------------------------------
+  const showSuccessAlert = useCallback(async (title: string, text: string) => {
+    await Swal.fire({
+      title,
+      text,
+      icon: 'success',
+      confirmButtonText: 'OK',
+      confirmButtonColor: '#16805A'
+    })
+  }, [])
 
-  const showSuccessAlert = useCallback(
-    async (
-      title: string,
-      text: string
-    ) => {
-      await Swal.fire({
-        title,
-        text,
-        icon: 'success',
-        confirmButtonText: 'OK',
-        confirmButtonColor:
-          '#16805A'
-      })
-    },
-    []
-  )
+  const showErrorAlert = useCallback(async (title: string, text: string) => {
+    await Swal.fire({
+      title,
+      text,
+      icon: 'error',
+      confirmButtonText: 'OK',
+      confirmButtonColor: '#d32f2f'
+    })
+  }, [])
 
   const confirmAction = useCallback(
     async ({
@@ -387,20 +349,18 @@ const UserListTable = ({
       confirmButtonText: string
       confirmButtonColor?: string
     }) => {
-      const result =
-        await Swal.fire({
-          title,
-          html,
-          icon: 'warning',
-          showCancelButton: true,
-          confirmButtonText,
-          cancelButtonText: 'Batal',
-          reverseButtons: true,
-          focusCancel: true,
-          confirmButtonColor,
-          cancelButtonColor:
-            '#6c757d'
-        })
+      const result = await Swal.fire({
+        title,
+        html,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText,
+        cancelButtonText: 'Batal',
+        reverseButtons: true,
+        focusCancel: true,
+        confirmButtonColor,
+        cancelButtonColor: '#6c757d'
+      })
 
       return result.isConfirmed
     },
@@ -408,506 +368,490 @@ const UserListTable = ({
   )
 
   // -------------------------------------------------------
-  // Change Role
+  // Create & Update User (Database via onCreateUser / onPatchUser)
   // -------------------------------------------------------
 
-  const handleChangeRole =
-    useCallback(
-      async (user: UsersType) => {
-        const roleOptions = {
-          admin: 'Administrator',
-          pegawai: 'Pegawai',
-          pelatih: 'Pelatih',
-          peserta: 'Peserta',
-          mitra: 'Mitra'
+  const handleCreateUserSubmit = useCallback(
+    async (payload: Record<string, unknown>) => {
+      if (onCreateUser) {
+        return onCreateUser(payload)
+      }
+
+      const nextId =
+        data.length > 0
+          ? Math.max(...data.map(item => (typeof item.id === 'number' ? item.id : 0))) + 1
+          : 1
+
+      const createdUser: UsersType = {
+        id: nextId,
+        avatar: `/images/avatars/${Math.floor(Math.random() * 8) + 1}.png`,
+        fullName: String(payload.fullName ?? ''),
+        username: String(payload.username ?? ''),
+        email: String(payload.email ?? ''),
+        phone: String(payload.phone ?? ''),
+        role: String(payload.role ?? 'peserta'),
+        status: payload.status === 'pending' ? 'pending' : 'active',
+        emailVerifiedAt: null,
+        createdAt: new Date().toISOString()
+      }
+
+      syncData([...data, createdUser])
+      return { ok: true, message: 'Pengguna berhasil ditambahkan.', user: createdUser }
+    },
+    [onCreateUser, data, syncData]
+  )
+
+  const handleUpdateUserSubmit = useCallback(
+    async (userId: string | number, payload: Record<string, unknown>) => {
+      if (onPatchUser) {
+        return onPatchUser(userId, payload)
+      }
+
+      syncData(
+        data.map(item => (String(item.id) === String(userId) ? { ...item, ...payload } : item))
+      )
+
+return { ok: true, message: 'Data pengguna berhasil diperbarui.' }
+    },
+    [onPatchUser, data, syncData]
+  )
+
+  // -------------------------------------------------------
+  // Change Password (Modal + Strict Policy)
+  // -------------------------------------------------------
+
+  const handleOpenChangePassword = useCallback((user: UsersType) => {
+    setPasswordDialogUser(user)
+  }, [])
+
+  const handleClosePasswordDialog = useCallback(() => {
+    if (isUpdatingPassword) return
+    setPasswordDialogUser(null)
+  }, [isUpdatingPassword])
+
+  const handleSubmitPasswordChange = useCallback(
+    async (newPassword: string) => {
+      if (!passwordDialogUser) return
+
+      const trimmedPassword = newPassword.trim()
+      if (!STRICT_PASSWORD_REGEX.test(trimmedPassword)) {
+        await showErrorAlert(
+          'Password tidak memenuhi aturan strict',
+          'Password harus minimal 8 karakter dan mengandung huruf besar, huruf kecil, angka, serta simbol.'
+        )
+        return
+      }
+
+      const targetUser = passwordDialogUser
+      setIsUpdatingPassword(true)
+
+      try {
+        if (onPatchUser) {
+          const res = await onPatchUser(targetUser.id, { password: trimmedPassword })
+          if (!res.ok) {
+            await showErrorAlert('Gagal mengubah password', res.message)
+            return
+          }
         }
 
-        const result =
-          await Swal.fire({
-            title: 'Ubah Role Pengguna',
+        setPasswordDialogUser(null)
 
-            html: `
-              <div style="text-align:left">
-                <div style="margin-bottom:12px">
-                  Pengguna:
-                  <strong>${user.fullName}</strong>
-                </div>
+        await showSuccessAlert(
+          'Password berhasil diubah',
+          `Password akun ${targetUser.fullName} telah diperbarui.`
+        )
+      } finally {
+        setIsUpdatingPassword(false)
+      }
+    },
+    [passwordDialogUser, onPatchUser, showErrorAlert, showSuccessAlert]
+  )
 
-                <select
-                  id="swal-role"
-                  class="swal2-select"
-                  style="
-                    width:100%;
-                    margin:0;
-                    padding:10px 14px;
-                  "
-                >
-                  ${Object.entries(
-              roleOptions
-            )
-              .map(
-                ([value, label]) => `
-                        <option
-                          value="${value}"
-                          ${
-                  user.role ===
-                  value
-                    ? 'selected'
-                    : ''
-                }
-                        >
-                          ${label}
-                        </option>
-                      `
-              )
-              .join('')}
-                </select>
-              </div>
-            `,
+  // -------------------------------------------------------
+  // Change Role (Modal + Strict + Self Guard)
+  // -------------------------------------------------------
 
-            icon: 'info',
+  const handleOpenChangeRole = useCallback(
+    async (user: UsersType) => {
+      const isSelf =
+        currentUserId !== undefined &&
+        currentUserId !== null &&
+        String(currentUserId).trim() !== '' &&
+        String(user.id) === String(currentUserId)
 
-            showCancelButton: true,
+      if (isSelf) {
+        await showErrorAlert(
+          'Aksi tidak diizinkan',
+          'Anda tidak dapat mengubah peran akun Anda sendiri.'
+        )
+        return
+      }
 
-            confirmButtonText:
-              'Lanjutkan',
+      setRoleDialogUser(user)
+      setSelectedRole(VALID_ROLES.has(user.role) ? user.role : '')
+    },
+    [currentUserId, showErrorAlert]
+  )
 
-            cancelButtonText:
-              'Batal',
+  const handleCloseRoleDialog = useCallback(() => {
+    if (isUpdatingRole) return
+    setRoleDialogUser(null)
+    setSelectedRole('')
+  }, [isUpdatingRole])
 
-            reverseButtons: true,
+  const handleSubmitRoleChange = useCallback(async () => {
+    if (!roleDialogUser) return
 
-            confirmButtonColor:
-              '#16805A',
+    const isSelf =
+      currentUserId !== undefined &&
+      currentUserId !== null &&
+      String(currentUserId).trim() !== '' &&
+      String(roleDialogUser.id) === String(currentUserId)
 
-            cancelButtonColor:
-              '#6c757d',
+    if (isSelf) {
+      await showErrorAlert(
+        'Aksi tidak diizinkan',
+        'Anda tidak dapat mengubah peran akun Anda sendiri.'
+      )
+      return
+    }
 
-            preConfirm: () => {
-              const select =
-                document.getElementById(
-                  'swal-role'
-                ) as
-                  | HTMLSelectElement
-                  | null
+    const nextRole = selectedRole.trim().toLowerCase()
+    if (!VALID_ROLES.has(nextRole) || nextRole === roleDialogUser.role) {
+      return
+    }
 
-              return select?.value
-            }
-          })
+    const nextLabel = STRICT_ROLE_LABELS[nextRole] ?? nextRole
+    const targetUser = roleDialogUser
 
-        if (
-          !result.isConfirmed ||
-          !result.value
-        ) {
+    setIsUpdatingRole(true)
+
+    try {
+      if (onPatchUser) {
+        const res = await onPatchUser(targetUser.id, { role: nextRole })
+        if (!res.ok) {
+          await showErrorAlert('Gagal mengubah peran', res.message)
           return
         }
+      } else {
+        syncData(
+          data.map(item => (item.id === targetUser.id ? { ...item, role: nextRole } : item))
+        )
+      }
 
-        const newRole =
-          result.value as string
+      setRoleDialogUser(null)
+      setSelectedRole('')
 
-        if (
-          newRole === user.role
-        ) {
+      await showSuccessAlert(
+        'Peran berhasil diubah',
+        `${targetUser.fullName} sekarang memiliki peran ${nextLabel}.`
+      )
+    } finally {
+      setIsUpdatingRole(false)
+    }
+  }, [
+    roleDialogUser,
+    currentUserId,
+    selectedRole,
+    onPatchUser,
+    syncData,
+    data,
+    showErrorAlert,
+    showSuccessAlert
+  ])
+
+  const handleVerifyUser = useCallback(
+    async (user: UsersType) => {
+      const confirmed = await confirmAction({
+        title: 'Verifikasi akun?',
+        html: `
+          Akun
+          <strong>${user.fullName}</strong>
+          akan ditandai sebagai
+          terverifikasi.
+          <br /><br />
+          <span style="font-size:13px">
+            Verifikasi akun tidak mengubah status aktif akun.
+          </span>
+        `,
+        confirmButtonText: 'Ya, verifikasi'
+      })
+
+      if (!confirmed) {
+        return
+      }
+
+      const verifiedAt = new Date().toISOString()
+
+      if (onPatchUser) {
+        const res = await onPatchUser(user.id, { verifyNow: true })
+        if (!res.ok) {
+          await showErrorAlert('Gagal memverifikasi akun', res.message)
           return
         }
-
-        const roleLabel =
-          roleOptions[
-            newRole as keyof typeof roleOptions
-            ]
-
-        const confirmed =
-          await confirmAction({
-            title:
-              'Simpan perubahan role?',
-            html: `
-              Role pengguna
-              <strong>${user.fullName}</strong>
-              akan diubah menjadi
-              <strong>${roleLabel}</strong>.
-            `,
-            confirmButtonText:
-              'Ya, ubah role'
-          })
-
-        if (!confirmed) {
-          return
-        }
-
-        const updatedData =
+      } else {
+        syncData(
           data.map(item =>
-            item.id === user.id
-              ? {
-                ...item,
-                role: newRole
-              }
-              : item
+            item.id === user.id ? { ...item, emailVerifiedAt: verifiedAt } : item
           )
-
-        setData(updatedData)
-
-        await showSuccessAlert(
-          'Role berhasil diubah',
-          `${user.fullName} sekarang memiliki role ${roleLabel}.`
         )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
+      }
 
-  // -------------------------------------------------------
-  // Verify User
-  // -------------------------------------------------------
+      await showSuccessAlert(
+        'Berhasil diverifikasi',
+        `Akun ${user.fullName} telah diverifikasi.`
+      )
+    },
+    [data, syncData, onPatchUser, confirmAction, showSuccessAlert, showErrorAlert]
+  )
 
-  const handleVerifyUser =
-    useCallback(
-      async (user: UsersType) => {
-        const confirmed =
-          await confirmAction({
-            title:
-              'Verifikasi akun?',
-            html: `
-              Akun
-              <strong>${user.fullName}</strong>
-              akan ditandai sebagai
-              terverifikasi.
-              <br /><br />
-              <span style="font-size:13px">
-                Verifikasi email tidak mengubah
-                status aktif akun.
-              </span>
-            `,
-            confirmButtonText:
-              'Ya, verifikasi'
-          })
+  const handleActivateUser = useCallback(
+    async (user: UsersType) => {
+      const confirmed = await confirmAction({
+        title: 'Aktifkan akun?',
+        html: `
+          Akun
+          <strong>${user.fullName}</strong>
+          akan diubah menjadi
+          <strong>Aktif</strong>.
+        `,
+        confirmButtonText: 'Ya, aktifkan',
+        confirmButtonColor: '#16805A'
+      })
 
-        if (!confirmed) {
+      if (!confirmed) {
+        return
+      }
+
+      if (onPatchUser) {
+        const res = await onPatchUser(user.id, { status: 'active' })
+        if (!res.ok) {
+          await showErrorAlert('Gagal mengaktifkan akun', res.message)
           return
         }
-
-        const updatedData =
-          data.map(item =>
-            item.id === user.id
-              ? {
-                ...item,
-                emailVerifiedAt:
-                  new Date().toISOString()
-              }
-              : item
-          )
-
-        setData(updatedData)
-
-        await showSuccessAlert(
-          'Berhasil diverifikasi',
-          `Akun ${user.fullName} telah diverifikasi.`
+      } else {
+        syncData(
+          data.map(item => (item.id === user.id ? { ...item, status: 'active' } : item))
         )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
+      }
 
-  // -------------------------------------------------------
-  // Activate User
-  // -------------------------------------------------------
+      await showSuccessAlert('Akun diaktifkan', `Akun ${user.fullName} sekarang aktif.`)
+    },
+    [data, syncData, onPatchUser, confirmAction, showSuccessAlert, showErrorAlert]
+  )
 
-  const handleActivateUser =
-    useCallback(
-      async (user: UsersType) => {
-        const confirmed =
-          await confirmAction({
-            title:
-              'Aktifkan akun?',
-            html: `
-              Akun
-              <strong>${user.fullName}</strong>
-              akan diubah menjadi
-              <strong>Aktif</strong>.
-            `,
-            confirmButtonText:
-              'Ya, aktifkan',
-            confirmButtonColor:
-              '#16805A'
-          })
+  const handleDeactivateUser = useCallback(
+    async (user: UsersType) => {
+      const confirmed = await confirmAction({
+        title: 'Nonaktifkan akun?',
+        html: `
+          Anda yakin ingin
+          menonaktifkan akun
+          <strong>${user.fullName}</strong>?
+          <br /><br />
+          Status akun akan berubah menjadi
+          <strong>Nonaktif</strong>.
+        `,
+        confirmButtonText: 'Ya, nonaktifkan',
+        confirmButtonColor: '#ed6c02'
+      })
 
-        if (!confirmed) {
+      if (!confirmed) {
+        return
+      }
+
+      if (onPatchUser) {
+        const res = await onPatchUser(user.id, { status: 'inactive' })
+        if (!res.ok) {
+          await showErrorAlert('Gagal menonaktifkan akun', res.message)
           return
         }
-
-        const updatedData =
-          data.map(item =>
-            item.id === user.id
-              ? {
-                ...item,
-                status: 'active'
-              }
-              : item
-          )
-
-        setData(updatedData)
-
-        await showSuccessAlert(
-          'Akun diaktifkan',
-          `Akun ${user.fullName} sekarang aktif.`
+      } else {
+        syncData(
+          data.map(item => (item.id === user.id ? { ...item, status: 'inactive' } : item))
         )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
+      }
 
-  // -------------------------------------------------------
-  // Deactivate User
-  // -------------------------------------------------------
+      await showSuccessAlert(
+        'Akun dinonaktifkan',
+        `Akun ${user.fullName} sekarang berstatus nonaktif.`
+      )
+    },
+    [data, syncData, onPatchUser, confirmAction, showSuccessAlert, showErrorAlert]
+  )
 
-  const handleDeactivateUser =
-    useCallback(
-      async (user: UsersType) => {
-        const confirmed =
-          await confirmAction({
-            title:
-              'Nonaktifkan akun?',
-            html: `
-              Anda yakin ingin
-              menonaktifkan akun
-              <strong>${user.fullName}</strong>?
-              <br /><br />
+  const handleDeleteUser = useCallback(
+    async (user: UsersType) => {
+      const confirmed = await confirmAction({
+        title: 'Hapus akun?',
+        html: `
+          Akun
+          <strong>${user.fullName}</strong>
+          akan dihapus dari daftar pengguna.
+          <br /><br />
+          <strong>
+            Tindakan ini tidak dapat dibatalkan.
+          </strong>
+        `,
+        confirmButtonText: 'Ya, hapus akun',
+        confirmButtonColor: '#d32f2f'
+      })
 
-              Akun akan berubah menjadi
-              <strong>Menunggu</strong>.
-            `,
-            confirmButtonText:
-              'Ya, nonaktifkan',
-            confirmButtonColor:
-              '#ed6c02'
-          })
+      if (!confirmed) {
+        return
+      }
 
-        if (!confirmed) {
+      if (onRemoveUser) {
+        const res = await onRemoveUser(user.id)
+        if (!res.ok) {
+          await showErrorAlert('Gagal menghapus akun', res.message)
           return
         }
+      } else {
+        syncData(data.filter(item => item.id !== user.id))
+      }
 
-        const updatedData =
-          data.map(item =>
-            item.id === user.id
-              ? {
-                ...item,
-                status: 'pending'
-              }
-              : item
-          )
+      await showSuccessAlert('Akun dihapus', `Akun ${user.fullName} berhasil dihapus.`)
+    },
+    [data, syncData, onRemoveUser, confirmAction, showSuccessAlert, showErrorAlert]
+  )
 
-        setData(updatedData)
+  const handleExportCsv = useCallback(() => {
+    const rowsToExport = filteredData.length > 0 ? filteredData : data
+    if (!rowsToExport.length) return
 
-        await showSuccessAlert(
-          'Akun dinonaktifkan',
-          `Akun ${user.fullName} sekarang berstatus menunggu.`
-        )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
+    const headers = ['ID', 'Nama Lengkap', 'Username', 'Email', 'No HP', 'Role', 'Status', 'Terdaftar']
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? '')
+      return `"${str.replace(/"/g, '""')}"`
+    }
 
-  // -------------------------------------------------------
-  // Delete User
-  // -------------------------------------------------------
+    const lines = [
+      headers.map(escapeCsv).join(','),
+      ...rowsToExport.map(u =>
+        [
+          formatUserId(u.id),
+          u.fullName,
+          u.username,
+          u.email,
+          formatPhone62(u.phone),
+          STRICT_ROLE_LABELS[u.role] ?? u.role,
+          userStatusLabel[u.status] ?? u.status,
+          new Date(u.createdAt).toLocaleDateString('id-ID')
+        ]
+          .map(escapeCsv)
+          .join(',')
+      )
+    ]
 
-  const handleDeleteUser =
-    useCallback(
-      async (user: UsersType) => {
-        const confirmed =
-          await confirmAction({
-            title:
-              'Hapus akun?',
-            html: `
-              Akun
-              <strong>${user.fullName}</strong>
-              akan dihapus dari daftar pengguna.
-              <br /><br />
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', `users-${new Date().toISOString().slice(0, 10)}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }, [filteredData, data])
 
-              <strong>
-                Tindakan ini tidak dapat dibatalkan.
-              </strong>
-            `,
-            confirmButtonText:
-              'Ya, hapus akun',
-            confirmButtonColor:
-              '#d32f2f'
-          })
+  const getUserActions = useCallback(
+    (user: UsersType): UserAction[] => {
+      const isSelf =
+        currentUserId !== undefined &&
+        currentUserId !== null &&
+        String(currentUserId).trim() !== '' &&
+        String(user.id) === String(currentUserId)
 
-        if (!confirmed) {
-          return
-        }
-
-        const updatedData =
-          data.filter(
-            item =>
-              item.id !== user.id
-          )
-
-        setData(updatedData)
-
-        await showSuccessAlert(
-          'Akun dihapus',
-          `Akun ${user.fullName} berhasil dihapus.`
-        )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
-
-  // -------------------------------------------------------
-  // User Actions
-  // -------------------------------------------------------
-
-  const getUserActions =
-    useCallback(
-      (
-        user: UsersType
-      ): UserAction[] => {
-        const actions: UserAction[] =
-          [
-            {
-              text: 'Edit Pengguna',
-              icon: 'tabler-edit',
-              menuItemProps: {
-                onClick: () =>
-                  handleEditUser(user)
-              }
-            },
-
-            {
-              text: 'Ubah Password',
-              icon: 'tabler-lock-password'
-            },
-
-            {
-              text: 'Ubah Role',
-              icon: 'tabler-user-cog',
-              menuItemProps: {
-                onClick: () =>
-                  handleChangeRole(
-                    user
-                  )
-              }
-            }
-          ]
-
-        // Verifikasi email hanya
-        // jika belum terverifikasi.
-        if (
-          !user.emailVerifiedAt
-        ) {
-          actions.push({
-            text: 'Verifikasi Akun',
-            icon: 'tabler-user-check',
-            menuItemProps: {
-              className:
-                'flex items-center gap-2 text-success',
-              onClick: () =>
-                handleVerifyUser(
-                  user
-                )
-            }
-          })
-        }
-
-        // Status aktif
-        if (
-          user.status === 'active'
-        ) {
-          actions.push({
-            text: 'Nonaktifkan Akun',
-            icon: 'tabler-user-off',
-            menuItemProps: {
-              className:
-                'flex items-center gap-2 text-warning',
-              onClick: () =>
-                handleDeactivateUser(
-                  user
-                )
-            }
-          })
-        }
-
-        // Status menunggu
-        if (
-          user.status === 'pending'
-        ) {
-          actions.push({
-            text: 'Aktifkan Akun',
-            icon: 'tabler-user-check',
-            menuItemProps: {
-              className:
-                'flex items-center gap-2 text-success',
-              onClick: () =>
-                handleActivateUser(
-                  user
-                )
-            }
-          })
-        }
-
-        // Delete selalu tersedia
-        actions.push({
-          text: 'Hapus Akun',
-          icon: 'tabler-trash',
+      const actions: UserAction[] = [
+        {
+          text: 'Edit Pengguna',
+          icon: 'tabler-edit',
           menuItemProps: {
-            className:
-              'flex items-center gap-2 text-error',
-            onClick: () =>
-              handleDeleteUser(
-                user
-              )
+            onClick: () => handleEditUser(user)
+          }
+        },
+        {
+          text: 'Ubah Password',
+          icon: 'tabler-lock-password',
+          menuItemProps: {
+            onClick: () => handleOpenChangePassword(user)
+          }
+        }
+      ]
+
+      if (!isSelf) {
+        actions.push({
+          text: 'Ubah Role',
+          icon: 'tabler-user-cog',
+          menuItemProps: {
+            onClick: () => handleOpenChangeRole(user)
           }
         })
+      }
 
-        return actions
-      },
-      [
-        handleEditUser,
-        handleChangeRole,
-        handleVerifyUser,
-        handleActivateUser,
-        handleDeactivateUser,
-        handleDeleteUser
-      ]
-    )
+      if (!user.emailVerifiedAt) {
+        actions.push({
+          text: 'Verifikasi Akun',
+          icon: 'tabler-user-check',
+          menuItemProps: {
+            className: 'flex items-center gap-2 text-success',
+            onClick: () => handleVerifyUser(user)
+          }
+        })
+      }
 
-  // -------------------------------------------------------
-  // Column Definitions
-  // -------------------------------------------------------
+      if (user.status === 'active') {
+        actions.push({
+          text: 'Nonaktifkan Akun',
+          icon: 'tabler-user-off',
+          menuItemProps: {
+            className: 'flex items-center gap-2 text-warning',
+            onClick: () => handleDeactivateUser(user)
+          }
+        })
+      }
 
-  const columnHelper =
-    createColumnHelper<UsersTypeWithAction>()
+      if (user.status === 'pending' || user.status === 'inactive') {
+        actions.push({
+          text: 'Aktifkan Akun',
+          icon: 'tabler-user-check',
+          menuItemProps: {
+            className: 'flex items-center gap-2 text-success',
+            onClick: () => handleActivateUser(user)
+          }
+        })
+      }
 
-  const columns = useMemo<
-    ColumnDef<
-      UsersTypeWithAction,
-      any
-    >[]
-  >(
+      actions.push({
+        text: 'Hapus Akun',
+        icon: 'tabler-trash',
+        menuItemProps: {
+          className: 'flex items-center gap-2 text-error',
+          onClick: () => handleDeleteUser(user)
+        }
+      })
+
+      return actions
+    },
+    [
+      currentUserId,
+      handleEditUser,
+      handleOpenChangePassword,
+      handleOpenChangeRole,
+      handleVerifyUser,
+      handleActivateUser,
+      handleDeactivateUser,
+      handleDeleteUser
+    ]
+  )
+
+  const columnHelper = createColumnHelper<UsersTypeWithAction>()
+
+  const columns = useMemo<ColumnDef<UsersTypeWithAction, any>[]>(
     () => [
-      // ---------------------------------------------------
-      // Checkbox
-      // ---------------------------------------------------
-
       {
         id: 'select',
-
         header: ({ table }) => (
           <Checkbox
             checked={table.getIsAllRowsSelected()}
@@ -915,457 +859,229 @@ const UserListTable = ({
             onChange={table.getToggleAllRowsSelectedHandler()}
           />
         ),
-
         cell: ({ row }) => (
           <Checkbox
             checked={row.getIsSelected()}
-            disabled={
-              !row.getCanSelect()
-            }
+            disabled={!row.getCanSelect()}
             indeterminate={row.getIsSomeSelected()}
             onChange={row.getToggleSelectedHandler()}
           />
         ),
-
         enableSorting: false
       },
-
-      // ---------------------------------------------------
-      // ID
-      // ---------------------------------------------------
-
       columnHelper.accessor('id', {
         header: 'ID',
-
         cell: ({ row }) => (
           <Typography
             variant='body2'
             color='text.secondary'
             className='font-medium whitespace-nowrap'
           >
-            {formatUserId(
-              row.original.id
-            )}
+            {formatUserId(row.original.id)}
           </Typography>
         )
       }),
+      columnHelper.accessor('fullName', {
+        header: 'Pengguna',
+        cell: ({ row }) => (
+          <div className='flex items-center gap-4 min-is-[220px]'>
+            {getAvatar({
+              avatar: row.original.avatar,
+              fullName: row.original.fullName
+            })}
 
-      // ---------------------------------------------------
-      // Pengguna
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'fullName',
-        {
-          header: 'Pengguna',
-
-          cell: ({ row }) => (
-            <div className='flex items-center gap-4 min-is-[220px]'>
-              {getAvatar({
-                avatar:
-                row.original.avatar,
-                fullName:
-                row.original.fullName
-              })}
-
-              <div className='flex flex-col'>
-                <Typography
-                  color='text.primary'
-                  className='font-medium'
-                >
-                  {
-                    row.original
-                      .fullName
-                  }
-                </Typography>
-
-                <Typography variant='body2'>
-                  @{row.original.username}
-                </Typography>
-              </div>
-            </div>
-          )
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Kontak
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'email',
-        {
-          header: 'Kontak',
-
-          cell: ({ row }) => (
-            <div className='flex flex-col min-is-[220px]'>
-              <Typography
-                color='text.primary'
-                className='font-medium truncate max-is-[260px]'
-                title={
-                  row.original.email
-                }
-              >
-                {
-                  row.original.email
-                }
+            <div className='flex flex-col'>
+              <Typography color='text.primary' className='font-medium'>
+                {row.original.fullName}
               </Typography>
 
-              <Typography variant='body2'>
-                {
-                  row.original
-                    .phone
-                }
+              <Typography variant='body2'>@{row.original.username}</Typography>
+            </div>
+          </div>
+        )
+      }),
+      columnHelper.accessor('email', {
+        header: 'Kontak',
+        cell: ({ row }) => (
+          <div className='flex flex-col min-is-[220px]'>
+            <Typography
+              color='text.primary'
+              className='font-medium truncate max-is-[260px]'
+              title={row.original.email}
+            >
+              {row.original.email}
+            </Typography>
+
+            <Typography variant='body2'>{formatPhone62(row.original.phone)}</Typography>
+          </div>
+        )
+      }),
+      columnHelper.accessor('role', {
+        header: 'Role',
+        cell: ({ row }) => {
+          const role = userRoleObj[row.original.role]
+
+          return (
+            <div className='flex items-center gap-2 whitespace-nowrap'>
+              <Icon
+                className={role?.icon ?? 'tabler-user'}
+                sx={{
+                  color: `var(--mui-palette-${role?.color ?? 'primary'}-main)`
+                }}
+              />
+
+              <Typography color='text.primary'>
+                {role?.label ?? row.original.role}
               </Typography>
             </div>
           )
         }
-      ),
+      }),
+      columnHelper.accessor('status', {
+        header: 'Status',
+        cell: ({ row }) => (
+          <Chip
+            variant='tonal'
+            label={userStatusLabel[row.original.status] ?? row.original.status}
+            size='small'
+            color={userStatusObj[row.original.status] ?? 'secondary'}
+          />
+        )
+      }),
+      columnHelper.accessor('emailVerifiedAt', {
+        header: 'Verifikasi',
+        cell: ({ row }) => {
+          const isVerified = Boolean(row.original.emailVerifiedAt)
 
-      // ---------------------------------------------------
-      // Role
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'role',
-        {
-          header: 'Role',
-
-          cell: ({ row }) => {
-            const role =
-              userRoleObj[
-                row.original
-                  .role
-                ]
-
-            return (
-              <div className='flex items-center gap-2 whitespace-nowrap'>
-                <Icon
-                  className={
-                    role?.icon ??
-                    'tabler-user'
-                  }
-                  sx={{
-                    color: `var(--mui-palette-${role?.color ?? 'primary'}-main)`
-                  }}
-                />
-
-                <Typography color='text.primary'>
-                  {role?.label ??
-                    row.original
-                      .role}
-                </Typography>
-              </div>
-            )
-          }
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Status
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'status',
-        {
-          header: 'Status',
-
-          cell: ({ row }) => (
+          return (
             <Chip
               variant='tonal'
-              label={
-                userStatusLabel[
-                  row.original
-                    .status
-                  ] ??
-                row.original
-                  .status
-              }
               size='small'
-              color={
-                userStatusObj[
-                  row.original
-                    .status
-                  ] ??
-                'secondary'
-              }
+              color={isVerified ? 'success' : 'warning'}
+              icon={<i className={isVerified ? 'tabler-circle-check' : 'tabler-clock'} />}
+              label={isVerified ? 'Terverifikasi' : 'Belum'}
             />
           )
         }
-      ),
-
-      // ---------------------------------------------------
-      // Verifikasi
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'emailVerifiedAt',
-        {
-          header: 'Verifikasi',
-
-          cell: ({ row }) => {
-            const isVerified =
-              Boolean(
-                row.original
-                  .emailVerifiedAt
-              )
-
-            return (
-              <Chip
-                variant='tonal'
-                size='small'
-                color={
-                  isVerified
-                    ? 'success'
-                    : 'warning'
-                }
-                icon={
-                  <i
-                    className={
-                      isVerified
-                        ? 'tabler-circle-check'
-                        : 'tabler-clock'
-                    }
-                  />
-                }
-                label={
-                  isVerified
-                    ? 'Terverifikasi'
-                    : 'Belum'
-                }
-              />
-            )
-          }
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Terdaftar
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'createdAt',
-        {
-          header: 'Terdaftar',
-
-          cell: ({ row }) => (
-            <Typography
-              variant='body2'
-              className='whitespace-nowrap'
-            >
-              {new Date(
-                row.original
-                  .createdAt
-              ).toLocaleDateString(
-                'id-ID',
-                {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric'
-                }
-              )}
-            </Typography>
-          )
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Aksi
-      // ---------------------------------------------------
-
+      }),
+      columnHelper.accessor('createdAt', {
+        header: 'Terdaftar',
+        cell: ({ row }) => (
+          <Typography variant='body2' className='whitespace-nowrap'>
+            {new Date(row.original.createdAt).toLocaleDateString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric'
+            })}
+          </Typography>
+        )
+      }),
       columnHelper.display({
         id: 'action',
-
         header: 'Aksi',
-
         cell: ({ row }) => {
-          const user =
-            row.original
+          const user = row.original
 
           return (
             <div className='flex items-center justify-end gap-1'>
-              {/* Detail */}
               <Tooltip title='Lihat detail'>
-                <IconButton
-                  size='small'
-                  component={Link}
-                  href={`/admin/users/${user.id}`}
-                >
+                <IconButton size='small' component={Link} href={`/admin/users/${user.id}`}>
                   <i className='tabler-eye text-textSecondary' />
                 </IconButton>
               </Tooltip>
 
-              {/* Context-aware actions */}
               <OptionMenu
-                iconButtonProps={{
-                  size: 'small'
-                }}
+                iconButtonProps={{ size: 'small' }}
                 iconClassName='text-textSecondary'
-                options={getUserActions(
-                  user
-                )}
+                options={getUserActions(user)}
               />
             </div>
           )
         },
-
         enableSorting: false
       })
     ],
     [getUserActions]
   )
 
-  // -------------------------------------------------------
-  // Table
-  // -------------------------------------------------------
-
   const table = useReactTable({
     data: filteredData,
-
     columns,
-
+    getRowId: row => String(row.id),
     filterFns: {
       fuzzy: fuzzyFilter
     },
-
     state: {
       rowSelection,
       globalFilter
     },
-
     initialState: {
       pagination: {
         pageSize: 10
       }
     },
-
     enableRowSelection: true,
-
     globalFilterFn: fuzzyFilter,
-
-    onRowSelectionChange:
-    setRowSelection,
-
-    onGlobalFilterChange:
-    setGlobalFilter,
-
-    getCoreRowModel:
-      getCoreRowModel(),
-
-    getFilteredRowModel:
-      getFilteredRowModel(),
-
-    getSortedRowModel:
-      getSortedRowModel(),
-
-    getPaginationRowModel:
-      getPaginationRowModel(),
-
-    getFacetedRowModel:
-      getFacetedRowModel(),
-
-    getFacetedUniqueValues:
-      getFacetedUniqueValues(),
-
-    getFacetedMinMaxValues:
-      getFacetedMinMaxValues()
+    onRowSelectionChange: setRowSelection,
+    onGlobalFilterChange: setGlobalFilter,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
+    getFacetedMinMaxValues: getFacetedMinMaxValues()
   })
 
-  // -------------------------------------------------------
-  // Render
-  // -------------------------------------------------------
+  if (loading) {
+    return <UserListTableSkeleton rows={5} />
+  }
 
   return (
     <>
       <Card>
-        {/* ================================================
-            FILTER
-        ================================================= */}
+        <CardHeader title='Filter Pengguna' className='pbe-4' />
 
-        <CardHeader
-          title='Filter Pengguna'
-          className='pbe-4'
-        />
-
-        <TableFilters
-          setData={
-            setFilteredData
-          }
-          tableData={data}
-        />
-
-        {/* ================================================
-            TOOLBAR
-        ================================================= */}
+        <TableFilters setData={setFilteredData} tableData={data} />
 
         <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
-          {/* Page Size */}
           <CustomTextField
             select
-            value={
-              table.getState()
-                .pagination
-                .pageSize
-            }
+            value={table.getState().pagination.pageSize}
             onChange={e => {
-              table.setPageSize(
-                Number(
-                  e.target.value
-                )
-              )
+              table.setPageSize(Number(e.target.value))
             }}
             className='max-sm:is-full sm:is-[70px]'
           >
-            <MenuItem value='10'>
-              10
-            </MenuItem>
-
-            <MenuItem value='25'>
-              25
-            </MenuItem>
-
-            <MenuItem value='50'>
-              50
-            </MenuItem>
+            <MenuItem value='10'>10</MenuItem>
+            <MenuItem value='25'>25</MenuItem>
+            <MenuItem value='50'>50</MenuItem>
           </CustomTextField>
 
-          {/* Actions */}
           <div className='flex flex-col sm:flex-row max-sm:is-full items-start sm:items-center gap-4'>
-            {/* Search */}
             <DebouncedInput
-              value={
-                globalFilter ?? ''
-              }
+              value={globalFilter ?? ''}
               onChange={value => {
-                setGlobalFilter(
-                  String(value)
-                )
+                setGlobalFilter(String(value))
               }}
               placeholder='Cari nama, username, email, no. HP, atau ID...'
               className='max-sm:is-full'
             />
 
-            {/* Export */}
             <Button
               color='secondary'
               variant='tonal'
-              startIcon={
-                <i className='tabler-upload' />
-              }
+              startIcon={<i className='tabler-upload' />}
+              onClick={handleExportCsv}
               className='max-sm:is-full'
             >
               Export
             </Button>
 
-            {/* Add */}
             <Button
               variant='contained'
-              startIcon={
-                <i className='tabler-plus' />
-              }
-              onClick={
-                handleAddUser
-              }
+              startIcon={<i className='tabler-plus' />}
+              onClick={handleAddUser}
               className='max-sm:is-full'
             >
               Tambah Pengguna
@@ -1373,87 +1089,39 @@ const UserListTable = ({
           </div>
         </div>
 
-        {/* ================================================
-            TABLE
-        ================================================= */}
-
         <div className='overflow-x-auto'>
-          <table
-            className={
-              tableStyles.table
-            }
-          >
+          <table className={tableStyles.table}>
             <thead>
-            {table
-              .getHeaderGroups()
-              .map(
-                headerGroup => (
-                  <tr
-                    key={
-                      headerGroup.id
-                    }
-                  >
-                    {headerGroup.headers.map(
-                      header => (
-                        <th
-                          key={
-                            header.id
-                          }
-                        >
-                          {header.isPlaceholder ? null : (
-                            <div
-                              className={classnames(
-                                {
-                                  'flex items-center':
-                                    header.column.getIsSorted(),
-
-                                  'cursor-pointer select-none':
-                                    header.column.getCanSort()
-                                }
-                              )}
-                              onClick={header.column.getToggleSortingHandler()}
-                            >
-                              {flexRender(
-                                header
-                                  .column
-                                  .columnDef
-                                  .header,
-                                header.getContext()
-                              )}
-
-                              {{
-                                  asc: (
-                                    <i className='tabler-chevron-up text-xl' />
-                                  ),
-
-                                  desc: (
-                                    <i className='tabler-chevron-down text-xl' />
-                                  )
-                                }[
-                                  header.column.getIsSorted() as
-                                    | 'asc'
-                                    | 'desc'
-                                  ] ??
-                                null}
-                            </div>
-                          )}
-                        </th>
-                      )
+            {table.getHeaderGroups().map(headerGroup => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map(header => (
+                  <th key={header.id}>
+                    {header.isPlaceholder ? null : (
+                      <div
+                        className={classnames({
+                          'flex items-center': header.column.getIsSorted(),
+                          'cursor-pointer select-none': header.column.getCanSort()
+                        })}
+                        onClick={header.column.getToggleSortingHandler()}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        {{
+                          asc: <i className='tabler-chevron-up text-xl' />,
+                          desc: <i className='tabler-chevron-down text-xl' />
+                        }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
+                      </div>
                     )}
-                  </tr>
-                )
-              )}
+                  </th>
+                ))}
+              </tr>
+            ))}
             </thead>
 
-            {table.getFilteredRowModel()
-              .rows.length === 0 ? (
+            {table.getFilteredRowModel().rows.length === 0 ? (
               <tbody>
               <tr>
                 <td
-                  colSpan={
-                    table.getVisibleFlatColumns()
-                      .length
-                  }
+                  colSpan={table.getVisibleFlatColumns().length}
                   className='text-center'
                 >
                   Belum ada data pengguna
@@ -1462,86 +1130,64 @@ const UserListTable = ({
               </tbody>
             ) : (
               <tbody>
-              {table
-                .getRowModel()
-                .rows.map(row => (
-                  <tr
-                    key={row.id}
-                    className={classnames(
-                      {
-                        selected:
-                          row.getIsSelected()
-                      }
-                    )}
-                  >
-                    {row
-                      .getVisibleCells()
-                      .map(
-                        cell => (
-                          <td
-                            key={
-                              cell.id
-                            }
-                          >
-                            {flexRender(
-                              cell
-                                .column
-                                .columnDef
-                                .cell,
-                              cell.getContext()
-                            )}
-                          </td>
-                        )
-                      )}
-                  </tr>
-                ))}
+              {table.getRowModel().rows.map(row => (
+                <tr
+                  key={row.id}
+                  className={classnames({
+                    selected: row.getIsSelected()
+                  })}
+                >
+                  {row.getVisibleCells().map(cell => (
+                    <td key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              ))}
               </tbody>
             )}
           </table>
         </div>
 
-        {/* ================================================
-            PAGINATION
-        ================================================= */}
-
         <TablePagination
-          component={() => (
-            <TablePaginationComponent
-              table={table}
-            />
-          )}
-          count={
-            table.getFilteredRowModel()
-              .rows.length
-          }
-          rowsPerPage={
-            table.getState()
-              .pagination
-              .pageSize
-          }
-          page={
-            table.getState()
-              .pagination
-              .pageIndex
-          }
+          component={() => <TablePaginationComponent table={table} />}
+          count={table.getFilteredRowModel().rows.length}
+          rowsPerPage={table.getState().pagination.pageSize}
+          page={table.getState().pagination.pageIndex}
           onPageChange={(_, page) => {
             table.setPageIndex(page)
           }}
         />
       </Card>
 
-      {/* ================================================
-          ADD / EDIT USER DRAWER
-      ================================================= */}
+      <ChangePasswordDialog
+        open={Boolean(passwordDialogUser)}
+        user={passwordDialogUser}
+        isSubmitting={isUpdatingPassword}
+        onClose={handleClosePasswordDialog}
+        onSubmit={handleSubmitPasswordChange}
+      />
+
+      <ChangeRoleDialog
+        open={Boolean(roleDialogUser)}
+        user={roleDialogUser}
+        selectedRole={selectedRole}
+        currentUserId={currentUserId}
+        allowedRoles={Array.from(VALID_ROLES)}
+        isSubmitting={isUpdatingRole}
+        onRoleChange={setSelectedRole}
+        onClose={handleCloseRoleDialog}
+        onSubmit={handleSubmitRoleChange}
+      />
 
       <AddUserDrawer
         open={addUserOpen}
-        handleClose={
-          handleCloseUserDrawer
-        }
+        handleClose={handleCloseUserDrawer}
         userData={data}
-        setData={setData}
+        setData={syncData}
         user={editingUser}
+        onCreateUser={handleCreateUserSubmit as any}
+        onUpdateUser={handleUpdateUserSubmit as any}
       />
     </>
   )

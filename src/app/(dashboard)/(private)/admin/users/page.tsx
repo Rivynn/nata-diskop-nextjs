@@ -12,16 +12,7 @@ import UserList from '@views/admin/users/all';
  * ! because we've used the server action for getting our static data.
  */
 
-/* const getUserData = async () => {
-  // Vars
-  const res = await fetch(`${process.env.API_URL}/apps/user-list`)
 
-  if (!res.ok) {
-    throw new Error('Failed to fetch userData')
-  }
-
-  return res.json()
-} */
 
 const UserListApp = async () => {
   // Vars

@@ -1,9 +1,7 @@
 'use client'
 
-// React Imports
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
-// MUI Imports
 import Card from '@mui/material/Card'
 import CardHeader from '@mui/material/CardHeader'
 import CardContent from '@mui/material/CardContent'
@@ -17,51 +15,20 @@ import Chip from '@mui/material/Chip'
 import Divider from '@mui/material/Divider'
 import Tooltip from '@mui/material/Tooltip'
 
-// Third-party Imports
 import { useDropzone } from 'react-dropzone'
 
-// Component Imports
 import CustomAvatar from '@core/components/mui/Avatar'
+import {
+  DOCUMENT_SLOT_CONFIG,
+  MAX_DOCUMENT_SIZE,
+  type DocumentStatus,
+  type InstructorSlotDocument,
+  type UseInstructorFormReturn
+} from '@/hooks/instructor/useInstructorForm'
 
 type Props = {
-  mode: 'create' | 'edit'
-  instructorId?: string
+  form: UseInstructorFormReturn
 }
-
-type DocumentKey =
-  | 'ktp'
-  | 'ijazah'
-  | 'kompetensi'
-  | 'pelatihan'
-
-type DocumentStatus =
-  | 'new'
-  | 'verified'
-  | 'rejected'
-
-type InstructorDocument = {
-  id: string
-  key: DocumentKey
-  title: string
-  description: string
-  file: File | null
-  fileName: string
-  fileSize: number
-  fileType: string
-  status: DocumentStatus
-  existing: boolean
-}
-
-type AdditionalDocument = {
-  id: string
-  title: string
-  file: File
-  fileName: string
-  fileSize: number
-  fileType: string
-}
-
-const MAX_FILE_SIZE = 5 * 1024 * 1024
 
 const ACCEPTED_FILE_TYPES = {
   'application/pdf': ['.pdf'],
@@ -69,58 +36,14 @@ const ACCEPTED_FILE_TYPES = {
   'image/png': ['.png']
 }
 
-const DOCUMENT_CONFIG: {
-  key: DocumentKey
-  title: string
-  description: string
-  icon: string
-  color: 'primary' | 'info' | 'success' | 'warning'
-}[] = [
-  {
-    key: 'ktp',
-    title: 'KTP',
-    description: 'Dokumen identitas resmi pelatih.',
-    icon: 'tabler-id',
-    color: 'primary'
-  },
-  {
-    key: 'ijazah',
-    title: 'Ijazah Terakhir',
-    description: 'Bukti pendidikan terakhir yang dimiliki.',
-    icon: 'tabler-school',
-    color: 'info'
-  },
-  {
-    key: 'kompetensi',
-    title: 'Sertifikat Kompetensi',
-    description: 'Bukti kompetensi atau sertifikasi profesi.',
-    icon: 'tabler-certificate',
-    color: 'success'
-  },
-  {
-    key: 'pelatihan',
-    title: 'Sertifikat Pelatihan',
-    description: 'Sertifikat pelatihan yang relevan.',
-    icon: 'tabler-certificate-2',
-    color: 'warning'
-  }
-]
-
 const formatFileSize = (size: number) => {
-  if (size < 1024) {
-    return `${size} B`
-  }
-
-  if (size < 1024 * 1024) {
-    return `${(size / 1024).toFixed(1)} KB`
-  }
-
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
 const getFileExtension = (fileName: string) => {
   const extension = fileName.split('.').pop()
-
   return extension?.toUpperCase() || 'FILE'
 }
 
@@ -167,7 +90,7 @@ const DocumentDropzone = ({
   description: string
   icon: string
   color: 'primary' | 'info' | 'success' | 'warning'
-  existingDocument?: InstructorDocument
+  existingDocument?: InstructorSlotDocument
   onFileSelected: (file: File) => void
   onRemove: () => void
   onPreview: () => void
@@ -176,16 +99,11 @@ const DocumentDropzone = ({
 
   const handleDrop = (files: File[]) => {
     setError('')
-
-    if (!files.length) {
-      return
-    }
+    if (!files.length) return
 
     const file = files[0]
-
-    if (file.size > MAX_FILE_SIZE) {
+    if (file.size > MAX_DOCUMENT_SIZE) {
       setError('Ukuran file maksimal 5 MB.')
-
       return
     }
 
@@ -196,39 +114,44 @@ const DocumentDropzone = ({
     setError('Format file harus PDF, JPG, JPEG, atau PNG.')
   }
 
-  const { getRootProps, getInputProps, isDragActive } =
-    useDropzone({
-      multiple: false,
-      maxSize: MAX_FILE_SIZE,
-      accept: ACCEPTED_FILE_TYPES,
-      onDrop: handleDrop,
-      onDropRejected: handleRejected
-    })
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    multiple: false,
+    maxSize: MAX_DOCUMENT_SIZE,
+    accept: ACCEPTED_FILE_TYPES,
+    onDrop: handleDrop,
+    onDropRejected: handleRejected
+  })
 
-  const isImage =
-    existingDocument?.file?.type.startsWith('image/') ||
-    false
+  const thumbnailUrl = useMemo(() => {
+    if (!existingDocument) return null
+    if (existingDocument.file && existingDocument.file.type.startsWith('image/')) {
+      return URL.createObjectURL(existingDocument.file)
+    }
+    if (existingDocument.fileUrl && existingDocument.fileType.startsWith('image/')) {
+      return existingDocument.fileUrl
+    }
+    return null
+  }, [existingDocument])
+
+  useEffect(() => {
+    return () => {
+      if (thumbnailUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(thumbnailUrl)
+      }
+    }
+  }, [thumbnailUrl])
 
   return (
     <div className='rounded-lg border overflow-hidden'>
-
       {/* Document Header */}
       <div className='flex items-start gap-3 p-3 bg-actionHover/40'>
-        <CustomAvatar
-          variant='rounded'
-          skin='light'
-          color={color}
-          size={36}
-        >
+        <CustomAvatar variant='rounded' skin='light' color={color} size={36}>
           <i className={`${icon} text-lg`} />
         </CustomAvatar>
 
         <div className='min-is-0 flex-1'>
           <div className='flex items-center justify-between gap-2'>
-            <Typography
-              variant='body2'
-              className='font-semibold'
-            >
+            <Typography variant='body2' className='font-semibold'>
               {title}
             </Typography>
 
@@ -241,10 +164,7 @@ const DocumentDropzone = ({
             </Typography>
           </div>
 
-          <Typography
-            variant='caption'
-            color='text.secondary'
-          >
+          <Typography variant='caption' color='text.secondary'>
             {description}
           </Typography>
         </div>
@@ -255,29 +175,17 @@ const DocumentDropzone = ({
       {/* Existing / Uploaded File */}
       {existingDocument ? (
         <div className='p-3'>
-
           <div className='flex items-center gap-3'>
-
             {/* Preview */}
-            <div
-              className='relative shrink-0 cursor-pointer'
-              onClick={onPreview}
-            >
-              {isImage ? (
+            <div className='relative shrink-0 cursor-pointer' onClick={onPreview}>
+              {thumbnailUrl ? (
                 <img
-                  src={URL.createObjectURL(
-                    existingDocument.file!
-                  )}
+                  src={thumbnailUrl}
                   alt={existingDocument.fileName}
                   className='bs-12 is-12 object-cover rounded'
                 />
               ) : (
-                <CustomAvatar
-                  variant='rounded'
-                  skin='light'
-                  color='error'
-                  size={48}
-                >
+                <CustomAvatar variant='rounded' skin='light' color='error' size={48}>
                   <i className='tabler-file-type-pdf text-xl' />
                 </CustomAvatar>
               )}
@@ -294,49 +202,23 @@ const DocumentDropzone = ({
               </Typography>
 
               <div className='flex items-center gap-1.5 mt-0.5'>
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  {formatFileSize(
-                    existingDocument.fileSize
-                  )}
+                <Typography variant='caption' color='text.secondary'>
+                  {formatFileSize(existingDocument.fileSize)}
                 </Typography>
 
                 <span className='text-textDisabled'>•</span>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  {getFileExtension(
-                    existingDocument.fileName
-                  )}
+                <Typography variant='caption' color='text.secondary'>
+                  {getFileExtension(existingDocument.fileName)}
                 </Typography>
               </div>
 
               <Chip
                 size='small'
                 variant='tonal'
-                color={
-                  getStatusConfig(
-                    existingDocument.status
-                  ).color
-                }
-                icon={
-                  <i
-                    className={
-                      getStatusConfig(
-                        existingDocument.status
-                      ).icon
-                    }
-                  />
-                }
-                label={
-                  getStatusConfig(
-                    existingDocument.status
-                  ).label
-                }
+                color={getStatusConfig(existingDocument.status).color}
+                icon={<i className={getStatusConfig(existingDocument.status).icon} />}
+                label={getStatusConfig(existingDocument.status).label}
                 className='mt-1'
               />
             </div>
@@ -344,33 +226,22 @@ const DocumentDropzone = ({
             {/* Actions */}
             <div className='flex items-center shrink-0'>
               <Tooltip title='Lihat dokumen'>
-                <IconButton
-                  size='small'
-                  onClick={onPreview}
-                >
+                <IconButton size='small' onClick={onPreview}>
                   <i className='tabler-eye text-lg' />
                 </IconButton>
               </Tooltip>
 
               <Tooltip title='Ganti dokumen'>
                 <div>
-                  <IconButton
-                    size='small'
-                    {...getRootProps()}
-                  >
+                  <IconButton size='small' {...getRootProps()}>
                     <input {...getInputProps()} />
-
                     <i className='tabler-replace text-lg' />
                   </IconButton>
                 </div>
               </Tooltip>
 
               <Tooltip title='Hapus dokumen'>
-                <IconButton
-                  size='small'
-                  color='error'
-                  onClick={onRemove}
-                >
+                <IconButton size='small' color='error' onClick={onRemove}>
                   <i className='tabler-trash text-lg' />
                 </IconButton>
               </Tooltip>
@@ -378,11 +249,7 @@ const DocumentDropzone = ({
           </div>
 
           {error && (
-            <Typography
-              variant='caption'
-              color='error'
-              className='block mt-2'
-            >
+            <Typography variant='caption' color='error' className='block mt-2'>
               {error}
             </Typography>
           )}
@@ -408,22 +275,12 @@ const DocumentDropzone = ({
           >
             <input {...getInputProps()} />
 
-            <CustomAvatar
-              variant='rounded'
-              skin='light'
-              color={color}
-              size={38}
-            >
+            <CustomAvatar variant='rounded' skin='light' color={color} size={38}>
               <i className='tabler-cloud-upload text-lg' />
             </CustomAvatar>
 
-            <Typography
-              variant='body2'
-              className='font-medium mt-2'
-            >
-              {isDragActive
-                ? 'Lepaskan file di sini'
-                : 'Unggah dokumen'}
+            <Typography variant='body2' className='font-medium mt-2'>
+              {isDragActive ? 'Lepaskan file di sini' : 'Unggah dokumen'}
             </Typography>
 
             <Typography
@@ -444,11 +301,7 @@ const DocumentDropzone = ({
           </div>
 
           {error && (
-            <Typography
-              variant='caption'
-              color='error'
-              className='block mt-2'
-            >
+            <Typography variant='caption' color='error' className='block mt-2'>
               {error}
             </Typography>
           )}
@@ -462,107 +315,19 @@ const DocumentDropzone = ({
    MAIN COMPONENT
 ============================================================ */
 
-const InstructorDocuments = ({ mode }: Props) => {
-  const [documents, setDocuments] = useState<
-    Partial<Record<DocumentKey, InstructorDocument>>
-  >({})
-
-  const [additionalDocuments, setAdditionalDocuments] =
-    useState<AdditionalDocument[]>([])
-
-  const [previewDocument, setPreviewDocument] =
-    useState<InstructorDocument | AdditionalDocument | null>(
-      null
-    )
-
-  const [additionalError, setAdditionalError] =
-    useState('')
-
-  const documentConfig = useMemo(
-    () => DOCUMENT_CONFIG,
-    []
-  )
-
-  const handleFileSelected = (
-    key: DocumentKey,
-    file: File
-  ) => {
-    const config = documentConfig.find(
-      item => item.key === key
-    )
-
-    if (!config) {
-      return
-    }
-
-    const document: InstructorDocument = {
-      id: `${key}-${Date.now()}`,
-      key,
-      title: config.title,
-      description: config.description,
-      file,
-      fileName: file.name,
-      fileSize: file.size,
-      fileType: file.type,
-      status: 'new',
-      existing: false
-    }
-
-    setDocuments(prev => ({
-      ...prev,
-      [key]: document
-    }))
-  }
-
-  const handleRemoveDocument = (key: DocumentKey) => {
-    setDocuments(prev => {
-      const next = { ...prev }
-
-      delete next[key]
-
-      return next
-    })
-  }
-
-  const handleAdditionalFiles = (files: File[]) => {
-    setAdditionalError('')
-
-    const validFiles = files.filter(file => {
-      if (file.size > MAX_FILE_SIZE) {
-        return false
-      }
-
-      return true
-    })
-
-    if (!validFiles.length && files.length) {
-      setAdditionalError(
-        'File tidak dapat ditambahkan. Pastikan format PDF/JPG/PNG dan ukuran maksimal 5 MB.'
-      )
-
-      return
-    }
-
-    const newFiles = validFiles.map(file => ({
-      id: `additional-${Date.now()}-${Math.random()}`,
-      title: 'Dokumen Pendukung',
-      file,
-      fileName: file.name,
-      fileSize: file.size,
-      fileType: file.type
-    }))
-
-    setAdditionalDocuments(prev => [
-      ...prev,
-      ...newFiles
-    ])
-  }
-
-  const handleRemoveAdditional = (id: string) => {
-    setAdditionalDocuments(prev =>
-      prev.filter(document => document.id !== id)
-    )
-  }
+const InstructorDocuments = ({ form }: Props) => {
+  const {
+    isEdit,
+    documents,
+    additionalDocuments,
+    previewDocument,
+    setPreviewDocument,
+    additionalError,
+    handleSelectSlotDocument,
+    handleRemoveSlotDocument,
+    handleAddAdditionalFiles,
+    handleRemoveAdditionalDocument
+  } = form
 
   const {
     getRootProps: getAdditionalRootProps,
@@ -570,65 +335,58 @@ const InstructorDocuments = ({ mode }: Props) => {
     isDragActive: isAdditionalDragActive
   } = useDropzone({
     multiple: true,
-    maxSize: MAX_FILE_SIZE,
+    maxSize: MAX_DOCUMENT_SIZE,
     accept: ACCEPTED_FILE_TYPES,
-    onDrop: handleAdditionalFiles,
-    onDropRejected: () => {
-      setAdditionalError(
-        'Format file harus PDF, JPG, JPEG, atau PNG dengan ukuran maksimal 5 MB.'
-      )
-    }
+    onDrop: handleAddAdditionalFiles
   })
 
+  const previewUrl = useMemo(() => {
+    if (!previewDocument) return null
+    if (previewDocument.file) return URL.createObjectURL(previewDocument.file)
+    if (previewDocument.fileUrl) return previewDocument.fileUrl
+    return null
+  }, [previewDocument])
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl)
+      }
+    }
+  }, [previewUrl])
+
   const totalDocuments =
-    Object.keys(documents).length +
-    additionalDocuments.length
+    Object.keys(documents).length + additionalDocuments.length
 
   return (
     <>
       <Card>
-
-        {/* =====================================================
-            HEADER
-        ====================================================== */}
-
         <CardHeader
           avatar={
-            <CustomAvatar
-              variant='rounded'
-              skin='light'
-              color='primary'
-            >
+            <CustomAvatar variant='rounded' skin='light' color='primary'>
               <i className='tabler-files text-xl' />
             </CustomAvatar>
           }
           title='Dokumen Pelatih'
           subheader={
-            mode === 'edit'
+            isEdit
               ? 'Kelola dokumen pendukung pelatih.'
               : 'Lengkapi dokumen pendukung pelatih.'
           }
         />
 
         <CardContent>
-
           {/* Summary */}
           <div className='flex items-center justify-between gap-3 p-3 rounded-lg bg-actionHover/50 border mbe-4'>
             <div className='flex items-center gap-2'>
               <i className='tabler-folder-check text-textSecondary' />
 
               <div>
-                <Typography
-                  variant='body2'
-                  className='font-medium'
-                >
+                <Typography variant='body2' className='font-medium'>
                   Dokumen pendukung
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   {totalDocuments} dokumen ditambahkan
                 </Typography>
               </div>
@@ -642,65 +400,36 @@ const InstructorDocuments = ({ mode }: Props) => {
             />
           </div>
 
-          {/* =====================================================
-              DOCUMENT SLOTS
-          ====================================================== */}
-
+          {/* DOCUMENT SLOTS */}
           <div className='flex flex-col gap-3'>
-
-            {documentConfig.map(document => (
+            {DOCUMENT_SLOT_CONFIG.map(slot => (
               <DocumentDropzone
-                key={document.key}
-                title={document.title}
-                description={document.description}
-                icon={document.icon}
-                color={document.color}
-                existingDocument={
-                  documents[document.key]
-                }
-                onFileSelected={file =>
-                  handleFileSelected(
-                    document.key,
-                    file
-                  )
-                }
-                onRemove={() =>
-                  handleRemoveDocument(
-                    document.key
-                  )
-                }
+                key={slot.key}
+                title={slot.title}
+                description={slot.description}
+                icon={slot.icon}
+                color={slot.color}
+                existingDocument={documents[slot.key]}
+                onFileSelected={file => handleSelectSlotDocument(slot.key, file)}
+                onRemove={() => handleRemoveSlotDocument(slot.key)}
                 onPreview={() => {
-                  const selected =
-                    documents[document.key]
-
-                  if (selected) {
-                    setPreviewDocument(selected)
-                  }
+                  const selected = documents[slot.key]
+                  if (selected) setPreviewDocument(selected)
                 }}
               />
             ))}
-
           </div>
 
-          {/* =====================================================
-              ADDITIONAL DOCUMENTS
-          ====================================================== */}
-
+          {/* ADDITIONAL DOCUMENTS */}
           <div className='mt-4'>
             <div className='flex items-center gap-2 mbe-2'>
               <i className='tabler-paperclip text-textSecondary' />
 
-              <Typography
-                variant='body2'
-                className='font-semibold'
-              >
+              <Typography variant='body2' className='font-semibold'>
                 Dokumen Pendukung Lainnya
               </Typography>
 
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
+              <Typography variant='caption' color='text.disabled'>
                 (optional)
               </Typography>
             </div>
@@ -710,8 +439,8 @@ const InstructorDocuments = ({ mode }: Props) => {
               color='text.secondary'
               className='block mbe-2'
             >
-              Tambahkan dokumen lain yang relevan dengan
-              kompetensi atau pengalaman pelatih.
+              Tambahkan dokumen lain yang relevan dengan kompetensi atau
+              pengalaman pelatih.
             </Typography>
 
             <div
@@ -729,9 +458,7 @@ const InstructorDocuments = ({ mode }: Props) => {
                 `
               })}
             >
-              <input
-                {...getAdditionalInputProps()}
-              />
+              <input {...getAdditionalInputProps()} />
 
               <CustomAvatar
                 variant='rounded'
@@ -743,36 +470,22 @@ const InstructorDocuments = ({ mode }: Props) => {
               </CustomAvatar>
 
               <div className='min-is-0 flex-1'>
-                <Typography
-                  variant='body2'
-                  className='font-medium'
-                >
+                <Typography variant='body2' className='font-medium'>
                   Tambahkan dokumen
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Klik atau tarik satu atau beberapa file
                 </Typography>
               </div>
 
-              <Button
-                variant='tonal'
-                size='small'
-                type='button'
-              >
+              <Button variant='tonal' size='small' type='button'>
                 Pilih File
               </Button>
             </div>
 
             {additionalError && (
-              <Typography
-                variant='caption'
-                color='error'
-                className='block mt-2'
-              >
+              <Typography variant='caption' color='error' className='block mt-2'>
                 {additionalError}
               </Typography>
             )}
@@ -780,46 +493,40 @@ const InstructorDocuments = ({ mode }: Props) => {
             {/* Additional File List */}
             {additionalDocuments.length > 0 && (
               <div className='flex flex-col gap-2 mt-3'>
-                {additionalDocuments.map(document => (
+                {additionalDocuments.map(doc => (
                   <div
-                    key={document.id}
+                    key={doc.id}
                     className='flex items-center gap-3 p-2.5 rounded-lg border'
                   >
                     <CustomAvatar
                       variant='rounded'
                       skin='light'
-                      color='error'
+                      color={doc.fileType.startsWith('image/') ? 'info' : 'error'}
                       size={36}
                     >
-                      <i className='tabler-file-type-pdf' />
+                      <i
+                        className={
+                          doc.fileType.startsWith('image/')
+                            ? 'tabler-photo'
+                            : 'tabler-file-type-pdf'
+                        }
+                      />
                     </CustomAvatar>
 
                     <div className='min-is-0 flex-1'>
-                      <Typography
-                        variant='body2'
-                        className='font-medium truncate'
-                      >
-                        {document.fileName}
+                      <Typography variant='body2' className='font-medium truncate'>
+                        {doc.fileName}
                       </Typography>
 
-                      <Typography
-                        variant='caption'
-                        color='text.secondary'
-                      >
-                        {formatFileSize(
-                          document.fileSize
-                        )}
+                      <Typography variant='caption' color='text.secondary'>
+                        {formatFileSize(doc.fileSize)}
                       </Typography>
                     </div>
 
                     <Tooltip title='Lihat'>
                       <IconButton
                         size='small'
-                        onClick={() =>
-                          setPreviewDocument(
-                            document
-                          )
-                        }
+                        onClick={() => setPreviewDocument(doc)}
                       >
                         <i className='tabler-eye' />
                       </IconButton>
@@ -829,11 +536,7 @@ const InstructorDocuments = ({ mode }: Props) => {
                       <IconButton
                         size='small'
                         color='error'
-                        onClick={() =>
-                          handleRemoveAdditional(
-                            document.id
-                          )
-                        }
+                        onClick={() => handleRemoveAdditionalDocument(doc.id)}
                       >
                         <i className='tabler-trash' />
                       </IconButton>
@@ -843,15 +546,10 @@ const InstructorDocuments = ({ mode }: Props) => {
               </div>
             )}
           </div>
-
-
         </CardContent>
       </Card>
 
-      {/* =======================================================
-          DOCUMENT PREVIEW
-      ======================================================== */}
-
+      {/* DOCUMENT PREVIEW DIALOG */}
       <Dialog
         open={Boolean(previewDocument)}
         onClose={() => setPreviewDocument(null)}
@@ -860,57 +558,39 @@ const InstructorDocuments = ({ mode }: Props) => {
       >
         <DialogTitle className='flex items-center justify-between gap-3'>
           <div className='min-is-0'>
-            <Typography
-              variant='h6'
-              className='truncate'
-            >
+            <Typography variant='h6' className='truncate'>
               {previewDocument?.fileName}
             </Typography>
 
             {previewDocument && (
-              <Typography
-                variant='caption'
-                color='text.secondary'
-              >
-                {formatFileSize(
-                  previewDocument.fileSize
-                )}
+              <Typography variant='caption' color='text.secondary'>
+                {formatFileSize(previewDocument.fileSize)}
               </Typography>
             )}
           </div>
 
-          <IconButton
-            size='small'
-            onClick={() =>
-              setPreviewDocument(null)
-            }
-          >
+          <IconButton size='small' onClick={() => setPreviewDocument(null)}>
             <i className='tabler-x' />
           </IconButton>
         </DialogTitle>
 
         <DialogContent dividers>
-          {previewDocument?.file &&
-          previewDocument.file.type.startsWith(
-            'image/'
-          ) ? (
-            <div className='flex justify-center'>
-              <img
-                src={URL.createObjectURL(
-                  previewDocument.file
-                )}
-                alt={previewDocument.fileName}
-                className='max-bs-[70vh] max-is-full object-contain rounded'
+          {previewDocument && previewUrl ? (
+            previewDocument.fileType.startsWith('image/') ? (
+              <div className='flex justify-center'>
+                <img
+                  src={previewUrl}
+                  alt={previewDocument.fileName}
+                  className='max-bs-[70vh] max-is-full object-contain rounded'
+                />
+              </div>
+            ) : (
+              <iframe
+                src={previewUrl}
+                title={previewDocument.fileName}
+                className='w-full bs-[70vh] rounded border'
               />
-            </div>
-          ) : previewDocument?.file ? (
-            <iframe
-              src={URL.createObjectURL(
-                previewDocument.file
-              )}
-              title={previewDocument.fileName}
-              className='w-full bs-[70vh] rounded border'
-            />
+            )
           ) : (
             <div className='flex flex-col items-center justify-center bs-[300px]'>
               <CustomAvatar
@@ -926,12 +606,8 @@ const InstructorDocuments = ({ mode }: Props) => {
                 Preview tidak tersedia
               </Typography>
 
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                Dokumen tersimpan dapat dibuka melalui
-                aksi lihat dokumen.
+              <Typography variant='body2' color='text.secondary'>
+                File dokumen tidak dapat dimuat.
               </Typography>
             </div>
           )}

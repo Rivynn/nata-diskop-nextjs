@@ -1,0 +1,113 @@
+.print-only-sheet {
+  display: none;
+}
+
+.report-print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #111827;
+  background: #ffffff;
+  table-layout: auto;
+}
+
+.report-print-table thead {
+  display: table-header-group;
+}
+
+.report-print-table th,
+.report-print-table td {
+  border: 1px solid #111827;
+  padding: 4px 6px;
+  background: #ffffff !important;
+  color: #111827 !important;
+  box-shadow: none !important;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.report-print-table th {
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.report-print-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  aside,
+  header,
+  footer,
+  nav,
+  .screen-only,
+  .no-print,
+  .ts-vertical-nav,
+  .ts-vertical-nav-backdrop,
+  .ts-layout-header,
+  .ts-layout-footer,
+  .layout-navbar,
+  .layout-sidebar,
+  .layout-footer,
+  [class*='vertical-nav'],
+  [class*='layout-footer'],
+  [class*='footer'],
+  [class*='floating'],
+  [class*='customizer'],
+  [class*='fixed'],
+  [class*='chat-widget'],
+  [class*='floating-chat'],
+  [class*='fab'],
+  [data-testid*='chat'],
+  .MuiFab-root,
+  .MuiBadge-root {
+    display: none !important;
+  }
+
+  main,
+  [class*='content-wrapper'],
+  [class*='layout-content'],
+  [class*='page-content'] {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    margin-left: 0 !important;
+    padding: 0 !important;
+    padding-left: 0 !important;
+    transform: none !important;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .print-only-sheet,
+  .print-only-sheet * {
+    position: static;
+  }
+}

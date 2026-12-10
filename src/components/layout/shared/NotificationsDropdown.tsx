@@ -1,10 +1,9 @@
 'use client'
 
-// React Imports
 import { useRef, useState, useEffect } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 
-// MUI Imports
 import IconButton from '@mui/material/IconButton'
 import Badge from '@mui/material/Badge'
 import Popper from '@mui/material/Popper'
@@ -20,69 +19,65 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import Button from '@mui/material/Button'
 import type { Theme } from '@mui/material/styles'
 
-// Third Party Components
 import classnames from 'classnames'
 import PerfectScrollbar from 'react-perfect-scrollbar'
 
-// Type Imports
 import type { ThemeColor } from '@core/types'
 import type { CustomAvatarProps } from '@core/components/mui/Avatar'
-
-// Component Imports
 import CustomAvatar from '@core/components/mui/Avatar'
-
-// Config Imports
 import themeConfig from '@configs/themeConfig'
-
-// Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
-
-// Util Imports
+import { useNotifications } from '@/hooks/useNotifications'
 import { getInitials } from '@/utils/getInitials'
 
 export type NotificationsType = {
+  id?: string
   title: string
   subtitle: string
   time: string
   read: boolean
+  href?: string | null
 } & (
   | {
-      avatarImage?: string
-      avatarIcon?: never
-      avatarText?: never
-      avatarColor?: never
-      avatarSkin?: never
-    }
+  avatarImage?: string
+  avatarIcon?: never
+  avatarText?: never
+  avatarColor?: never
+  avatarSkin?: never
+}
   | {
-      avatarIcon?: string
-      avatarColor?: ThemeColor
-      avatarSkin?: CustomAvatarProps['skin']
-      avatarImage?: never
-      avatarText?: never
-    }
+  avatarIcon?: string
+  avatarColor?: ThemeColor
+  avatarSkin?: CustomAvatarProps['skin']
+  avatarImage?: never
+  avatarText?: never
+}
   | {
-      avatarText?: string
-      avatarColor?: ThemeColor
-      avatarSkin?: CustomAvatarProps['skin']
-      avatarImage?: never
-      avatarIcon?: never
-    }
-)
+  avatarText?: string
+  avatarColor?: ThemeColor
+  avatarSkin?: CustomAvatarProps['skin']
+  avatarImage?: never
+  avatarIcon?: never
+}
+  )
 
 const ScrollWrapper = ({ children, hidden }: { children: ReactNode; hidden: boolean }) => {
   if (hidden) {
     return <div className='overflow-x-hidden bs-full'>{children}</div>
-  } else {
-    return (
-      <PerfectScrollbar className='bs-full' options={{ wheelPropagation: false, suppressScrollX: true }}>
-        {children}
-      </PerfectScrollbar>
-    )
   }
+
+  return (
+    <PerfectScrollbar className='bs-full' options={{ wheelPropagation: false, suppressScrollX: true }}>
+      {children}
+    </PerfectScrollbar>
+  )
 }
 
 const getAvatar = (
-  params: Pick<NotificationsType, 'avatarImage' | 'avatarIcon' | 'title' | 'avatarText' | 'avatarColor' | 'avatarSkin'>
+  params: Pick<
+    NotificationsType,
+    'avatarImage' | 'avatarIcon' | 'title' | 'avatarText' | 'avatarColor' | 'avatarSkin'
+  >
 ) => {
   const { avatarImage, avatarIcon, avatarText, title, avatarColor, avatarSkin } = params
 
@@ -103,23 +98,35 @@ const getAvatar = (
   }
 }
 
-const NotificationDropdown = ({ notifications }: { notifications: NotificationsType[] }) => {
-  // States
+const NotificationDropdown = ({
+                                notifications = [],
+                                pollIntervalMs = 15000
+                              }: {
+  notifications?: NotificationsType[]
+  pollIntervalMs?: number
+}) => {
   const [open, setOpen] = useState(false)
-  const [notificationsState, setNotificationsState] = useState(notifications)
+  const router = useRouter()
 
-  // Vars
-  const notificationCount = notificationsState.filter(notification => !notification.read).length
-  const readAll = notificationsState.every(notification => notification.read)
-
-  // Refs
   const anchorRef = useRef<HTMLButtonElement>(null)
   const ref = useRef<HTMLDivElement | null>(null)
 
-  // Hooks
   const hidden = useMediaQuery((theme: Theme) => theme.breakpoints.down('lg'))
   const isSmallScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
   const { settings } = useSettings()
+
+  const {
+    notifications: notificationsState,
+    unreadCount,
+    allRead,
+    setNotificationRead,
+    removeNotification,
+    toggleReadAll
+  } = useNotifications({
+    initialNotifications: notifications,
+    pollIntervalMs,
+    isDropdownOpen: open
+  })
 
   const handleClose = () => {
     setOpen(false)
@@ -129,45 +136,35 @@ const NotificationDropdown = ({ notifications }: { notifications: NotificationsT
     setOpen(prevOpen => !prevOpen)
   }
 
-  // Read notification when notification is clicked
-  const handleReadNotification = (event: MouseEvent<HTMLElement>, value: boolean, index: number) => {
-    event.stopPropagation()
-    const newNotifications = [...notificationsState]
+  const handleNotificationItemClick = (notification: NotificationsType, index: number) => {
+    void setNotificationRead(index, true)
+    setOpen(false)
 
-    newNotifications[index].read = value
-    setNotificationsState(newNotifications)
+    if (notification.href) {
+      router.push(notification.href)
+    }
   }
 
-  // Remove notification when close icon is clicked
-  const handleRemoveNotification = (event: MouseEvent<HTMLElement>, index: number) => {
+  const handleReadClick = (event: MouseEvent<HTMLElement>, value: boolean, index: number) => {
     event.stopPropagation()
-    const newNotifications = [...notificationsState]
-
-    newNotifications.splice(index, 1)
-    setNotificationsState(newNotifications)
+    void setNotificationRead(index, value)
   }
 
-  // Read or unread all notifications when read all icon is clicked
-  const readAllNotifications = () => {
-    const newNotifications = [...notificationsState]
-
-    newNotifications.forEach(notification => {
-      notification.read = !readAll
-    })
-    setNotificationsState(newNotifications)
+  const handleRemoveClick = (event: MouseEvent<HTMLElement>, index: number) => {
+    event.stopPropagation()
+    void removeNotification(index)
   }
 
   useEffect(() => {
     const adjustPopoverHeight = () => {
       if (ref.current) {
-        // Calculate available height, subtracting any fixed UI elements' height as necessary
         const availableHeight = window.innerHeight - 100
-
         ref.current.style.height = `${Math.min(availableHeight, 550)}px`
       }
     }
 
     window.addEventListener('resize', adjustPopoverHeight)
+    return () => window.removeEventListener('resize', adjustPopoverHeight)
   }, [])
 
   return (
@@ -178,15 +175,20 @@ const NotificationDropdown = ({ notifications }: { notifications: NotificationsT
           className='cursor-pointer'
           variant='dot'
           overlap='circular'
-          invisible={notificationCount === 0}
+          invisible={unreadCount === 0}
           sx={{
-            '& .MuiBadge-dot': { top: 6, right: 5, boxShadow: 'var(--mui-palette-background-paper) 0px 0px 0px 2px' }
+            '& .MuiBadge-dot': {
+              top: 6,
+              right: 5,
+              boxShadow: 'var(--mui-palette-background-paper) 0px 0px 0px 2px'
+            }
           }}
           anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
         >
           <i className='tabler-bell' />
         </Badge>
       </IconButton>
+
       <Popper
         open={open}
         transition
@@ -196,110 +198,161 @@ const NotificationDropdown = ({ notifications }: { notifications: NotificationsT
         anchorEl={anchorRef.current}
         {...(isSmallScreen
           ? {
-              className: 'is-full !mbs-3 z-[1] max-bs-[550px] bs-[550px]',
-              modifiers: [
-                {
-                  name: 'preventOverflow',
-                  options: {
-                    padding: themeConfig.layoutPadding
-                  }
+            className: 'is-full !mbs-3 z-[1] max-bs-[550px] bs-[550px]',
+            modifiers: [
+              {
+                name: 'preventOverflow',
+                options: {
+                  padding: themeConfig.layoutPadding
                 }
-              ]
-            }
+              }
+            ]
+          }
           : { className: 'is-96 !mbs-3 z-[1] max-bs-[550px] bs-[550px]' })}
       >
         {({ TransitionProps, placement }) => (
-          <Fade {...TransitionProps} style={{ transformOrigin: placement === 'bottom-end' ? 'right top' : 'left top' }}>
-            <Paper className={classnames('bs-full', settings.skin === 'bordered' ? 'border shadow-none' : 'shadow-lg')}>
+          <Fade
+            {...TransitionProps}
+            style={{ transformOrigin: placement === 'bottom-end' ? 'right top' : 'left top' }}
+          >
+            <Paper
+              className={classnames(
+                'bs-full',
+                settings.skin === 'bordered' ? 'border shadow-none' : 'shadow-lg'
+              )}
+            >
               <ClickAwayListener onClickAway={handleClose}>
                 <div className='bs-full flex flex-col'>
                   <div className='flex items-center justify-between plb-3.5 pli-4 is-full gap-2'>
                     <Typography variant='h6' className='flex-auto'>
-                      Notifications
+                      Notifikasi
                     </Typography>
-                    {notificationCount > 0 && (
-                      <Chip size='small' variant='tonal' color='primary' label={`${notificationCount} New`} />
+                    {unreadCount > 0 && (
+                      <Chip
+                        size='small'
+                        variant='tonal'
+                        color='primary'
+                        label={`${unreadCount} Baru`}
+                      />
                     )}
-                    <Tooltip
-                      title={readAll ? 'Mark all as unread' : 'Mark all as read'}
-                      placement={placement === 'bottom-end' ? 'left' : 'right'}
-                      slotProps={{
-                        popper: {
-                          sx: {
-                            '& .MuiTooltip-tooltip': {
-                              transformOrigin:
-                                placement === 'bottom-end' ? 'right center !important' : 'right center !important'
+                    {notificationsState.length > 0 && (
+                      <Tooltip
+                        title={allRead ? 'Tandai semua belum dibaca' : 'Tandai semua dibaca'}
+                        placement={placement === 'bottom-end' ? 'left' : 'right'}
+                        slotProps={{
+                          popper: {
+                            sx: {
+                              '& .MuiTooltip-tooltip': {
+                                transformOrigin:
+                                  placement === 'bottom-end'
+                                    ? 'right center !important'
+                                    : 'right center !important'
+                              }
                             }
                           }
-                        }
-                      }}
-                    >
-                      {notificationsState.length > 0 ? (
-                        <IconButton size='small' onClick={() => readAllNotifications()} className='text-textPrimary'>
-                          <i className={readAll ? 'tabler-mail' : 'tabler-mail-opened'} />
+                        }}
+                      >
+                        <IconButton
+                          size='small'
+                          onClick={() => void toggleReadAll()}
+                          className='text-textPrimary'
+                        >
+                          <i className={allRead ? 'tabler-mail' : 'tabler-mail-opened'} />
                         </IconButton>
-                      ) : (
-                        <></>
-                      )}
-                    </Tooltip>
+                      </Tooltip>
+                    )}
                   </div>
                   <Divider />
                   <ScrollWrapper hidden={hidden}>
-                    {notificationsState.map((notification, index) => {
-                      const {
-                        title,
-                        subtitle,
-                        time,
-                        read,
-                        avatarImage,
-                        avatarIcon,
-                        avatarText,
-                        avatarColor,
-                        avatarSkin
-                      } = notification
+                    {notificationsState.length === 0 ? (
+                      <div className='flex items-center justify-center bs-full p-6 text-center'>
+                        <Typography variant='body2' color='text.secondary'>
+                          Belum ada notifikasi.
+                        </Typography>
+                      </div>
+                    ) : (
+                      notificationsState.map((notification, index) => {
+                        const {
+                          title,
+                          subtitle,
+                          time,
+                          read,
+                          href,
+                          avatarImage,
+                          avatarIcon,
+                          avatarText,
+                          avatarColor,
+                          avatarSkin
+                        } = notification
 
-                      return (
-                        <div
-                          key={index}
-                          className={classnames('flex plb-3 pli-4 gap-3 cursor-pointer hover:bg-actionHover group', {
-                            'border-be': index !== notificationsState.length - 1
-                          })}
-                          onClick={e => handleReadNotification(e, true, index)}
-                        >
-                          {getAvatar({ avatarImage, avatarIcon, title, avatarText, avatarColor, avatarSkin })}
-                          <div className='flex flex-col flex-auto'>
-                            <Typography variant='body2' className='font-medium mbe-1' color='text.primary'>
-                              {title}
-                            </Typography>
-                            <Typography variant='caption' color='text.secondary' className='mbe-2'>
-                              {subtitle}
-                            </Typography>
-                            <Typography variant='caption' color='text.disabled'>
-                              {time}
-                            </Typography>
+                        return (
+                          <div
+                            key={notification.id ?? index}
+                            className={classnames(
+                              'flex plb-3 pli-4 gap-3 cursor-pointer hover:bg-actionHover group',
+                              {
+                                'border-be': index !== notificationsState.length - 1
+                              }
+                            )}
+                            onClick={() => handleNotificationItemClick(notification, index)}
+                          >
+                            {getAvatar({
+                              avatarImage,
+                              avatarIcon,
+                              title,
+                              avatarText,
+                              avatarColor,
+                              avatarSkin
+                            })}
+                            <div className='flex flex-col flex-auto min-is-0'>
+                              <Typography
+                                variant='body2'
+                                className='font-medium mbe-1'
+                                color='text.primary'
+                              >
+                                {title}
+                              </Typography>
+                              <Typography variant='caption' color='text.secondary' className='mbe-2'>
+                                {subtitle}
+                              </Typography>
+                              <div className='flex items-center justify-between gap-2'>
+                                <Typography variant='caption' color='text.disabled'>
+                                  {time}
+                                </Typography>
+                                {href && (
+                                  <Typography
+                                    variant='caption'
+                                    color='primary.main'
+                                    className='font-medium'
+                                  >
+                                    Buka halaman →
+                                  </Typography>
+                                )}
+                              </div>
+                            </div>
+                            <div className='flex flex-col items-end gap-2'>
+                              <Badge
+                                variant='dot'
+                                color={read ? 'secondary' : 'primary'}
+                                onClick={e => handleReadClick(e, !read, index)}
+                                className={classnames('mbs-1 mie-1', {
+                                  'invisible group-hover:visible': read
+                                })}
+                              />
+                              <i
+                                className='tabler-x text-xl invisible group-hover:visible'
+                                onClick={e => handleRemoveClick(e, index)}
+                              />
+                            </div>
                           </div>
-                          <div className='flex flex-col items-end gap-2'>
-                            <Badge
-                              variant='dot'
-                              color={read ? 'secondary' : 'primary'}
-                              onClick={e => handleReadNotification(e, !read, index)}
-                              className={classnames('mbs-1 mie-1', {
-                                'invisible group-hover:visible': read
-                              })}
-                            />
-                            <i
-                              className='tabler-x text-xl invisible group-hover:visible'
-                              onClick={e => handleRemoveNotification(e, index)}
-                            />
-                          </div>
-                        </div>
-                      )
-                    })}
+                        )
+                      })
+                    )}
                   </ScrollWrapper>
                   <Divider />
                   <div className='p-4'>
-                    <Button fullWidth variant='contained' size='small'>
-                      View All Notifications
+                    <Button fullWidth variant='contained' size='small' onClick={handleClose}>
+                      Tutup Panel Notifikasi
                     </Button>
                   </div>
                 </div>

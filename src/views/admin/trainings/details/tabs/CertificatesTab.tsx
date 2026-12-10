@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 
 import Avatar from '@mui/material/Avatar'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -30,194 +30,51 @@ import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
+import type {
+  CertificateIssuerItem,
+  CertificateParticipantItem,
+  CertificateStatusKey,
+  TrainingDetailRecord
+} from '@/services/training-detail.service'
+
 /* =========================================================
    TYPES
 ========================================================= */
 
-type CertificateStatus = 'ready' | 'issued' | 'incomplete'
-
-type CertificateIssuer = {
-  id: string
-  name: string
-  position: string
-  avatarUrl: string
-}
-
-type TrainingParticipant = {
-  id: string
-  name: string
-  email: string
-  phone: string
-  institution: string
-  avatarUrl: string
-
-  finalScore: number | null
-  evaluationSubmitted: boolean
-  reviewSubmitted: boolean
-
-  status: CertificateStatus
-  certificateNumber: string
-  issuedAt: string | null
-  notes: string
-}
+type CertificateStatus = CertificateStatusKey
+type CertificateIssuer = CertificateIssuerItem
+type TrainingParticipant = CertificateParticipantItem
 
 type CertificatesTabProps = {
-  trainingTitle?: string
-  trainingCode?: string
+  data: TrainingDetailRecord
+  busy?: boolean
+  onIssueCertificates?: (payload: {
+    participantIds: string[]
+    issuer: CertificateIssuer | null
+    participants: TrainingParticipant[]
+  }) => Promise<void> | void
+  onRevokeCertificate?: (payload: {
+    participantId: string
+    participants: TrainingParticipant[]
+  }) => Promise<void> | void
+  onDeleteParticipant?: (payload: {
+    participantId: string
+    participants: TrainingParticipant[]
+  }) => Promise<void> | void
+  onSaveParticipant?: (payload: {
+    participant: TrainingParticipant
+    participants: TrainingParticipant[]
+  }) => Promise<void> | void
+  onSaveIssuer?: (payload: {
+    issuer: CertificateIssuer
+    issuers: CertificateIssuer[]
+  }) => Promise<void> | void
 }
 
 type ConfirmationAction = {
   type: 'delete' | 'revoke'
   participant: TrainingParticipant
 }
-
-/* =========================================================
-   MOCK DATA
-========================================================= */
-
-const mockIssuers: CertificateIssuer[] = [
-  {
-    id: 'USR-002',
-    name: 'Dr. Ahmad Hidayat',
-    position: 'Kepala Dinas',
-    avatarUrl: 'https://i.pravatar.cc/150?img=11'
-  },
-  {
-    id: 'USR-003',
-    name: 'Dra. Siti Rahmawati',
-    position: 'Sekretaris Dinas',
-    avatarUrl: 'https://i.pravatar.cc/150?img=47'
-  },
-  {
-    id: 'USR-004',
-    name: 'Budi Santoso, S.Kom.',
-    position: 'Kepala Bidang Pelatihan',
-    avatarUrl: 'https://i.pravatar.cc/150?img=12'
-  }
-]
-
-const mockParticipants: TrainingParticipant[] = [
-  {
-    id: 'REG-001',
-    name: 'Aditya Pratama',
-    email: 'aditya@example.com',
-    phone: '081234567801',
-    institution: 'Universitas Lambung Mangkurat',
-    avatarUrl: 'https://i.pravatar.cc/150?img=13',
-    finalScore: 88,
-    evaluationSubmitted: true,
-    reviewSubmitted: true,
-    status: 'issued',
-    certificateNumber: 'CERT-DM-2026-001',
-    issuedAt: '2026-10-10T09:00:00',
-    notes: ''
-  },
-  {
-    id: 'REG-002',
-    name: 'Nadia Putri',
-    email: 'nadia@example.com',
-    phone: '081234567802',
-    institution: 'SMK Negeri 1 Banjarbaru',
-    avatarUrl: 'https://i.pravatar.cc/150?img=44',
-    finalScore: 92,
-    evaluationSubmitted: true,
-    reviewSubmitted: false,
-    status: 'ready',
-    certificateNumber: '',
-    issuedAt: null,
-    notes: ''
-  },
-  {
-    id: 'REG-003',
-    name: 'Rizky Ramadhan',
-    email: 'rizky@example.com',
-    phone: '081234567803',
-    institution: 'Dinas Koperasi dan UKM',
-    avatarUrl: 'https://i.pravatar.cc/150?img=14',
-    finalScore: 65,
-    evaluationSubmitted: true,
-    reviewSubmitted: true,
-    status: 'incomplete',
-    certificateNumber: '',
-    issuedAt: null,
-    notes: 'Nilai akhir belum memenuhi standar penerbitan.'
-  },
-  {
-    id: 'REG-004',
-    name: 'Siti Rahmawati',
-    email: 'siti@example.com',
-    phone: '081234567804',
-    institution: 'UMKM Banjarbaru',
-    avatarUrl: 'https://i.pravatar.cc/150?img=45',
-    finalScore: 85,
-    evaluationSubmitted: true,
-    reviewSubmitted: true,
-    status: 'ready',
-    certificateNumber: '',
-    issuedAt: null,
-    notes: ''
-  },
-  {
-    id: 'REG-005',
-    name: 'Muhammad Fajar',
-    email: 'fajar@example.com',
-    phone: '081234567805',
-    institution: 'Universitas Islam Kalimantan',
-    avatarUrl: 'https://i.pravatar.cc/150?img=15',
-    finalScore: null,
-    evaluationSubmitted: false,
-    reviewSubmitted: false,
-    status: 'incomplete',
-    certificateNumber: '',
-    issuedAt: null,
-    notes: ''
-  },
-  {
-    id: 'REG-006',
-    name: 'Dewi Anggraini',
-    email: 'dewi@example.com',
-    phone: '081234567806',
-    institution: 'Koperasi Sejahtera',
-    avatarUrl: 'https://i.pravatar.cc/150?img=49',
-    finalScore: 95,
-    evaluationSubmitted: true,
-    reviewSubmitted: true,
-    status: 'issued',
-    certificateNumber: 'CERT-DM-2026-002',
-    issuedAt: '2026-10-11T10:30:00',
-    notes: ''
-  },
-  {
-    id: 'REG-007',
-    name: 'Andi Saputra',
-    email: 'andi@example.com',
-    phone: '081234567807',
-    institution: 'Pelaku UMKM',
-    avatarUrl: 'https://i.pravatar.cc/150?img=60',
-    finalScore: 70,
-    evaluationSubmitted: true,
-    reviewSubmitted: false,
-    status: 'incomplete',
-    certificateNumber: '',
-    issuedAt: null,
-    notes: 'Nilai akhir belum memenuhi standar penerbitan.'
-  },
-  {
-    id: 'REG-008',
-    name: 'Putri Amelia',
-    email: 'putri@example.com',
-    phone: '081234567808',
-    institution: 'Universitas Lambung Mangkurat',
-    avatarUrl: 'https://i.pravatar.cc/150?img=48',
-    finalScore: 90,
-    evaluationSubmitted: true,
-    reviewSubmitted: true,
-    status: 'ready',
-    certificateNumber: '',
-    issuedAt: null,
-    notes: ''
-  }
-]
 
 /* =========================================================
    HELPERS
@@ -296,31 +153,37 @@ function getCertificateStatusColor(status: CertificateStatus) {
   }
 }
 
-function canIssueCertificate(participant: TrainingParticipant) {
+function canIssueCertificate(
+  participant: TrainingParticipant,
+  passingScore = 75
+) {
   return (
     participant.finalScore !== null &&
-    participant.finalScore >= 75 &&
-    participant.evaluationSubmitted &&
-    participant.reviewSubmitted &&
+    participant.finalScore >= passingScore &&
     participant.status !== 'issued'
   )
 }
 
 function getParticipantStatus(
-  participant: TrainingParticipant
+  participant: TrainingParticipant,
+  passingScore = 75
 ): CertificateStatus {
   if (participant.status === 'issued') return 'issued'
 
-  return canIssueCertificate({
-    ...participant,
-    status: 'ready'
-  })
+  return canIssueCertificate(
+    {
+      ...participant,
+      status: 'ready'
+    },
+    passingScore
+  )
     ? 'ready'
     : 'incomplete'
 }
 
-function createCertificateNumber(sequence: number) {
-  return `CERT-DM-${new Date().getFullYear()}-${String(sequence).padStart(3, '0')}`
+function createCertificateNumber(codePrefix: string, sequence: number) {
+  const cleanPrefix = (codePrefix || 'CERT').replace(/[^A-Za-z0-9-]/g, '')
+  return `${cleanPrefix}-${new Date().getFullYear()}-${String(sequence).padStart(3, '0')}`
 }
 
 function downloadCsv(
@@ -357,16 +220,43 @@ function downloadCsv(
 ========================================================= */
 
 export default function CertificatesTab({
-                                          trainingTitle = 'Fotografi Produk untuk UMKM',
-                                          trainingCode = 'TRN-2026-010'
+                                          data,
+                                          busy = false,
+                                          onIssueCertificates,
+                                          onRevokeCertificate,
+                                          onDeleteParticipant,
+                                          onSaveParticipant,
+                                          onSaveIssuer
                                         }: CertificatesTabProps) {
-  const [issuers, setIssuers] =
-    useState<CertificateIssuer[]>(mockIssuers)
+  const trainingTitle = data.title || 'Program Pelatihan'
+  const trainingCode = data.code || data.id
+  const passingScore = data.assessmentPolicy?.passingScore ?? 75
 
-  const [selectedIssuerId, setSelectedIssuerId] = useState('USR-002')
+  const [issuers, setIssuers] = useState<CertificateIssuer[]>(
+    data.certificateIssuers ?? []
+  )
 
-  const [participants, setParticipants] =
-    useState<TrainingParticipant[]>(mockParticipants)
+  const [selectedIssuerId, setSelectedIssuerId] = useState<string>(
+    data.certificateIssuers?.[0]?.id ?? ''
+  )
+
+  const [participants, setParticipants] = useState<TrainingParticipant[]>(
+    data.certificateParticipants ?? []
+  )
+
+  useEffect(() => {
+    const nextIssuers = data.certificateIssuers ?? []
+    setIssuers(nextIssuers)
+    setSelectedIssuerId(prev =>
+      nextIssuers.some(item => item.id === prev)
+        ? prev
+        : (nextIssuers[0]?.id ?? '')
+    )
+  }, [data.certificateIssuers])
+
+  useEffect(() => {
+    setParticipants(data.certificateParticipants ?? [])
+  }, [data.certificateParticipants])
 
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -374,8 +264,9 @@ export default function CertificatesTab({
   const [rowsPerPage, setRowsPerPage] = useState(5)
 
   const [issuerDialogOpen, setIssuerDialogOpen] = useState(false)
-  const [issuerDraft, setIssuerDraft] =
-    useState<CertificateIssuer>(mockIssuers[0])
+  const [issuerDraft, setIssuerDraft] = useState<CertificateIssuer | null>(
+    null
+  )
 
   const [selectedParticipant, setSelectedParticipant] =
     useState<TrainingParticipant | null>(null)
@@ -383,14 +274,14 @@ export default function CertificatesTab({
   const [participantDraft, setParticipantDraft] =
     useState<TrainingParticipant | null>(null)
 
-  const [participantDialogOpen, setParticipantDialogOpen] =
-    useState(false)
+  const [participantDialogOpen, setParticipantDialogOpen] = useState(false)
 
   const [confirmationAction, setConfirmationAction] =
     useState<ConfirmationAction | null>(null)
 
-  const [actionMenuAnchor, setActionMenuAnchor] =
-    useState<HTMLElement | null>(null)
+  const [actionMenuAnchor, setActionMenuAnchor] = useState<HTMLElement | null>(
+    null
+  )
 
   const [actionMenuParticipant, setActionMenuParticipant] =
     useState<TrainingParticipant | null>(null)
@@ -401,7 +292,7 @@ export default function CertificatesTab({
     useState<TrainingParticipant | null>(null)
 
   const selectedIssuer =
-    issuers.find(issuer => issuer.id === selectedIssuerId) ?? issuers[0]
+    issuers.find(issuer => issuer.id === selectedIssuerId) ?? issuers[0] ?? null
 
   /* =========================================================
      STATISTICS
@@ -411,13 +302,15 @@ export default function CertificatesTab({
     () => ({
       total: participants.length,
       ready: participants.filter(
-        participant => getParticipantStatus(participant) === 'ready'
+        participant =>
+          getParticipantStatus(participant, passingScore) === 'ready'
       ).length,
       issued: participants.filter(
         participant => participant.status === 'issued'
       ).length,
       incomplete: participants.filter(
-        participant => getParticipantStatus(participant) === 'incomplete'
+        participant =>
+          getParticipantStatus(participant, passingScore) === 'incomplete'
       ).length,
       evaluationSubmitted: participants.filter(
         participant => participant.evaluationSubmitted
@@ -426,7 +319,7 @@ export default function CertificatesTab({
         participant => participant.reviewSubmitted
       ).length
     }),
-    [participants]
+    [participants, passingScore]
   )
 
   /* =========================================================
@@ -448,14 +341,14 @@ export default function CertificatesTab({
           participant.certificateNumber
         ].some(value => value.toLowerCase().includes(normalizedQuery))
 
-      const participantStatus = getParticipantStatus(participant)
+      const participantStatus = getParticipantStatus(participant, passingScore)
 
       const matchesStatus =
         statusFilter === 'all' || participantStatus === statusFilter
 
       return matchesQuery && matchesStatus
     })
-  }, [participants, searchQuery, statusFilter])
+  }, [participants, searchQuery, statusFilter, passingScore])
 
   const paginatedParticipants = filteredParticipants.slice(
     page * rowsPerPage,
@@ -473,23 +366,33 @@ export default function CertificatesTab({
     setIssuerDialogOpen(true)
   }
 
-  const saveIssuer = () => {
+  const saveIssuer = async () => {
+    if (!issuerDraft) return
     if (!issuerDraft.name.trim() || !issuerDraft.position.trim()) return
 
-    setIssuers(current =>
-      current.map(issuer =>
-        issuer.id === issuerDraft.id
-          ? {
-            ...issuerDraft,
-            name: issuerDraft.name.trim(),
-            position: issuerDraft.position.trim(),
-            avatarUrl: issuerDraft.avatarUrl.trim()
-          }
-          : issuer
-      )
+    const normalizedIssuer: CertificateIssuer = {
+      ...issuerDraft,
+      name: issuerDraft.name.trim(),
+      position: issuerDraft.position.trim(),
+      avatarUrl: issuerDraft.avatarUrl.trim()
+    }
+
+    const nextIssuers = issuers.map(issuer =>
+      issuer.id === normalizedIssuer.id ? normalizedIssuer : issuer
     )
 
-    setIssuerDialogOpen(false)
+    try {
+      await onSaveIssuer?.({
+        issuer: normalizedIssuer,
+        issuers: nextIssuers
+      })
+
+      setIssuers(nextIssuers)
+      setIssuerDialogOpen(false)
+      setIssuerDraft(null)
+    } catch {
+      // Biarkan dialog tetap terbuka jika gagal
+    }
   }
 
   /* =========================================================
@@ -508,7 +411,7 @@ export default function CertificatesTab({
     setActionMenuAnchor(null)
   }
 
-  const saveParticipant = () => {
+  const saveParticipant = async () => {
     if (!participantDraft) return
 
     if (
@@ -519,37 +422,59 @@ export default function CertificatesTab({
       return
     }
 
-    setParticipants(current =>
-      current.map(participant => {
-        if (participant.id !== participantDraft.id) return participant
+    const nextParticipants = participants.map(participant => {
+      if (participant.id !== participantDraft.id) return participant
 
-        const updatedParticipant = { ...participantDraft }
+      const updatedParticipant = {
+        ...participantDraft,
+        name: participantDraft.name.trim(),
+        email: participantDraft.email.trim(),
+        phone: participantDraft.phone.trim(),
+        institution: participantDraft.institution.trim(),
+        avatarUrl: participantDraft.avatarUrl.trim(),
+        notes: participantDraft.notes.trim()
+      }
 
-        // Sertifikat yang sudah terbit tidak dibatalkan otomatis.
-        if (participant.status === 'issued') {
-          return {
-            ...updatedParticipant,
-            status: 'issued',
-            certificateNumber: participant.certificateNumber,
-            issuedAt: participant.issuedAt
-          }
-        }
-
+      if (participant.status === 'issued') {
         return {
           ...updatedParticipant,
-          status: canIssueCertificate({
+          status: 'issued' as const,
+          certificateNumber: participant.certificateNumber,
+          issuedAt: participant.issuedAt
+        }
+      }
+
+      return {
+        ...updatedParticipant,
+        status: canIssueCertificate(
+          {
             ...updatedParticipant,
             status: 'ready'
-          })
-            ? 'ready'
-            : 'incomplete'
-        }
-      })
-    )
+          },
+          passingScore
+        )
+          ? ('ready' as const)
+          : ('incomplete' as const)
+      }
+    })
 
-    setSelectedParticipant({ ...participantDraft })
-    setParticipantDialogOpen(false)
-    setParticipantDraft(null)
+    const savedItem =
+      nextParticipants.find(p => p.id === participantDraft.id) ??
+      participantDraft
+
+    try {
+      await onSaveParticipant?.({
+        participant: savedItem,
+        participants: nextParticipants
+      })
+
+      setParticipants(nextParticipants)
+      setSelectedParticipant(savedItem)
+      setParticipantDialogOpen(false)
+      setParticipantDraft(null)
+    } catch {
+      // Biarkan dialog tetap terbuka jika gagal
+    }
   }
 
   /* =========================================================
@@ -577,46 +502,71 @@ export default function CertificatesTab({
     closeParticipantActionMenu()
   }
 
-  const confirmAdministrativeAction = () => {
+  const confirmAdministrativeAction = async () => {
     if (!confirmationAction) return
 
     const { type, participant } = confirmationAction
 
     if (type === 'delete') {
-      setParticipants(current =>
-        current.filter(item => item.id !== participant.id)
+      const nextParticipants = participants.filter(
+        item => item.id !== participant.id
       )
 
-      if (selectedParticipant?.id === participant.id) {
-        setSelectedParticipant(null)
-        setDetailsDialogOpen(false)
-      }
+      try {
+        await onDeleteParticipant?.({
+          participantId: participant.id,
+          participants: nextParticipants
+        })
 
-      if (selectedCertificate?.id === participant.id) {
-        setSelectedCertificate(null)
+        setParticipants(nextParticipants)
+
+        if (selectedParticipant?.id === participant.id) {
+          setSelectedParticipant(null)
+          setDetailsDialogOpen(false)
+        }
+
+        if (selectedCertificate?.id === participant.id) {
+          setSelectedCertificate(null)
+        }
+      } catch {
+        // Biarkan state jika gagal
       }
     }
 
     if (type === 'revoke') {
-      setParticipants(current =>
-        current.map(item =>
-          item.id === participant.id
-            ? {
-              ...item,
-              status: canIssueCertificate({
-                ...item,
-                status: 'ready',
-                certificateNumber: '',
-                issuedAt: null
-              })
-                ? 'ready'
-                : 'incomplete',
-              certificateNumber: '',
-              issuedAt: null
-            }
-            : item
-        )
-      )
+      const nextParticipants = participants.map(item => {
+        if (item.id !== participant.id) return item
+
+        const baseItem: TrainingParticipant = {
+          ...item,
+          certificateNumber: '',
+          issuedAt: null
+        }
+
+        return {
+          ...baseItem,
+          status: canIssueCertificate(
+            {
+              ...baseItem,
+              status: 'ready'
+            },
+            passingScore
+          )
+            ? ('ready' as const)
+            : ('incomplete' as const)
+        }
+      })
+
+      try {
+        await onRevokeCertificate?.({
+          participantId: participant.id,
+          participants: nextParticipants
+        })
+
+        setParticipants(nextParticipants)
+      } catch {
+        // Biarkan state jika gagal
+      }
     }
 
     setConfirmationAction(null)
@@ -626,53 +576,77 @@ export default function CertificatesTab({
      CERTIFICATE ISSUANCE
   ========================================================= */
 
-  const issueCertificate = (participantId: string) => {
+  const issueCertificate = async (participantId: string) => {
     const participant = participants.find(item => item.id === participantId)
 
-    if (!participant || !canIssueCertificate(participant)) return
+    if (!participant || !canIssueCertificate(participant, passingScore)) return
 
-    const nextSequence =
-      participants.filter(item => item.certificateNumber).length + 1
+    let sequence = participants.filter(item => item.certificateNumber).length + 1
+    const now = new Date().toISOString()
 
-    setParticipants(current =>
-      current.map(item =>
-        item.id === participantId
-          ? {
-            ...item,
-            status: 'issued',
-            certificateNumber: createCertificateNumber(nextSequence),
-            issuedAt: new Date().toISOString()
-          }
-          : item
-      )
-    )
+    const nextParticipants = participants.map(item => {
+      if (item.id !== participantId) return item
+
+      const certNumber = createCertificateNumber(trainingCode, sequence)
+      sequence += 1
+
+      return {
+        ...item,
+        status: 'issued' as const,
+        certificateNumber: certNumber,
+        issuedAt: now
+      }
+    })
+
+    try {
+      await onIssueCertificates?.({
+        participantIds: [participantId],
+        issuer: selectedIssuer,
+        participants: nextParticipants
+      })
+
+      setParticipants(nextParticipants)
+    } catch {
+      // Biarkan state jika gagal
+    }
   }
 
-  const issueAllCertificates = () => {
-    const eligibleParticipants = participants.filter(
-      participant => canIssueCertificate(participant)
+  const issueAllCertificates = async () => {
+    const eligibleParticipants = participants.filter(participant =>
+      canIssueCertificate(participant, passingScore)
     )
 
     if (eligibleParticipants.length === 0) return
 
-    setParticipants(current => {
-      let sequence = current.filter(
-        participant => participant.certificateNumber
-      ).length
+    let sequence = participants.filter(
+      participant => participant.certificateNumber
+    ).length
+    const now = new Date().toISOString()
 
-      return current.map(participant => {
-        if (!canIssueCertificate(participant)) return participant
+    const nextParticipants = participants.map(participant => {
+      if (!canIssueCertificate(participant, passingScore)) return participant
 
-        sequence += 1
+      sequence += 1
 
-        return {
-          ...participant,
-          status: 'issued',
-          certificateNumber: createCertificateNumber(sequence),
-          issuedAt: new Date().toISOString()
-        }
-      })
+      return {
+        ...participant,
+        status: 'issued' as const,
+        certificateNumber: createCertificateNumber(trainingCode, sequence),
+        issuedAt: now
+      }
     })
+
+    try {
+      await onIssueCertificates?.({
+        participantIds: eligibleParticipants.map(p => p.id),
+        issuer: selectedIssuer,
+        participants: nextParticipants
+      })
+
+      setParticipants(nextParticipants)
+    } catch {
+      // Biarkan state jika gagal
+    }
   }
 
   /* =========================================================
@@ -681,7 +655,7 @@ export default function CertificatesTab({
 
   const exportParticipants = () => {
     downloadCsv(
-      'rekap-sertifikat-peserta.csv',
+      `rekap-sertifikat-${data.slug || data.id}.csv`,
       [
         'ID Peserta',
         'Nama Peserta',
@@ -706,7 +680,9 @@ export default function CertificatesTab({
         getGrade(participant.finalScore),
         participant.evaluationSubmitted ? 'Sudah diisi' : 'Belum diisi',
         participant.reviewSubmitted ? 'Sudah diisi' : 'Belum diisi',
-        getCertificateStatusLabel(getParticipantStatus(participant)),
+        getCertificateStatusLabel(
+          getParticipantStatus(participant, passingScore)
+        ),
         participant.certificateNumber,
         formatDateTime(participant.issuedAt)
       ])
@@ -759,6 +735,7 @@ export default function CertificatesTab({
         <Box className='flex flex-wrap gap-2'>
           <Button
             variant='outlined'
+            disabled={busy || filteredParticipants.length === 0}
             startIcon={<i className='tabler-download' />}
             onClick={exportParticipants}
           >
@@ -769,7 +746,7 @@ export default function CertificatesTab({
             variant='contained'
             startIcon={<i className='tabler-award' />}
             onClick={issueAllCertificates}
-            disabled={statistics.ready === 0}
+            disabled={busy || statistics.ready === 0}
           >
             Terbitkan semua ({statistics.ready})
           </Button>
@@ -803,10 +780,20 @@ export default function CertificatesTab({
 
             <Chip
               size='small'
-              color='success'
+              color={selectedIssuer ? 'success' : 'warning'}
               variant='tonal'
-              icon={<i className='tabler-check text-sm' />}
-              label='Penerbitan aktif'
+              icon={
+                <i
+                  className={
+                    selectedIssuer
+                      ? 'tabler-check text-sm'
+                      : 'tabler-alert-circle text-sm'
+                  }
+                />
+              }
+              label={
+                selectedIssuer ? 'Penerbitan aktif' : 'Pejabat belum tersedia'
+              }
             />
           </Box>
 
@@ -822,7 +809,8 @@ export default function CertificatesTab({
 
               <Autocomplete
                 options={issuers}
-                value={selectedIssuer}
+                value={selectedIssuer ?? undefined}
+                disabled={issuers.length === 0}
                 disableClearable
                 fullWidth
                 getOptionLabel={option => option.name}
@@ -895,10 +883,12 @@ export default function CertificatesTab({
                       }}
                     >
                       <Avatar
-                        src={issuer.avatarUrl}
+                        src={issuer.avatarUrl || undefined}
                         alt={issuer.name}
                         sx={{ width: 42, height: 42, flexShrink: 0 }}
-                      />
+                      >
+                        {issuer.name.charAt(0)}
+                      </Avatar>
 
                       <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography variant='body2' fontWeight={600} noWrap>
@@ -927,14 +917,16 @@ export default function CertificatesTab({
                 }}
               />
 
-              {selectedIssuer && (
+              {selectedIssuer ? (
                 <Box className='rounded-xl border border-divider p-4'>
                   <Box className='flex items-center gap-3'>
                     <Avatar
-                      src={selectedIssuer.avatarUrl}
+                      src={selectedIssuer.avatarUrl || undefined}
                       alt={selectedIssuer.name}
                       sx={{ width: 60, height: 60 }}
-                    />
+                    >
+                      {selectedIssuer.name.charAt(0)}
+                    </Avatar>
 
                     <Box className='min-w-0 flex-1'>
                       <Typography variant='subtitle1' className='font-semibold'>
@@ -953,6 +945,7 @@ export default function CertificatesTab({
                     <Tooltip title='Ubah identitas penerbit'>
                       <IconButton
                         color='primary'
+                        disabled={busy}
                         onClick={openIssuerDialog}
                         aria-label='Ubah identitas penerbit'
                       >
@@ -960,6 +953,12 @@ export default function CertificatesTab({
                       </IconButton>
                     </Tooltip>
                   </Box>
+                </Box>
+              ) : (
+                <Box className='rounded-xl border border-dashed border-divider p-4'>
+                  <Typography variant='body2' color='text.secondary'>
+                    Belum ada data pejabat penerbit sertifikat.
+                  </Typography>
                 </Box>
               )}
 
@@ -994,7 +993,7 @@ export default function CertificatesTab({
               <Box className='rounded-lg border border-dashed border-divider p-4'>
                 <Box className='mb-3 flex items-center justify-between gap-2'>
                   <Typography variant='overline' color='text.secondary'>
-                    SERTIFIKAT PELATIHAN DISKOP
+                    SERTIFIKAT PELATIHAN
                   </Typography>
 
                   <i className='tabler-rosette-discount-check text-2xl text-primary' />
@@ -1012,18 +1011,20 @@ export default function CertificatesTab({
 
                 <Box className='flex items-center gap-3'>
                   <Avatar
-                    src={selectedIssuer?.avatarUrl}
+                    src={selectedIssuer?.avatarUrl || undefined}
                     alt={selectedIssuer?.name}
                     sx={{ width: 44, height: 44 }}
-                  />
+                  >
+                    {selectedIssuer?.name?.charAt(0) ?? '?'}
+                  </Avatar>
 
                   <Box className='min-w-0'>
                     <Typography variant='body2' className='font-medium'>
-                      {selectedIssuer?.name}
+                      {selectedIssuer?.name ?? 'Belum ditetapkan'}
                     </Typography>
 
                     <Typography variant='body2' color='text.secondary'>
-                      {selectedIssuer?.position}
+                      {selectedIssuer?.position ?? '—'}
                     </Typography>
                   </Box>
                 </Box>
@@ -1111,6 +1112,7 @@ export default function CertificatesTab({
               <Button
                 size='small'
                 variant='outlined'
+                disabled={busy || filteredParticipants.length === 0}
                 startIcon={<i className='tabler-download' />}
                 onClick={exportParticipants}
               >
@@ -1190,7 +1192,14 @@ export default function CertificatesTab({
 
               <TableBody>
                 {paginatedParticipants.map(participant => {
-                  const participantStatus = getParticipantStatus(participant)
+                  const participantStatus = getParticipantStatus(
+                    participant,
+                    passingScore
+                  )
+                  const eligible = canIssueCertificate(
+                    participant,
+                    passingScore
+                  )
 
                   return (
                     <TableRow key={participant.id} hover>
@@ -1199,10 +1208,12 @@ export default function CertificatesTab({
                       <TableCell>
                         <Box className='flex items-center gap-3'>
                           <Avatar
-                            src={participant.avatarUrl}
+                            src={participant.avatarUrl || undefined}
                             alt={participant.name}
                             sx={{ width: 42, height: 42 }}
-                          />
+                          >
+                            {participant.name.charAt(0)}
+                          </Avatar>
 
                           <Box className='min-w-0'>
                             <Typography variant='body2' className='font-medium'>
@@ -1233,17 +1244,15 @@ export default function CertificatesTab({
                       <TableCell>
                         {participant.finalScore !== null ? (
                           <Box className='flex flex-col items-start gap-1'>
-                            <Typography
-                              variant='h6'
-                              className='font-semibold'
-                            >
+                            <Typography variant='h6' className='font-semibold'>
                               {participant.finalScore}
                               <Typography
                                 component='span'
                                 variant='caption'
                                 color='text.secondary'
                               >
-                                {' '}/ 100
+                                {' '}
+                                / 100
                               </Typography>
                             </Typography>
 
@@ -1330,10 +1339,7 @@ export default function CertificatesTab({
 
                       <TableCell>
                         {participant.certificateNumber ? (
-                          <Typography
-                            variant='body2'
-                            className='font-medium'
-                          >
+                          <Typography variant='body2' className='font-medium'>
                             {participant.certificateNumber}
                           </Typography>
                         ) : (
@@ -1374,6 +1380,7 @@ export default function CertificatesTab({
                             <IconButton
                               size='small'
                               color='primary'
+                              disabled={busy}
                               onClick={() => openParticipantEditor(participant)}
                               aria-label={`Edit ${participant.name}`}
                             >
@@ -1386,6 +1393,7 @@ export default function CertificatesTab({
                               <IconButton
                                 size='small'
                                 color='success'
+                                disabled={!selectedIssuer}
                                 onClick={() => printCertificate(participant)}
                                 aria-label={`Cetak sertifikat ${participant.name}`}
                               >
@@ -1395,7 +1403,7 @@ export default function CertificatesTab({
                           ) : (
                             <Tooltip
                               title={
-                                canIssueCertificate(participant)
+                                eligible
                                   ? 'Terbitkan sertifikat'
                                   : 'Nilai, evaluasi, atau review belum memenuhi persyaratan'
                               }
@@ -1404,7 +1412,7 @@ export default function CertificatesTab({
                                 <IconButton
                                   size='small'
                                   color='success'
-                                  disabled={!canIssueCertificate(participant)}
+                                  disabled={busy || !eligible}
                                   onClick={() => issueCertificate(participant.id)}
                                   aria-label={`Terbitkan sertifikat ${participant.name}`}
                                 >
@@ -1418,6 +1426,7 @@ export default function CertificatesTab({
                             <IconButton
                               size='small'
                               color='secondary'
+                              disabled={busy}
                               onClick={event =>
                                 openParticipantActionMenu(event, participant)
                               }
@@ -1534,7 +1543,9 @@ export default function CertificatesTab({
         {actionMenuParticipant?.status !== 'issued' &&
           actionMenuParticipant && (
             <MenuItem
-              disabled={!canIssueCertificate(actionMenuParticipant)}
+              disabled={
+                !canIssueCertificate(actionMenuParticipant, passingScore)
+              }
               onClick={() => {
                 if (actionMenuParticipant) {
                   issueCertificate(actionMenuParticipant.id)
@@ -1588,10 +1599,12 @@ export default function CertificatesTab({
             <Stack spacing={3} sx={{ pt: 2 }}>
               <Box className='flex items-center gap-3'>
                 <Avatar
-                  src={selectedParticipant.avatarUrl}
+                  src={selectedParticipant.avatarUrl || undefined}
                   alt={selectedParticipant.name}
                   sx={{ width: 68, height: 68 }}
-                />
+                >
+                  {selectedParticipant.name.charAt(0)}
+                </Avatar>
 
                 <Box className='min-w-0'>
                   <Typography variant='h6' className='font-semibold'>
@@ -1605,11 +1618,11 @@ export default function CertificatesTab({
                   <Chip
                     size='small'
                     color={getCertificateStatusColor(
-                      getParticipantStatus(selectedParticipant)
+                      getParticipantStatus(selectedParticipant, passingScore)
                     )}
                     variant='tonal'
                     label={getCertificateStatusLabel(
-                      getParticipantStatus(selectedParticipant)
+                      getParticipantStatus(selectedParticipant, passingScore)
                     )}
                     sx={{ mt: 1 }}
                   />
@@ -1618,10 +1631,7 @@ export default function CertificatesTab({
 
               <Divider />
 
-              <DetailRow
-                label='Email'
-                value={selectedParticipant.email}
-              />
+              <DetailRow label='Email' value={selectedParticipant.email} />
 
               <DetailRow
                 label='Nomor telepon'
@@ -1633,10 +1643,7 @@ export default function CertificatesTab({
                 value={selectedParticipant.institution}
               />
 
-              <DetailRow
-                label='Kode pelatihan'
-                value={trainingCode}
-              />
+              <DetailRow label='Kode pelatihan' value={trainingCode} />
 
               <DetailRow
                 label='Nilai akhir'
@@ -1708,6 +1715,7 @@ export default function CertificatesTab({
           {selectedParticipant && (
             <Button
               variant='contained'
+              disabled={busy}
               startIcon={<i className='tabler-edit' />}
               onClick={() => {
                 setDetailsDialogOpen(false)
@@ -1745,10 +1753,12 @@ export default function CertificatesTab({
             <Stack spacing={3} sx={{ pt: 2 }}>
               <Box className='flex items-center gap-3'>
                 <Avatar
-                  src={participantDraft.avatarUrl}
+                  src={participantDraft.avatarUrl || undefined}
                   alt={participantDraft.name}
                   sx={{ width: 58, height: 58 }}
-                />
+                >
+                  {participantDraft.name.charAt(0)}
+                </Avatar>
 
                 <Box>
                   <Typography variant='body2' className='font-medium'>
@@ -1767,9 +1777,7 @@ export default function CertificatesTab({
                 value={participantDraft.name}
                 onChange={event =>
                   setParticipantDraft(current =>
-                    current
-                      ? { ...current, name: event.target.value }
-                      : current
+                    current ? { ...current, name: event.target.value } : current
                   )
                 }
                 required
@@ -1782,9 +1790,7 @@ export default function CertificatesTab({
                 value={participantDraft.email}
                 onChange={event =>
                   setParticipantDraft(current =>
-                    current
-                      ? { ...current, email: event.target.value }
-                      : current
+                    current ? { ...current, email: event.target.value } : current
                   )
                 }
                 required
@@ -1853,9 +1859,7 @@ export default function CertificatesTab({
                   }
 
                   setParticipantDraft(current =>
-                    current
-                      ? { ...current, finalScore: score }
-                      : current
+                    current ? { ...current, finalScore: score } : current
                   )
                 }}
                 slotProps={{
@@ -1910,9 +1914,7 @@ export default function CertificatesTab({
                 value={participantDraft.notes}
                 onChange={event =>
                   setParticipantDraft(current =>
-                    current
-                      ? { ...current, notes: event.target.value }
-                      : current
+                    current ? { ...current, notes: event.target.value } : current
                   )
                 }
                 placeholder='Tambahkan catatan jika diperlukan...'
@@ -1947,12 +1949,13 @@ export default function CertificatesTab({
 
           <Button
             variant='contained'
-            onClick={saveParticipant}
             disabled={
+              busy ||
               !participantDraft?.name.trim() ||
               !participantDraft?.email.trim() ||
               !participantDraft?.institution.trim()
             }
+            onClick={saveParticipant}
           >
             Simpan perubahan
           </Button>
@@ -1980,63 +1983,68 @@ export default function CertificatesTab({
         <Divider />
 
         <DialogContent>
-          <Stack spacing={3} sx={{ pt: 2 }}>
-            <Box className='flex items-center gap-3'>
-              <Avatar
-                src={issuerDraft.avatarUrl}
-                alt={issuerDraft.name}
-                sx={{ width: 60, height: 60 }}
+          {issuerDraft && (
+            <Stack spacing={3} sx={{ pt: 2 }}>
+              <Box className='flex items-center gap-3'>
+                <Avatar
+                  src={issuerDraft.avatarUrl || undefined}
+                  alt={issuerDraft.name}
+                  sx={{ width: 60, height: 60 }}
+                >
+                  {issuerDraft.name.charAt(0)}
+                </Avatar>
+
+                <Box>
+                  <Typography variant='body2' className='font-medium'>
+                    ID Pejabat: {issuerDraft.id}
+                  </Typography>
+
+                  <Typography variant='caption' color='text.secondary'>
+                    ID pejabat tidak dapat diubah.
+                  </Typography>
+                </Box>
+              </Box>
+
+              <TextField
+                fullWidth
+                label='Nama pejabat'
+                value={issuerDraft.name}
+                onChange={event =>
+                  setIssuerDraft(current =>
+                    current ? { ...current, name: event.target.value } : current
+                  )
+                }
+                required
               />
 
-              <Box>
-                <Typography variant='body2' className='font-medium'>
-                  ID Pejabat: {issuerDraft.id}
-                </Typography>
+              <TextField
+                fullWidth
+                label='Jabatan'
+                value={issuerDraft.position}
+                onChange={event =>
+                  setIssuerDraft(current =>
+                    current
+                      ? { ...current, position: event.target.value }
+                      : current
+                  )
+                }
+                required
+              />
 
-                <Typography variant='caption' color='text.secondary'>
-                  ID pejabat tidak dapat diubah.
-                </Typography>
-              </Box>
-            </Box>
-
-            <TextField
-              fullWidth
-              label='Nama pejabat'
-              value={issuerDraft.name}
-              onChange={event =>
-                setIssuerDraft(current => ({
-                  ...current,
-                  name: event.target.value
-                }))
-              }
-              required
-            />
-
-            <TextField
-              fullWidth
-              label='Jabatan'
-              value={issuerDraft.position}
-              onChange={event =>
-                setIssuerDraft(current => ({
-                  ...current,
-                  position: event.target.value
-                }))
-              }
-              required
-            />
-
-            <TextField
-              fullWidth
-              label='URL foto profil'
-              value={issuerDraft.avatarUrl}
-              onChange={event =>
-                setIssuerDraft(current => ({
-                  ...current,
-                  avatarUrl: event.target.value
-                }))
-              }
-            />
-          </Stack>
+              <TextField
+                fullWidth
+                label='URL foto profil'
+                value={issuerDraft.avatarUrl}
+                onChange={event =>
+                  setIssuerDraft(current =>
+                    current
+                      ? { ...current, avatarUrl: event.target.value }
+                      : current
+                  )
+                }
+              />
+            </Stack>
+          )}
         </DialogContent>
 
         <DialogActions className='px-6 pb-4'>
@@ -2050,8 +2058,12 @@ export default function CertificatesTab({
 
           <Button
             variant='contained'
+            disabled={
+              busy ||
+              !issuerDraft?.name.trim() ||
+              !issuerDraft?.position.trim()
+            }
             onClick={saveIssuer}
-            disabled={!issuerDraft.name.trim() || !issuerDraft.position.trim()}
           >
             Simpan perubahan
           </Button>
@@ -2092,6 +2104,7 @@ export default function CertificatesTab({
           <Button
             variant='contained'
             color='error'
+            disabled={busy}
             onClick={confirmAdministrativeAction}
           >
             {confirmationAction?.type === 'delete'
@@ -2108,7 +2121,7 @@ export default function CertificatesTab({
           <Box className='certificate-paper'>
             <Box className='certificate-inner'>
               <Typography className='certificate-kicker'>
-                DINAS KOPERASI DAN UKM KOTA BANJARBARU
+                {trainingTitle.toUpperCase()}
               </Typography>
 
               <Typography className='certificate-title'>
@@ -2137,14 +2150,16 @@ export default function CertificatesTab({
 
               <Box className='certificate-signature'>
                 <Typography variant='body2'>
-                  Banjarbaru, {formatDate(selectedCertificate.issuedAt)}
+                  Tanggal terbit: {formatDate(selectedCertificate.issuedAt)}
                 </Typography>
 
                 <Avatar
-                  src={selectedIssuer.avatarUrl}
+                  src={selectedIssuer.avatarUrl || undefined}
                   alt={selectedIssuer.name}
                   sx={{ width: 56, height: 56, mx: 'auto', my: 1 }}
-                />
+                >
+                  {selectedIssuer.name.charAt(0)}
+                </Avatar>
 
                 <Typography variant='body1' className='font-semibold'>
                   {selectedIssuer.name}
@@ -2161,24 +2176,6 @@ export default function CertificatesTab({
             </Box>
           </Box>
         )}
-      </Box>
-
-      {/* PROTOTYPE NOTICE */}
-
-      <Box className='flex items-start gap-2 rounded-xl border border-info/20 bg-infoLight p-4'>
-        <i className='tabler-info-circle mt-0.5 text-xl text-info' />
-
-        <Box>
-          <Typography variant='body2' className='font-medium'>
-            Mode demonstrasi
-          </Typography>
-
-          <Typography variant='caption' color='text.secondary'>
-            Seluruh data merupakan data contoh yang tersimpan sementara di
-            frontend. Perubahan akan direset saat halaman dimuat ulang. Belum
-            ada integrasi database maupun backend.
-          </Typography>
-        </Box>
       </Box>
 
       {/* PRINT STYLES */}
@@ -2345,13 +2342,7 @@ function StatCard({
    DETAIL ROW
 ========================================================= */
 
-function DetailRow({
-                     label,
-                     value
-                   }: {
-  label: string
-  value: string
-}) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <Box className='flex flex-col gap-1 sm:flex-row sm:items-start'>
       <Typography

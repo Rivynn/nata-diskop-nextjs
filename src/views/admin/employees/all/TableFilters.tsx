@@ -1,50 +1,63 @@
 'use client'
 
-// React Imports
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-// MUI Imports
 import CardContent from '@mui/material/CardContent'
 import Grid from '@mui/material/Grid2'
 import MenuItem from '@mui/material/MenuItem'
 
-// Type Imports
-import type { EmployeeRecord } from './types'
+import type { EmployeeRecord } from './EmployeeListTable'
 
-// Component Imports
 import CustomTextField from '@core/components/mui/TextField'
 
 type TableFiltersProps = {
   setData: (data: EmployeeRecord[]) => void
-  tableData?: EmployeeRecord[]
+  tableData?: EmployeeRecord[] | null
 }
 
 const TableFilters = ({ setData, tableData = [] }: TableFiltersProps) => {
-  // States
-  const [employeeType, setEmployeeType] = useState<EmployeeRecord['employeeType'] | ''>('')
-  const [status, setStatus] = useState<EmployeeRecord['status'] | ''>('')
+  const list = useMemo(() => tableData ?? [], [tableData])
+  const isMountedRef = useRef(false)
+
+  const [employeeType, setEmployeeType] = useState<
+    NonNullable<EmployeeRecord['employeeType']> | ''
+  >('')
+  const [status, setStatus] = useState<
+    NonNullable<EmployeeRecord['status']> | ''
+  >('')
   const [education, setEducation] = useState('')
 
-  // Options pendidikan diambil dari data yang tersedia.
-  const educationOptions = Array.from(
-    new Set(
-      tableData
-        .map(employee => employee.education?.trim())
-        .filter((value): value is string => Boolean(value))
-    )
-  ).sort((a, b) => a.localeCompare(b, 'id'))
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  const educationOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        list
+          .map(employee => employee.education?.trim())
+          .filter((value): value is string => Boolean(value))
+      )
+    ).sort((a, b) => a.localeCompare(b, 'id'))
+  }, [list])
 
   useEffect(() => {
-    const filteredData = tableData.filter(employee => {
+    if (!isMountedRef.current) return
+
+    const filteredData = list.filter(employee => {
       if (employeeType && employee.employeeType !== employeeType) return false
       if (status && employee.status !== status) return false
-      if (education && employee.education !== education) return false
+      if (education && (employee.education?.trim() ?? '') !== education)
+        return false
 
       return true
     })
 
     setData(filteredData)
-  }, [employeeType, status, education, tableData, setData])
+  }, [employeeType, status, education, list, setData])
 
   return (
     <CardContent>
@@ -57,7 +70,11 @@ const TableFilters = ({ setData, tableData = [] }: TableFiltersProps) => {
             label='Tipe Pegawai'
             value={employeeType}
             onChange={e =>
-              setEmployeeType(e.target.value as EmployeeRecord['employeeType'] | '')
+              setEmployeeType(
+                e.target.value as
+                  | NonNullable<EmployeeRecord['employeeType']>
+                  | ''
+              )
             }
             slotProps={{
               select: { displayEmpty: true }
@@ -78,7 +95,9 @@ const TableFilters = ({ setData, tableData = [] }: TableFiltersProps) => {
             label='Status Pegawai'
             value={status}
             onChange={e =>
-              setStatus(e.target.value as EmployeeRecord['status'] | '')
+              setStatus(
+                e.target.value as NonNullable<EmployeeRecord['status']> | ''
+              )
             }
             slotProps={{
               select: { displayEmpty: true }
@@ -117,4 +136,4 @@ const TableFilters = ({ setData, tableData = [] }: TableFiltersProps) => {
   )
 }
 
-export default TableFilters;
+export default TableFilters

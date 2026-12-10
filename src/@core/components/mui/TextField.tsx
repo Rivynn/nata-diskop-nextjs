@@ -19,6 +19,9 @@ const TextFieldStyled = styled(TextField)<TextFieldProps>(({ theme }) => ({
     fontSize: theme.typography.body2.fontSize,
     marginBottom: theme.spacing(1),
     color: 'var(--mui-palette-text-primary)',
+    '& .MuiFormLabel-asterisk': {
+      color: 'var(--mui-palette-error-main)'
+    },
     '&:not(.Mui-error).MuiFormLabel-colorPrimary.Mui-focused': {
       color: 'var(--mui-palette-primary-main) !important'
     },
@@ -176,7 +179,6 @@ const TextFieldStyled = styled(TextField)<TextFieldProps>(({ theme }) => ({
     }
   },
   '& .MuiSelect-select': {
-    // lineHeight: 1.5,
     minHeight: 'unset !important',
     lineHeight: '1.4375em',
     '&.MuiInputBase-input': {

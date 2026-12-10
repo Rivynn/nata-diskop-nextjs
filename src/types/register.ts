@@ -1,3 +1,26 @@
+export type GenderOption = 'male' | 'female' | ''
+
+export type InterestOption =
+  | ''
+  | 'technology'
+  | 'digital'
+  | 'entrepreneurship'
+  | 'management'
+  | 'industry'
+  | 'administration'
+  | 'finance'
+
+export type PurposeOption =
+  | ''
+  | 'competency'
+  | 'job'
+  | 'career'
+  | 'current-job'
+  | 'business'
+  | 'business-development'
+  | 'certification'
+  | 'other'
+
 export type RegisterFormData = {
   account: {
     username: string
@@ -12,7 +35,7 @@ export type RegisterFormData = {
     fullName: string
     birthPlace: string
     birthDate: Date | null
-    gender: string
+    gender: GenderOption | string
   }
 
   profile: {
@@ -37,8 +60,8 @@ export type RegisterFormData = {
   }
 
   purpose: {
-    interest: string
-    purpose: string
+    interest: InterestOption | string
+    purpose: PurposeOption | string
     motivation: string
   }
 }

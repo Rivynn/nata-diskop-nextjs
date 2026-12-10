@@ -1,7 +1,6 @@
-
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import {
   Alert,
@@ -21,6 +20,7 @@ import { toast } from 'react-toastify'
 
 import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
 import CustomTextField from '@core/components/mui/TextField'
+import { useTrainingMutation } from '@/hooks/training/useTrainingMutation'
 
 type TrainingMaterial = {
   id: string
@@ -49,10 +49,12 @@ type ScheduleRegistrationForm = {
 
 type ReviewMaterial = Omit<TrainingMaterial, 'id'> & {
   id: string
+  order?: number
   durationMinutes: number
 }
 
 type ReviewSession = Omit<TrainingSession, 'date' | 'materials'> & {
+  order?: number
   date: string | null
   materials: ReviewMaterial[]
 }
@@ -101,12 +103,15 @@ const createSession = (index: number): TrainingSession => ({
 const parseLocalDate = (value?: string | null): Date | null => {
   if (!value) return null
 
-  const parts = value.split('T')[0].split('-').map(Number)
+  const datePart = value.split('T')[0]
+  const parts = datePart.split('-').map(Number)
 
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return null
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    const parsed = new Date(value)
+    return Number.isNaN(parsed.getTime()) ? null : parsed
+  }
 
   const [year, month, day] = parts
-
   return new Date(year, month - 1, day)
 }
 
@@ -122,16 +127,6 @@ const toLocalDateString = (date: Date | null): string | null => {
 
 const startOfDay = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate())
-
-const formatDate = (date: Date | null) => {
-  if (!date) return 'Belum ditentukan'
-
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric'
-  }).format(date)
-}
 
 const getDurationMinutes = (startTime: string, endTime: string) => {
   if (!startTime || !endTime) return 0
@@ -191,9 +186,7 @@ const hydrateForm = (
     registrationEnd: parseLocalDate(initialData.registrationEnd),
     quota: String(initialData.quota ?? 30),
     minParticipants: String(initialData.minParticipants ?? 1),
-    sessions: sessions.length
-      ? sessions
-      : [createSession(0)]
+    sessions: sessions.length ? sessions : [createSession(0)]
   }
 }
 
@@ -205,11 +198,24 @@ const StepScheduleRegistration = ({
                                     initialData,
                                     onDataChange
                                   }: StepScheduleRegistrationProps) => {
+  const { submitting } = useTrainingMutation()
+
   const [form, setForm] = useState<ScheduleRegistrationForm>(() =>
     hydrateForm(initialData)
   )
   const [errors, setErrors] = useState<FormErrors>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!initialData) return
+    const hasAny =
+      Boolean(initialData.registrationStart) ||
+      Boolean(initialData.registrationEnd) ||
+      (Array.isArray(initialData.sessions) && initialData.sessions.length > 0)
+    if (hasAny) {
+      setForm(hydrateForm(initialData))
+    }
+  }, [initialData])
 
   const trainingStart = useMemo(
     () => parseLocalDate(trainingStartDate),
@@ -232,43 +238,40 @@ const StepScheduleRegistration = ({
       session.materials.reduce(
         (minutes, material) =>
           minutes +
-          Math.max(
-            0,
-            getDurationMinutes(material.startTime, material.endTime)
-          ),
+          Math.max(0, getDurationMinutes(material.startTime, material.endTime)),
         0
       ),
     0
   )
 
-  /*
-   * Kirim data ke wizard induk setiap kali form berubah.
-   * Tanggal dikirim sebagai YYYY-MM-DD agar bisa dibaca StepReview.
-   */
-  useEffect(() => {
-    if (!onDataChange) return
-
-    onDataChange({
+  const buildSerializedData = useCallback((): ScheduleRegistrationData => {
+    return {
       registrationStart: toLocalDateString(form.registrationStart),
       registrationEnd: toLocalDateString(form.registrationEnd),
       quota: Number(form.quota) || 0,
       minParticipants: Number(form.minParticipants) || 0,
-      sessions: form.sessions.map(session => ({
+      sessions: form.sessions.map((session, sessionIndex) => ({
         id: session.id,
-        title: session.title,
-        description: session.description,
+        order: sessionIndex + 1,
+        title: session.title.trim() || `Sesi ${sessionIndex + 1}`,
+        description: session.description.trim(),
         date: toLocalDateString(session.date),
-        location: session.location,
-        materials: session.materials.map(material => ({
-          ...material,
+        location: session.location.trim(),
+        materials: session.materials.map((material, materialIndex) => ({
+          id: material.id,
+          order: materialIndex + 1,
+          title: material.title.trim(),
+          description: material.description.trim(),
+          startTime: material.startTime,
+          endTime: material.endTime,
           durationMinutes: Math.max(
             0,
             getDurationMinutes(material.startTime, material.endTime)
           )
         }))
       }))
-    })
-  }, [form, onDataChange])
+    }
+  }, [form])
 
   const updateForm = <K extends keyof ScheduleRegistrationForm>(
     key: K,
@@ -278,7 +281,6 @@ const StepScheduleRegistration = ({
 
     setErrors(previous => {
       const next = { ...previous }
-
       delete next[key]
 
       if (key === 'quota' || key === 'minParticipants') {
@@ -298,17 +300,13 @@ const StepScheduleRegistration = ({
     setForm(previous => ({
       ...previous,
       sessions: previous.sessions.map(session =>
-        session.id === sessionId
-          ? { ...session, [key]: value }
-          : session
+        session.id === sessionId ? { ...session, [key]: value } : session
       )
     }))
 
     setErrors(previous => {
       const next = { ...previous }
-
       delete next[`session-${sessionId}-${key}`]
-
       return next
     })
   }
@@ -337,10 +335,8 @@ const StepScheduleRegistration = ({
 
     setErrors(previous => {
       const next = { ...previous }
-
       delete next[`material-${materialId}-${key}`]
       delete next[`material-${materialId}-time`]
-
       return next
     })
   }
@@ -348,10 +344,7 @@ const StepScheduleRegistration = ({
   const addSession = () => {
     setForm(previous => ({
       ...previous,
-      sessions: [
-        ...previous.sessions,
-        createSession(previous.sessions.length)
-      ]
+      sessions: [...previous.sessions, createSession(previous.sessions.length)]
     }))
   }
 
@@ -375,11 +368,9 @@ const StepScheduleRegistration = ({
 
     setErrors(previous => {
       const next = { ...previous }
-
       Object.keys(next).forEach(key => {
         if (key.includes(sessionId)) delete next[key]
       })
-
       return next
     })
   }
@@ -422,11 +413,9 @@ const StepScheduleRegistration = ({
 
     setErrors(previous => {
       const next = { ...previous }
-
       Object.keys(next).forEach(key => {
         if (key.includes(materialId)) delete next[key]
       })
-
       return next
     })
   }
@@ -449,8 +438,7 @@ const StepScheduleRegistration = ({
       nextErrors.registrationEnd = 'Tanggal akhir pendaftaran wajib diisi.'
     } else if (
       form.registrationStart &&
-      startOfDay(form.registrationEnd) <
-      startOfDay(form.registrationStart)
+      startOfDay(form.registrationEnd) < startOfDay(form.registrationStart)
     ) {
       nextErrors.registrationEnd =
         'Tanggal akhir harus sama dengan atau setelah tanggal mulai.'
@@ -489,8 +477,7 @@ const StepScheduleRegistration = ({
       const sessionLabel = session.title.trim() || `Sesi ${sessionIndex + 1}`
 
       if (!session.title.trim()) {
-        nextErrors[`session-${session.id}-title`] =
-          'Judul sesi wajib diisi.'
+        nextErrors[`session-${session.id}-title`] = 'Judul sesi wajib diisi.'
       }
 
       if (!session.description.trim()) {
@@ -499,8 +486,7 @@ const StepScheduleRegistration = ({
       }
 
       if (!session.date) {
-        nextErrors[`session-${session.id}-date`] =
-          'Tanggal sesi wajib diisi.'
+        nextErrors[`session-${session.id}-date`] = 'Tanggal sesi wajib diisi.'
       } else {
         const sessionDay = startOfDay(session.date)
 
@@ -556,7 +542,6 @@ const StepScheduleRegistration = ({
         }
       })
 
-      // Materi dalam satu sesi tidak boleh memiliki waktu yang bertabrakan.
       for (let i = 0; i < session.materials.length; i++) {
         for (let j = i + 1; j < session.materials.length; j++) {
           const first = session.materials[i]
@@ -583,7 +568,6 @@ const StepScheduleRegistration = ({
     })
 
     setErrors(nextErrors)
-
     return Object.keys(nextErrors).length === 0
   }
 
@@ -596,31 +580,7 @@ const StepScheduleRegistration = ({
     setIsSubmitting(true)
 
     try {
-      onDataChange?.({
-        registrationStart: toLocalDateString(form.registrationStart),
-        registrationEnd: toLocalDateString(form.registrationEnd),
-        quota: Number(form.quota),
-        minParticipants: Number(form.minParticipants),
-        sessions: form.sessions.map((session, sessionIndex) => ({
-          id: session.id,
-          order: sessionIndex + 1,
-          title: session.title.trim(),
-          description: session.description.trim(),
-          date: toLocalDateString(session.date),
-          location: session.location.trim(),
-          materials: session.materials.map((material, materialIndex) => ({
-            ...material,
-            order: materialIndex + 1,
-            title: material.title.trim(),
-            description: material.description.trim(),
-            durationMinutes: getDurationMinutes(
-              material.startTime,
-              material.endTime
-            )
-          }))
-        }))
-      })
-
+      onDataChange?.(buildSerializedData())
       handleNext()
     } catch (error) {
       console.error(error)
@@ -630,8 +590,15 @@ const StepScheduleRegistration = ({
     }
   }
 
+  const handleBack = () => {
+    onDataChange?.(buildSerializedData())
+    handlePrev()
+  }
+
   const datePickerMin = (date: Date | null) =>
     date ? startOfDay(date) : undefined
+
+  const isBusy = isSubmitting || submitting
 
   return (
     <Stack spacing={5}>
@@ -722,13 +689,15 @@ const StepScheduleRegistration = ({
                     required
                     error={Boolean(errors.registrationStart)}
                     helperText={errors.registrationStart}
-                    InputProps={{
-                      startAdornment: (
-                        <i
-                          className='tabler-calendar'
-                          style={{ marginRight: 8, fontSize: 20 }}
-                        />
-                      )
+                    slotProps={{
+                      input: {
+                        startAdornment: (
+                          <i
+                            className='tabler-calendar'
+                            style={{ marginRight: 8, fontSize: 20 }}
+                          />
+                        )
+                      }
                     }}
                   />
                 }
@@ -739,9 +708,7 @@ const StepScheduleRegistration = ({
                 onChange={(date: Date | null) =>
                   updateForm('registrationEnd', date)
                 }
-                minDate={
-                  datePickerMin(form.registrationStart) ?? new Date()
-                }
+                minDate={datePickerMin(form.registrationStart) ?? new Date()}
                 dateFormat='dd/MM/yyyy'
                 showMonthDropdown
                 showYearDropdown
@@ -754,13 +721,15 @@ const StepScheduleRegistration = ({
                     required
                     error={Boolean(errors.registrationEnd)}
                     helperText={errors.registrationEnd}
-                    InputProps={{
-                      startAdornment: (
-                        <i
-                          className='tabler-calendar-check'
-                          style={{ marginRight: 8, fontSize: 20 }}
-                        />
-                      )
+                    slotProps={{
+                      input: {
+                        startAdornment: (
+                          <i
+                            className='tabler-calendar-check'
+                            style={{ marginRight: 8, fontSize: 20 }}
+                          />
+                        )
+                      }
                     }}
                   />
                 }
@@ -881,7 +850,6 @@ const StepScheduleRegistration = ({
                     overflow: 'hidden'
                   }}
                 >
-                  {/* Session header */}
                   <Box
                     sx={{
                       px: { xs: 3, md: 4 },
@@ -939,7 +907,6 @@ const StepScheduleRegistration = ({
 
                   <Box sx={{ p: { xs: 3, md: 4 } }}>
                     <Stack spacing={4}>
-                      {/* Session information */}
                       <Box>
                         <Typography
                           variant='subtitle1'
@@ -963,9 +930,7 @@ const StepScheduleRegistration = ({
                                 event.target.value
                               )
                             }
-                            error={Boolean(
-                              errors[`session-${session.id}-title`]
-                            )}
+                            error={Boolean(errors[`session-${session.id}-title`])}
                             helperText={errors[`session-${session.id}-title`]}
                           />
 
@@ -1073,7 +1038,6 @@ const StepScheduleRegistration = ({
 
                       <Divider />
 
-                      {/* Materials */}
                       <Box>
                         <Stack
                           direction={{ xs: 'column', sm: 'row' }}
@@ -1083,16 +1047,10 @@ const StepScheduleRegistration = ({
                           sx={{ mb: 3 }}
                         >
                           <Box>
-                            <Typography
-                              variant='subtitle1'
-                              fontWeight={700}
-                            >
+                            <Typography variant='subtitle1' fontWeight={700}>
                               Rincian Materi
                             </Typography>
-                            <Typography
-                              variant='body2'
-                              color='text.secondary'
-                            >
+                            <Typography variant='body2' color='text.secondary'>
                               Atur pembagian materi dan jam pelaksanaannya
                               dalam sesi ini.
                             </Typography>
@@ -1356,7 +1314,8 @@ const StepScheduleRegistration = ({
         <Button
           variant='tonal'
           color='secondary'
-          onClick={handlePrev}
+          onClick={handleBack}
+          disabled={isBusy}
           startIcon={<i className='tabler-arrow-left' />}
         >
           Sebelumnya
@@ -1365,7 +1324,7 @@ const StepScheduleRegistration = ({
         <Button
           variant='contained'
           onClick={handleSubmit}
-          disabled={isSubmitting}
+          disabled={isBusy}
           endIcon={<i className='tabler-arrow-right' />}
         >
           {isSubmitting ? 'Memproses...' : 'Lanjutkan'}

@@ -1,9 +1,7 @@
 'use client'
 
-// React Imports
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 
-// MUI Imports
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Typography from '@mui/material/Typography'
@@ -14,20 +12,32 @@ import Tooltip from '@mui/material/Tooltip'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
+import DialogActions from '@mui/material/DialogActions'
 import Divider from '@mui/material/Divider'
+import FormControl from '@mui/material/FormControl'
+import InputLabel from '@mui/material/InputLabel'
+import MenuItem from '@mui/material/MenuItem'
+import Select from '@mui/material/Select'
+import TextField from '@mui/material/TextField'
 
-// SweetAlert
 import Swal from 'sweetalert2'
 
-// Component Imports
 import CustomAvatar from '@core/components/mui/Avatar'
 import OptionMenu from '@core/components/option-menu'
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
 
-// Style Imports
 import tableStyles from '@core/styles/table.module.css'
 
-type CertificationType = {
-  id: number
+type Props = {
+  instructorId?: string
+  detailsState?: UseInstructorDetailsReturn
+}
+
+type CertDocType = 'KOMPETENSI' | 'PELATIHAN'
+
+type CertificationItem = {
+  id: string
+  documentType: CertDocType
   name: string
   issuer: string
   certificateNumber: string
@@ -37,100 +47,289 @@ type CertificationType = {
   evidence: {
     fileName: string
     fileSize: string
+    fileUrl?: string
+    mimeType?: string
     fileType: 'pdf' | 'image'
     uploadedAt: string
   } | null
 }
 
-const certificationData: CertificationType[] = [
-  {
-    id: 1,
-    name: 'Junior Web Developer',
-    issuer: 'BNSP',
-    certificateNumber: 'BNSP/JWD/2026/00124',
-    issuedAt: '2026-02-12',
-    expiresAt: '2029-02-12',
-    status: 'active',
-    evidence: {
-      fileName: 'Sertifikat_Junior_Web_Developer.pdf',
-      fileSize: '1.8 MB',
-      fileType: 'pdf',
-      uploadedAt: '2026-02-12'
-    }
-  },
-  {
-    id: 2,
-    name: 'Digital Marketing',
-    issuer: 'LSP Teknologi Digital',
-    certificateNumber: 'LSP-DM-2025-00872',
-    issuedAt: '2025-08-20',
-    expiresAt: '2028-08-20',
-    status: 'active',
-    evidence: {
-      fileName: 'Sertifikat_Digital_Marketing.pdf',
-      fileSize: '2.1 MB',
-      fileType: 'pdf',
-      uploadedAt: '2025-08-20'
-    }
-  },
-  {
-    id: 3,
-    name: 'Kompetensi Pelatih',
-    issuer: 'LSP Pelatihan Indonesia',
-    certificateNumber: 'LSP-PI-2024-00341',
-    issuedAt: '2024-06-15',
-    expiresAt: '2027-06-15',
-    status: 'active',
-    evidence: {
-      fileName: 'Sertifikat_Kompetensi_Pelatih.pdf',
-      fileSize: '1.4 MB',
-      fileType: 'pdf',
-      uploadedAt: '2024-06-15'
-    }
-  },
-  {
-    id: 4,
-    name: 'Microsoft Office Specialist',
-    issuer: 'Microsoft',
-    certificateNumber: 'MOS-2023-00891',
-    issuedAt: '2023-04-10',
-    expiresAt: null,
-    status: 'active',
-    evidence: {
-      fileName: 'Microsoft_Office_Specialist.pdf',
-      fileSize: '1.1 MB',
-      fileType: 'pdf',
-      uploadedAt: '2023-04-10'
+const formatFileSize = (size?: number | string | null) => {
+  if (typeof size === 'string' && size.trim()) return size
+  if (typeof size !== 'number' || Number.isNaN(size) || size <= 0) return '-'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+const formatDate = (date: string | null) => {
+  if (!date) return 'Tidak memiliki masa berlaku'
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return date
+  return parsed.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  })
+}
+
+const CertificationListTable = ({ instructorId, detailsState }: Props) => {
+  const mappedCerts = useMemo((): CertificationItem[] => {
+    const detail = detailsState?.detail
+    const docs = Array.isArray(detail?.documents) ? detail.documents : []
+
+    const certDocs = docs.filter((d: { documentType?: string; key?: string }) => {
+      const t = (d.documentType || d.key || '').toUpperCase()
+      return t === 'KOMPETENSI' || t === 'PELATIHAN'
+    })
+
+    return certDocs.map(
+      (
+        doc: {
+          id?: string | number
+          documentType?: string
+          key?: string
+          title?: string
+          name?: string
+          issuer?: string
+          certificateNumber?: string
+          issuedAt?: string
+          expiresAt?: string | null
+          createdAt?: string
+          fileName?: string
+          fileSize?: number | string | null
+          fileUrl?: string
+          mimeType?: string
+          fileType?: string
+        },
+        idx: number
+      ): CertificationItem => {
+        const docType: CertDocType =
+          (doc.documentType || doc.key || '').toUpperCase() === 'PELATIHAN'
+            ? 'PELATIHAN'
+            : 'KOMPETENSI'
+
+        const mime = doc.mimeType || doc.fileType || ''
+        const isExpired = doc.expiresAt ? new Date(doc.expiresAt) < new Date() : false
+        const uploadedAt = doc.issuedAt || doc.createdAt || ''
+
+        return {
+          id: String(doc.id ?? `cert-${idx}`),
+          documentType: docType,
+          name:
+            doc.title ||
+            doc.name ||
+            (docType === 'PELATIHAN' ? 'Sertifikat Pelatihan' : 'Sertifikat Kompetensi'),
+          issuer:
+            doc.issuer ||
+            (docType === 'PELATIHAN' ? 'Lembaga Pelatihan' : 'Lembaga Sertifikasi Profesi'),
+          certificateNumber: doc.certificateNumber || '-',
+          issuedAt: uploadedAt,
+          expiresAt: doc.expiresAt || null,
+          status: isExpired ? 'expired' : 'active',
+          evidence: doc.fileName
+            ? {
+              fileName: doc.fileName,
+              fileSize: formatFileSize(doc.fileSize),
+              fileUrl: doc.fileUrl,
+              mimeType: mime,
+              fileType: mime.startsWith('image/') ? 'image' : 'pdf',
+              uploadedAt
+            }
+            : null
+        }
+      }
+    )
+  }, [detailsState?.detail])
+
+  const [data, setData] = useState<CertificationItem[]>(mappedCerts)
+  const [preview, setPreview] = useState<CertificationItem | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  // Modal Tambah Sertifikasi
+  const [addOpen, setAddOpen] = useState(false)
+  const [certType, setCertType] = useState<CertDocType>('KOMPETENSI')
+  const [certTitle, setCertTitle] = useState('')
+  const [certFile, setCertFile] = useState<File | null>(null)
+  const [savingCert, setSavingCert] = useState(false)
+
+  // Modal Edit Judul Sertifikasi
+  const [editItem, setEditItem] = useState<CertificationItem | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  const replaceInputRef = useRef<HTMLInputElement | null>(null)
+  const replacingItemRef = useRef<CertificationItem | null>(null)
+
+  useEffect(() => {
+    setData(mappedCerts)
+  }, [mappedCerts])
+
+  const targetId = instructorId || detailsState?.detail?.id
+
+  const activeCount = data.filter(item => item.status === 'active').length
+  const expiredCount = data.filter(item => item.status === 'expired').length
+
+  const handleOpenAdd = () => {
+    setCertType('KOMPETENSI')
+    setCertTitle('')
+    setCertFile(null)
+    setAddOpen(true)
+  }
+
+  const handleCreateCertification = async () => {
+    if (!certFile || !targetId) return
+
+    setSavingCert(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', certFile)
+      formData.append('documentType', certType)
+      const finalTitle =
+        certTitle.trim() ||
+        (certType === 'PELATIHAN' ? 'Sertifikat Pelatihan' : 'Sertifikat Kompetensi')
+      formData.append('title', finalTitle)
+
+      const res = await fetch(
+        `/api/admin/instructors/${encodeURIComponent(String(targetId))}/documents`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          body: formData
+        }
+      )
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Gagal menambahkan sertifikasi.')
+      }
+
+      setAddOpen(false)
+      setCertTitle('')
+      setCertFile(null)
+      await detailsState?.refetch?.()
+
+      await Swal.fire({
+        title: 'Sertifikasi Ditambahkan',
+        text: `${finalTitle} berhasil disimpan.`,
+        icon: 'success',
+        confirmButtonText: 'Selesai'
+      })
+    } catch (err) {
+      await Swal.fire({
+        title: 'Gagal',
+        text: err instanceof Error ? err.message : 'Gagal menambahkan sertifikasi.',
+        icon: 'error'
+      })
+    } finally {
+      setSavingCert(false)
     }
   }
-]
 
-const CertificationListTable = () => {
-  const [data, setData] = useState(certificationData)
-  const [preview, setPreview] = useState<CertificationType | null>(null)
+  const handleOpenEdit = (item: CertificationItem) => {
+    setEditItem(item)
+    setEditTitle(item.name)
+  }
 
-  const certificationList = useMemo(() => data, [data])
+  const handleSaveEdit = async () => {
+    if (!editItem || !targetId || !editTitle.trim()) return
 
-  const activeCount = certificationList.filter(
-    item => item.status === 'active'
-  ).length
+    setSavingEdit(true)
+    try {
+      const res = await fetch(
+        `/api/admin/instructors/${encodeURIComponent(String(targetId))}/documents/${encodeURIComponent(editItem.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ title: editTitle.trim() })
+        }
+      )
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Gagal memperbarui sertifikasi.')
+      }
 
-  const expiredCount = certificationList.filter(
-    item => item.status === 'expired'
-  ).length
+      setData(current =>
+        current.map(row => (row.id === editItem.id ? { ...row, name: editTitle.trim() } : row))
+      )
+      setEditItem(null)
+      await detailsState?.refetch?.()
 
-  const handleDelete = async (item: CertificationType) => {
+      await Swal.fire({
+        title: 'Diperbarui',
+        text: 'Data sertifikasi berhasil diperbarui.',
+        icon: 'success',
+        confirmButtonText: 'Selesai'
+      })
+    } catch (err) {
+      await Swal.fire({
+        title: 'Gagal',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui sertifikasi.',
+        icon: 'error'
+      })
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleReplaceEvidence = (item: CertificationItem) => {
+    replacingItemRef.current = item
+    replaceInputRef.current?.click()
+  }
+
+  const handleReplaceFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    const currentItem = replacingItemRef.current
+    event.target.value = ''
+    replacingItemRef.current = null
+
+    if (!file || !currentItem || !targetId) return
+
+    setBusyId(currentItem.id)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+
+      const res = await fetch(
+        `/api/admin/instructors/${encodeURIComponent(String(targetId))}/documents/${encodeURIComponent(currentItem.id)}`,
+        {
+          method: 'PUT',
+          credentials: 'include',
+          body: formData
+        }
+      )
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Gagal mengganti bukti sertifikat.')
+      }
+
+      await detailsState?.refetch?.()
+
+      await Swal.fire({
+        title: 'Bukti Diperbarui',
+        text: 'Bukti sertifikat berhasil diperbarui.',
+        icon: 'success',
+        confirmButtonText: 'Selesai'
+      })
+    } catch (err) {
+      await Swal.fire({
+        title: 'Gagal',
+        text: err instanceof Error ? err.message : 'Gagal mengganti bukti sertifikat.',
+        icon: 'error'
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDelete = async (item: CertificationItem) => {
     const result = await Swal.fire({
       title: 'Hapus Sertifikasi?',
       html: `
         <div style="text-align:center">
-          <div style="font-weight:600;margin-bottom:6px">
-            ${item.name}
-          </div>
-
+          <div style="font-weight:600;margin-bottom:6px">${item.name}</div>
           <div style="font-size:13px;color:#6b7280">
-            Data sertifikasi dan keterkaitan bukti dokumennya
-            akan dihapus dari profil pelatih.
+            Data sertifikasi dan bukti dokumennya akan dihapus dari profil pelatih.
           </div>
         </div>
       `,
@@ -142,90 +341,72 @@ const CertificationListTable = () => {
       confirmButtonColor: '#d32f2f'
     })
 
-    if (!result.isConfirmed) return
+    if (!result.isConfirmed || !targetId) return
 
-    setData(current =>
-      current.filter(certification => certification.id !== item.id)
-    )
+    setBusyId(item.id)
+    try {
+      const res = await fetch(
+        `/api/admin/instructors/${encodeURIComponent(String(targetId))}/documents/${encodeURIComponent(item.id)}`,
+        { method: 'DELETE', credentials: 'include' }
+      )
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Gagal menghapus sertifikasi.')
+      }
 
-    await Swal.fire({
-      title: 'Sertifikasi Dihapus',
-      text: `${item.name} berhasil dihapus.`,
-      icon: 'success',
-      confirmButtonText: 'Selesai'
-    })
-  }
+      setData(current => current.filter(row => row.id !== item.id))
+      setPreview(current => (current?.id === item.id ? null : current))
+      await detailsState?.refetch?.()
 
-  const handleReplaceEvidence = async (item: CertificationType) => {
-    const result = await Swal.fire({
-      title: 'Ganti Bukti Sertifikat',
-      text: `Pilih file baru untuk ${item.name}.`,
-      input: 'file',
-      inputAttributes: {
-        accept: '.pdf,.jpg,.jpeg,.png'
-      },
-      showCancelButton: true,
-      confirmButtonText: 'Ganti Bukti',
-      cancelButtonText: 'Batal',
-      reverseButtons: true
-    })
-
-    if (!result.isConfirmed) return
-
-    await Swal.fire({
-      title: 'Bukti Diperbarui',
-      text: 'Bukti sertifikat berhasil diperbarui.',
-      icon: 'success',
-      confirmButtonText: 'Selesai'
-    })
-  }
-
-  const formatDate = (date: string | null) => {
-    if (!date) return 'Tidak memiliki masa berlaku'
-
-    return new Date(date).toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric'
-    })
+      await Swal.fire({
+        title: 'Sertifikasi Dihapus',
+        text: `${item.name} berhasil dihapus.`,
+        icon: 'success',
+        confirmButtonText: 'Selesai'
+      })
+    } catch (err) {
+      await Swal.fire({
+        title: 'Gagal',
+        text: err instanceof Error ? err.message : 'Gagal menghapus sertifikasi.',
+        icon: 'error'
+      })
+    } finally {
+      setBusyId(null)
+    }
   }
 
   return (
     <>
+      <input
+        ref={replaceInputRef}
+        type='file'
+        accept='.pdf,.jpg,.jpeg,.png,.webp'
+        className='hidden'
+        onChange={handleReplaceFileChange}
+      />
+
       <Card>
-        {/* Header */}
         <CardContent className='flex flex-col gap-6'>
           <div className='flex flex-wrap items-start justify-between gap-4'>
             <div className='flex items-center gap-4'>
-              <CustomAvatar
-                variant='rounded'
-                skin='light'
-                color='warning'
-                size={48}
-              >
+              <CustomAvatar variant='rounded' skin='light' color='warning' size={48}>
                 <i className='tabler-certificate text-[1.5rem]' />
               </CustomAvatar>
 
               <div className='flex flex-col gap-1'>
                 <div className='flex items-center gap-2 flex-wrap'>
-                  <Typography variant='h5'>
-                    Sertifikasi
-                  </Typography>
-
+                  <Typography variant='h5'>Sertifikasi</Typography>
                   <Chip
-                    label={`${certificationList.length} Sertifikasi`}
+                    label={`${data.length} Sertifikasi`}
                     size='small'
                     color='primary'
                     variant='tonal'
                   />
                 </div>
 
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Sertifikasi dan kompetensi yang dimiliki oleh pelatih
-                  beserta bukti dokumen pendukungnya.
+                <Typography variant='body2' color='text.secondary'>
+                  Sertifikasi dan kompetensi yang dimiliki oleh pelatih beserta bukti dokumen
+                  pendukungnya.
                 </Typography>
               </div>
             </div>
@@ -233,89 +414,50 @@ const CertificationListTable = () => {
             <Button
               variant='contained'
               startIcon={<i className='tabler-plus' />}
+              onClick={handleOpenAdd}
             >
               Tambah Sertifikasi
             </Button>
           </div>
 
-          {/* Summary */}
           <div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
             <div className='flex items-center gap-3 rounded-lg border border-divider p-3'>
-              <CustomAvatar
-                variant='rounded'
-                skin='light'
-                color='primary'
-                size={38}
-              >
+              <CustomAvatar variant='rounded' skin='light' color='primary' size={38}>
                 <i className='tabler-certificate' />
               </CustomAvatar>
-
               <div className='flex flex-col'>
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Total Sertifikasi
                 </Typography>
-
-                <Typography
-                  variant='h6'
-                  className='leading-tight'
-                >
-                  {certificationList.length}
+                <Typography variant='h6' className='leading-tight'>
+                  {data.length}
                 </Typography>
               </div>
             </div>
 
             <div className='flex items-center gap-3 rounded-lg border border-divider p-3'>
-              <CustomAvatar
-                variant='rounded'
-                skin='light'
-                color='success'
-                size={38}
-              >
+              <CustomAvatar variant='rounded' skin='light' color='success' size={38}>
                 <i className='tabler-circle-check' />
               </CustomAvatar>
-
               <div className='flex flex-col'>
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Masih Berlaku
                 </Typography>
-
-                <Typography
-                  variant='h6'
-                  className='leading-tight'
-                >
+                <Typography variant='h6' className='leading-tight'>
                   {activeCount}
                 </Typography>
               </div>
             </div>
 
             <div className='flex items-center gap-3 rounded-lg border border-divider p-3'>
-              <CustomAvatar
-                variant='rounded'
-                skin='light'
-                color='error'
-                size={38}
-              >
+              <CustomAvatar variant='rounded' skin='light' color='error' size={38}>
                 <i className='tabler-clock-x' />
               </CustomAvatar>
-
               <div className='flex flex-col'>
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Kedaluwarsa
                 </Typography>
-
-                <Typography
-                  variant='h6'
-                  className='leading-tight'
-                >
+                <Typography variant='h6' className='leading-tight'>
                   {expiredCount}
                 </Typography>
               </div>
@@ -325,272 +467,213 @@ const CertificationListTable = () => {
 
         <Divider />
 
-        {/* Table */}
-        <div className='overflow-x-auto'>
-          <table className={tableStyles.table}>
-            <thead>
-            <tr>
-              <th>Sertifikasi</th>
-              <th>Lembaga Penerbit</th>
-              <th>Nomor Sertifikat</th>
-              <th>Diterbitkan</th>
-              <th>Berlaku Sampai</th>
-              <th>Bukti</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-            </thead>
+        {data.length > 0 ? (
+          <div className='overflow-x-auto'>
+            <table className={tableStyles.table}>
+              <thead>
+              <tr>
+                <th>Sertifikasi</th>
+                <th>Jenis / Penerbit</th>
+                <th>Nomor Sertifikat</th>
+                <th>Diterbitkan</th>
+                <th>Berlaku Sampai</th>
+                <th>Bukti</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+              </thead>
 
-            <tbody>
-            {certificationList.map(item => (
-              <tr key={item.id}>
-                {/* Certification */}
-                <td>
-                  <div className='flex items-center gap-3'>
-                    <CustomAvatar
-                      variant='rounded'
-                      skin='light'
-                      color='warning'
-                      size={40}
-                    >
-                      <i className='tabler-award' />
-                    </CustomAvatar>
+              <tbody>
+              {data.map(item => {
+                const isBusy = busyId === item.id
 
-                    <div className='flex flex-col gap-0.5'>
-                      <Typography className='font-medium'>
-                        {item.name}
-                      </Typography>
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      <div className='flex items-center gap-3'>
+                        <CustomAvatar variant='rounded' skin='light' color='warning' size={40}>
+                          <i className='tabler-award' />
+                        </CustomAvatar>
 
-                      <Typography
-                        variant='caption'
-                        color='text.secondary'
-                      >
-                        Sertifikasi kompetensi
-                      </Typography>
-                    </div>
-                  </div>
-                </td>
-
-                {/* Issuer */}
-                <td>
-                  <Typography variant='body2'>
-                    {item.issuer}
-                  </Typography>
-                </td>
-
-                {/* Number */}
-                <td>
-                  <Typography
-                    variant='body2'
-                    className='font-medium'
-                  >
-                    {item.certificateNumber}
-                  </Typography>
-                </td>
-
-                {/* Issued */}
-                <td>
-                  <Typography variant='body2'>
-                    {formatDate(item.issuedAt)}
-                  </Typography>
-                </td>
-
-                {/* Expiry */}
-                <td>
-                  <Typography
-                    variant='body2'
-                    color={
-                      item.status === 'expired'
-                        ? 'error.main'
-                        : 'text.primary'
-                    }
-                  >
-                    {formatDate(item.expiresAt)}
-                  </Typography>
-                </td>
-
-                {/* Evidence */}
-                <td>
-                  {item.evidence ? (
-                    <div className='flex items-center gap-2 min-w-[220px]'>
-                      <CustomAvatar
-                        variant='rounded'
-                        skin='light'
-                        color='error'
-                        size={34}
-                      >
-                        <i className='tabler-file-type-pdf' />
-                      </CustomAvatar>
-
-                      <div className='flex flex-col min-w-0'>
-                        <Typography
-                          variant='body2'
-                          className='font-medium truncate max-w-[170px]'
-                          title={item.evidence.fileName}
-                        >
-                          {item.evidence.fileName}
-                        </Typography>
-
-                        <Typography
-                          variant='caption'
-                          color='text.secondary'
-                        >
-                          {item.evidence.fileSize}
-                        </Typography>
+                        <div className='flex flex-col gap-0.5'>
+                          <Typography className='font-medium'>{item.name}</Typography>
+                          <Typography variant='caption' color='text.secondary'>
+                            {item.documentType === 'PELATIHAN'
+                              ? 'Sertifikat pelatihan'
+                              : 'Sertifikat kompetensi'}
+                          </Typography>
+                        </div>
                       </div>
+                    </td>
 
-                      <Tooltip title='Lihat Bukti'>
-                        <IconButton
-                          size='small'
-                          onClick={() => setPreview(item)}
-                        >
-                          <i className='tabler-eye' />
-                        </IconButton>
-                      </Tooltip>
-                    </div>
-                  ) : (
-                    <Chip
-                      label='Belum Ada Bukti'
-                      size='small'
-                      color='warning'
-                      variant='tonal'
-                    />
-                  )}
-                </td>
+                    <td>
+                      <Typography variant='body2'>{item.issuer}</Typography>
+                    </td>
 
-                {/* Status */}
-                <td>
-                  <Chip
-                    label={
-                      item.status === 'active'
-                        ? 'Aktif'
-                        : 'Kedaluwarsa'
-                    }
-                    color={
-                      item.status === 'active'
-                        ? 'success'
-                        : 'error'
-                    }
-                    variant='tonal'
-                    size='small'
-                    icon={
-                      <i
-                        className={
-                          item.status === 'active'
-                            ? 'tabler-circle-check'
-                            : 'tabler-clock-x'
+                    <td>
+                      <Typography variant='body2' className='font-medium'>
+                        {item.certificateNumber}
+                      </Typography>
+                    </td>
+
+                    <td>
+                      <Typography variant='body2'>{formatDate(item.issuedAt)}</Typography>
+                    </td>
+
+                    <td>
+                      <Typography
+                        variant='body2'
+                        color={item.status === 'expired' ? 'error.main' : 'text.primary'}
+                      >
+                        {formatDate(item.expiresAt)}
+                      </Typography>
+                    </td>
+
+                    <td>
+                      {item.evidence ? (
+                        <div className='flex items-center gap-2 min-w-[220px]'>
+                          <CustomAvatar
+                            variant='rounded'
+                            skin='light'
+                            color={item.evidence.fileType === 'image' ? 'info' : 'error'}
+                            size={34}
+                          >
+                            <i
+                              className={
+                                item.evidence.fileType === 'image'
+                                  ? 'tabler-photo'
+                                  : 'tabler-file-type-pdf'
+                              }
+                            />
+                          </CustomAvatar>
+
+                          <div className='flex flex-col min-w-0'>
+                            <Typography
+                              variant='body2'
+                              className='font-medium truncate max-w-[170px]'
+                              title={item.evidence.fileName}
+                            >
+                              {item.evidence.fileName}
+                            </Typography>
+                            <Typography variant='caption' color='text.secondary'>
+                              {item.evidence.fileSize}
+                            </Typography>
+                          </div>
+
+                          <Tooltip title='Lihat Bukti'>
+                            <IconButton size='small' onClick={() => setPreview(item)}>
+                              <i className='tabler-eye' />
+                            </IconButton>
+                          </Tooltip>
+                        </div>
+                      ) : (
+                        <Chip label='Belum Ada Bukti' size='small' color='warning' variant='tonal' />
+                      )}
+                    </td>
+
+                    <td>
+                      <Chip
+                        label={item.status === 'active' ? 'Aktif' : 'Kedaluwarsa'}
+                        color={item.status === 'active' ? 'success' : 'error'}
+                        variant='tonal'
+                        size='small'
+                        icon={
+                          <i
+                            className={
+                              item.status === 'active'
+                                ? 'tabler-circle-check'
+                                : 'tabler-clock-x'
+                            }
+                          />
                         }
                       />
-                    }
-                  />
-                </td>
+                    </td>
 
-                {/* Actions */}
-                <td>
-                  <div className='flex items-center gap-1'>
-                    <Tooltip title='Lihat Bukti'>
-                      <IconButton
-                        size='small'
-                        disabled={!item.evidence}
-                        onClick={() => setPreview(item)}
-                      >
-                        <i className='tabler-eye' />
-                      </IconButton>
-                    </Tooltip>
+                    <td>
+                      <div className='flex items-center gap-1'>
+                        <Tooltip title='Lihat Bukti'>
+                            <span>
+                              <IconButton
+                                size='small'
+                                disabled={!item.evidence || isBusy}
+                                onClick={() => setPreview(item)}
+                              >
+                                <i className='tabler-eye' />
+                              </IconButton>
+                            </span>
+                        </Tooltip>
 
-                    <Tooltip title='Unduh Bukti'>
-                      <IconButton
-                        size='small'
-                        disabled={!item.evidence}
-                      >
-                        <i className='tabler-download' />
-                      </IconButton>
-                    </Tooltip>
+                        <Tooltip title='Unduh Bukti'>
+                            <span>
+                              <IconButton
+                                size='small'
+                                disabled={!item.evidence?.fileUrl || isBusy}
+                                component={item.evidence?.fileUrl ? 'a' : 'button'}
+                                href={item.evidence?.fileUrl || undefined}
+                                download={item.evidence?.fileUrl ? item.evidence.fileName : undefined}
+                                target={item.evidence?.fileUrl ? '_blank' : undefined}
+                                rel={item.evidence?.fileUrl ? 'noopener noreferrer' : undefined}
+                              >
+                                <i className='tabler-download' />
+                              </IconButton>
+                            </span>
+                        </Tooltip>
 
-                    <OptionMenu
-                      iconButtonProps={{
-                        size: 'small'
-                      }}
-                      options={[
-                        {
-                          text: 'Lihat Bukti',
-                          icon: 'tabler-file-search',
-                          menuItemProps: {
-                            disabled: !item.evidence,
-                            onClick: () =>
-                              setPreview(item)
-                          }
-                        },
-                        {
-                          text: 'Unduh Bukti',
-                          icon: 'tabler-download',
-                          menuItemProps: {
-                            disabled: !item.evidence
-                          }
-                        },
-                        {
-                          text: 'Ganti Bukti',
-                          icon: 'tabler-upload',
-                          menuItemProps: {
-                            onClick: () =>
-                              handleReplaceEvidence(item)
-                          }
-                        },
-                        {
-                          text: 'Edit Sertifikasi',
-                          icon: 'tabler-edit',
-                          menuItemProps: {
-                            onClick: () => {
-                              // TODO: buka EditCertificationDialog
+                        <OptionMenu
+                          iconButtonProps={{ size: 'small', disabled: isBusy }}
+                          options={[
+                            {
+                              text: 'Lihat Bukti',
+                              icon: 'tabler-file-search',
+                              menuItemProps: {
+                                disabled: !item.evidence,
+                                onClick: () => setPreview(item)
+                              }
+                            },
+                            {
+                              text: 'Ganti Bukti',
+                              icon: 'tabler-upload',
+                              menuItemProps: {
+                                onClick: () => handleReplaceEvidence(item)
+                              }
+                            },
+                            {
+                              text: 'Edit Judul',
+                              icon: 'tabler-edit',
+                              menuItemProps: {
+                                onClick: () => handleOpenEdit(item)
+                              }
+                            },
+                            {
+                              text: 'Hapus Sertifikasi',
+                              icon: 'tabler-trash',
+                              menuItemProps: {
+                                onClick: () => void handleDelete(item)
+                              }
                             }
-                          }
-                        },
-                        {
-                          text: 'Hapus Sertifikasi',
-                          icon: 'tabler-trash',
-                          menuItemProps: {
-                            onClick: () =>
-                              handleDelete(item)
-                          }
-                        }
-                      ]}
-                    />
-                  </div>
-                </td>
-              </tr>
-            ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Empty State */}
-        {certificationList.length === 0 && (
+                          ]}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
           <div className='flex flex-col items-center justify-center gap-3 p-12'>
-            <CustomAvatar
-              variant='rounded'
-              skin='light'
-              color='secondary'
-              size={56}
-            >
+            <CustomAvatar variant='rounded' skin='light' color='secondary' size={56}>
               <i className='tabler-certificate text-2xl' />
             </CustomAvatar>
-
-            <Typography variant='h6'>
-              Belum Ada Sertifikasi
+            <Typography variant='h6'>Belum Ada Sertifikasi</Typography>
+            <Typography variant='body2' color='text.secondary' className='text-center'>
+              Belum ada sertifikat kompetensi atau pelatihan yang tersimpan pada profil pelatih.
             </Typography>
-
-            <Typography
-              variant='body2'
-              color='text.secondary'
-              className='text-center'
-            >
-              Belum ada sertifikasi yang ditambahkan
-              ke profil pelatih.
-            </Typography>
-
             <Button
               variant='contained'
               startIcon={<i className='tabler-plus' />}
+              onClick={handleOpenAdd}
             >
               Tambah Sertifikasi
             </Button>
@@ -598,7 +681,97 @@ const CertificationListTable = () => {
         )}
       </Card>
 
-      {/* Evidence Preview */}
+      {/* Dialog Tambah Sertifikasi */}
+      <Dialog
+        open={addOpen}
+        onClose={() => !savingCert && setAddOpen(false)}
+        fullWidth
+        maxWidth='xs'
+      >
+        <DialogTitle>Tambah Sertifikasi</DialogTitle>
+        <DialogContent className='flex flex-col gap-4 pt-3'>
+          <FormControl fullWidth size='small'>
+            <InputLabel>Jenis Sertifikat</InputLabel>
+            <Select
+              label='Jenis Sertifikat'
+              value={certType}
+              onChange={e => setCertType(e.target.value as CertDocType)}
+            >
+              <MenuItem value='KOMPETENSI'>Sertifikat Kompetensi</MenuItem>
+              <MenuItem value='PELATIHAN'>Sertifikat Pelatihan</MenuItem>
+            </Select>
+          </FormControl>
+
+          <TextField
+            size='small'
+            label='Nama / Judul Sertifikat'
+            placeholder='Contoh: Junior Web Developer'
+            value={certTitle}
+            onChange={e => setCertTitle(e.target.value)}
+            fullWidth
+          />
+
+          <Button
+            component='label'
+            variant='outlined'
+            startIcon={<i className='tabler-upload' />}
+            fullWidth
+          >
+            {certFile ? certFile.name : 'Pilih File Bukti (PDF / JPG / PNG, maks 5 MB)'}
+            <input
+              type='file'
+              accept='.pdf,.jpg,.jpeg,.png,.webp'
+              hidden
+              onChange={e => setCertFile(e.target.files?.[0] || null)}
+            />
+          </Button>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={savingCert} onClick={() => setAddOpen(false)}>
+            Batal
+          </Button>
+          <Button
+            variant='contained'
+            disabled={!certFile || savingCert}
+            onClick={() => void handleCreateCertification()}
+          >
+            {savingCert ? 'Menyimpan...' : 'Simpan'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog Edit Judul */}
+      <Dialog
+        open={Boolean(editItem)}
+        onClose={() => !savingEdit && setEditItem(null)}
+        fullWidth
+        maxWidth='xs'
+      >
+        <DialogTitle>Edit Sertifikasi</DialogTitle>
+        <DialogContent className='pt-3'>
+          <TextField
+            size='small'
+            label='Nama / Judul Sertifikat'
+            value={editTitle}
+            onChange={e => setEditTitle(e.target.value)}
+            fullWidth
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={savingEdit} onClick={() => setEditItem(null)}>
+            Batal
+          </Button>
+          <Button
+            variant='contained'
+            disabled={!editTitle.trim() || savingEdit}
+            onClick={() => void handleSaveEdit()}
+          >
+            {savingEdit ? 'Menyimpan...' : 'Simpan'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Evidence Preview Dialog */}
       <Dialog
         open={Boolean(preview)}
         onClose={() => setPreview(null)}
@@ -607,130 +780,84 @@ const CertificationListTable = () => {
       >
         <DialogTitle className='flex items-center justify-between gap-4'>
           <div className='flex flex-col gap-1'>
-            <Typography variant='h5'>
-              Bukti Sertifikasi
-            </Typography>
-
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
+            <Typography variant='h5'>Bukti Sertifikasi</Typography>
+            <Typography variant='body2' color='text.secondary'>
               {preview?.name}
             </Typography>
           </div>
 
-          <IconButton
-            onClick={() => setPreview(null)}
-          >
+          <IconButton onClick={() => setPreview(null)}>
             <i className='tabler-x' />
           </IconButton>
         </DialogTitle>
 
         <DialogContent>
-          <div className='relative overflow-hidden rounded-xl border border-divider bg-actionHover min-h-[520px]'>
-            {/* Fake certificate */}
-            <div className='absolute inset-8 rounded-lg bg-background shadow-sm p-8'>
-              <div className='flex flex-col items-center gap-5'>
-                <div className='h-12 w-12 rounded-full bg-warning/20 flex items-center justify-center'>
-                  <i className='tabler-certificate text-warning text-2xl' />
-                </div>
-
-                <div className='h-4 w-64 rounded bg-textDisabled/20' />
-
-                <div className='h-2 w-48 rounded bg-textDisabled/15' />
-
-                <div className='mt-5 h-3 w-72 rounded bg-textDisabled/15' />
-                <div className='h-3 w-60 rounded bg-textDisabled/15' />
-
-                <div className='mt-6 h-24 w-full rounded border border-divider bg-actionHover' />
-
-                <div className='flex w-full justify-between mt-8'>
-                  <div className='h-2 w-24 rounded bg-textDisabled/15' />
-                  <div className='h-2 w-24 rounded bg-textDisabled/15' />
-                </div>
-              </div>
-            </div>
-
-            {/* Blur */}
-            <div
-              className='absolute inset-0 bg-background/35'
-              style={{
-                backdropFilter: 'blur(8px)'
-              }}
-            />
-
-            {/* Protected Overlay */}
-            <div className='absolute inset-0 flex items-center justify-center'>
-              <div className='flex flex-col items-center text-center gap-3 max-is-[340px]'>
-                <CustomAvatar
-                  variant='rounded'
-                  skin='light'
-                  color='warning'
-                  size={56}
-                >
-                  <i className='tabler-lock text-2xl' />
-                </CustomAvatar>
-
-                <Typography variant='h6'>
-                  Preview Dilindungi
-                </Typography>
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Dokumen sertifikasi mengandung data
-                  pribadi dan ditampilkan dalam mode
-                  pratinjau terbatas.
-                </Typography>
-
-                <Chip
-                  label={preview?.evidence?.fileName ?? 'Dokumen'}
-                  size='small'
-                  variant='tonal'
-                  color='error'
-                  icon={<i className='tabler-file-type-pdf' />}
+          {preview?.evidence?.fileUrl ? (
+            <div className='overflow-hidden rounded-xl border border-divider bg-actionHover min-h-[520px]'>
+              {preview.evidence.fileType === 'image' ? (
+                <img
+                  src={preview.evidence.fileUrl}
+                  alt={preview.name}
+                  className='h-full max-h-[620px] w-full object-contain bg-background'
                 />
+              ) : (
+                <iframe
+                  src={preview.evidence.fileUrl}
+                  title={preview.name}
+                  className='h-[520px] w-full border-0 bg-background'
+                />
+              )}
+            </div>
+          ) : (
+            <div className='relative overflow-hidden rounded-xl border border-divider bg-actionHover min-h-[420px]'>
+              <div className='absolute inset-0 flex items-center justify-center p-6'>
+                <div className='flex flex-col items-center text-center gap-3 max-is-[340px]'>
+                  <CustomAvatar variant='rounded' skin='light' color='warning' size={56}>
+                    <i className='tabler-file-off text-2xl' />
+                  </CustomAvatar>
+                  <Typography variant='h6'>File Bukti Tidak Tersedia</Typography>
+                  <Typography variant='body2' color='text.secondary'>
+                    URL berkas sertifikat belum tersimpan di server.
+                  </Typography>
+                  {preview?.evidence?.fileName ? (
+                    <Chip
+                      label={preview.evidence.fileName}
+                      size='small'
+                      variant='tonal'
+                      color='error'
+                      icon={<i className='tabler-file-type-pdf' />}
+                    />
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* File Information */}
           {preview?.evidence && (
             <div className='mt-4 rounded-lg border border-divider p-4'>
               <div className='flex flex-wrap items-center justify-between gap-4'>
                 <div className='flex items-center gap-3'>
-                  <CustomAvatar
-                    variant='rounded'
-                    skin='light'
-                    color='error'
-                  >
+                  <CustomAvatar variant='rounded' skin='light' color='error'>
                     <i className='tabler-file-type-pdf' />
                   </CustomAvatar>
 
                   <div className='flex flex-col'>
-                    <Typography className='font-medium'>
-                      {preview.evidence.fileName}
-                    </Typography>
-
-                    <Typography
-                      variant='caption'
-                      color='text.secondary'
-                    >
-                      {preview.evidence.fileSize} •
-                      Diunggah{' '}
-                      {formatDate(
-                        preview.evidence.uploadedAt
-                      )}
+                    <Typography className='font-medium'>{preview.evidence.fileName}</Typography>
+                    <Typography variant='caption' color='text.secondary'>
+                      {preview.evidence.fileSize} • Diunggah {formatDate(preview.evidence.uploadedAt)}
                     </Typography>
                   </div>
                 </div>
 
                 <Button
                   variant='outlined'
-                  startIcon={
-                    <i className='tabler-download' />
-                  }
+                  disabled={!preview.evidence.fileUrl}
+                  component={preview.evidence.fileUrl ? 'a' : 'button'}
+                  href={preview.evidence.fileUrl || undefined}
+                  download={preview.evidence.fileUrl ? preview.evidence.fileName : undefined}
+                  target={preview.evidence.fileUrl ? '_blank' : undefined}
+                  rel={preview.evidence.fileUrl ? 'noopener noreferrer' : undefined}
+                  startIcon={<i className='tabler-download' />}
                 >
                   Unduh
                 </Button>

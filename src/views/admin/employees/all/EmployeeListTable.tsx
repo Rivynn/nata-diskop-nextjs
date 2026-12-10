@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 
 import Card from '@mui/material/Card'
 import CardHeader from '@mui/material/CardHeader'
@@ -17,6 +18,7 @@ import Tooltip from '@mui/material/Tooltip'
 import type { TextFieldProps } from '@mui/material/TextField'
 
 import classnames from 'classnames'
+import Swal from 'sweetalert2'
 
 import {
   createColumnHelper,
@@ -28,7 +30,7 @@ import {
   useReactTable
 } from '@tanstack/react-table'
 
-import type { ColumnDef, FilterFn } from '@tanstack/react-table'
+import type { ColumnDef, FilterFn, Table } from '@tanstack/react-table'
 
 import { rankItem } from '@tanstack/match-sorter-utils'
 import type { RankingInfo } from '@tanstack/match-sorter-utils'
@@ -216,11 +218,11 @@ const getDurationLabel = (endDate?: string | null) => {
 }
 
 const DebouncedInput = ({
-  value: initialValue,
-  onChange,
-  debounce = 400,
-  ...props
-}: {
+                          value: initialValue,
+                          onChange,
+                          debounce = 400,
+                          ...props
+                        }: {
   value: string | number
   onChange: (value: string | number) => void
   debounce?: number
@@ -247,14 +249,28 @@ const DebouncedInput = ({
 }
 
 const EmployeeListTable = ({
-  tableData = []
-}: {
+                             tableData = [],
+                             onRefresh
+                           }: {
   tableData?: EmployeeRecord[] | null
+  onRefresh?: () => Promise<void> | void
 }) => {
+  const router = useRouter()
+  const isMountedRef = useRef(false)
+
   const [data, setData] = useState<EmployeeRecord[]>(tableData ?? [])
   const [filteredData, setFilteredData] = useState<EmployeeRecord[]>(tableData ?? [])
-  const [rowSelection, setRowSelection] = useState({})
+  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({})
   const [globalFilter, setGlobalFilter] = useState('')
+  const [busyId, setBusyId] = useState<string | number | null>(null)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     const nextData = tableData ?? []
@@ -266,6 +282,199 @@ const EmployeeListTable = ({
   const handleSearchChange = useCallback((value: string | number) => {
     setGlobalFilter(String(value))
   }, [])
+
+  const syncRowUpdate = useCallback(
+    (id: string | number, updater: (item: EmployeeRecord) => EmployeeRecord) => {
+      setData(current => current.map(item => (item.id === id ? updater(item) : item)))
+      setFilteredData(current => current.map(item => (item.id === id ? updater(item) : item)))
+    },
+    []
+  )
+
+  const syncRowRemove = useCallback((id: string | number) => {
+    setData(current => current.filter(item => item.id !== id))
+    setFilteredData(current => current.filter(item => item.id !== id))
+  }, [])
+
+  const handleToggleStatus = useCallback(
+    async (employee: EmployeeRecord) => {
+      const name = getName(employee)
+      const isCurrentlyActive = employee.status === 'Aktif'
+      const nextStatus: EmployeeStatus = isCurrentlyActive ? 'Nonaktif' : 'Aktif'
+
+      const confirm = await Swal.fire({
+        title: isCurrentlyActive ? 'Nonaktifkan Pegawai?' : 'Aktifkan Pegawai?',
+        html: `<div style="font-size:13px;color:#6b7280">${name} akan diubah statusnya menjadi <strong>${nextStatus}</strong>.</div>`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: isCurrentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+        cancelButtonText: 'Batal',
+        reverseButtons: true
+      })
+
+      if (!confirm.isConfirmed || !isMountedRef.current) return
+
+      setBusyId(employee.id)
+      try {
+        const res = await fetch(
+          `/api/admin/employees/${encodeURIComponent(String(employee.id))}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              isActive: !isCurrentlyActive,
+              status: nextStatus === 'Aktif' ? 'ACTIVE' : 'INACTIVE'
+            })
+          }
+        )
+        const json = await res.json().catch(() => null)
+        if (!res.ok || json?.success === false) {
+          throw new Error(json?.message || 'Gagal memperbarui status pegawai.')
+        }
+
+        if (!isMountedRef.current) return
+
+        syncRowUpdate(employee.id, item => ({ ...item, status: nextStatus }))
+        await onRefresh?.()
+
+        if (!isMountedRef.current) return
+
+        await Swal.fire({
+          title: 'Status Diperbarui',
+          text: `Status ${name} kini ${nextStatus}.`,
+          icon: 'success',
+          confirmButtonText: 'Selesai'
+        })
+      } catch (err) {
+        if (!isMountedRef.current) return
+
+        await Swal.fire({
+          title: 'Gagal',
+          text: err instanceof Error ? err.message : 'Gagal memperbarui status pegawai.',
+          icon: 'error'
+        })
+      } finally {
+        if (isMountedRef.current) {
+          setBusyId(null)
+        }
+      }
+    },
+    [onRefresh, syncRowUpdate]
+  )
+
+  const handleResetPassword = useCallback(async (employee: EmployeeRecord) => {
+    const name = getName(employee)
+
+    const confirm = await Swal.fire({
+      title: 'Atur Ulang Kata Sandi?',
+      html: `<div style="font-size:13px;color:#6b7280">Kata sandi baru akan dibuat untuk <strong>${name}</strong>.</div>`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, Reset Sandi',
+      cancelButtonText: 'Batal',
+      reverseButtons: true
+    })
+
+    if (!confirm.isConfirmed || !isMountedRef.current) return
+
+    setBusyId(employee.id)
+    try {
+      const res = await fetch(
+        `/api/admin/employees/${encodeURIComponent(String(employee.id))}/reset-password`,
+        {
+          method: 'POST',
+          credentials: 'include'
+        }
+      )
+      const json = await res.json().catch(() => null)
+      if (!res.ok || json?.success === false) {
+        throw new Error(json?.message || 'Gagal mengatur ulang kata sandi.')
+      }
+
+      if (!isMountedRef.current) return
+
+      await Swal.fire({
+        title: 'Kata Sandi Direset',
+        text: json?.message || `Kata sandi untuk ${name} berhasil diatur ulang.`,
+        icon: 'success',
+        confirmButtonText: 'Selesai'
+      })
+    } catch (err) {
+      if (!isMountedRef.current) return
+
+      await Swal.fire({
+        title: 'Gagal',
+        text: err instanceof Error ? err.message : 'Gagal mengatur ulang kata sandi.',
+        icon: 'error'
+      })
+    } finally {
+      if (isMountedRef.current) {
+        setBusyId(null)
+      }
+    }
+  }, [])
+
+  const handleDeleteEmployee = useCallback(
+    async (employee: EmployeeRecord) => {
+      const name = getName(employee)
+
+      const confirm = await Swal.fire({
+        title: 'Hapus Pegawai?',
+        html: `<div style="font-size:13px;color:#6b7280">Data <strong>${name}</strong> akan dihapus dari daftar pegawai.</div>`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal',
+        reverseButtons: true,
+        confirmButtonColor: '#d32f2f'
+      })
+
+      if (!confirm.isConfirmed || !isMountedRef.current) return
+
+      setBusyId(employee.id)
+      try {
+        const res = await fetch(
+          `/api/admin/employees/${encodeURIComponent(String(employee.id))}`,
+          {
+            method: 'DELETE',
+            credentials: 'include'
+          }
+        )
+        const json = await res.json().catch(() => null)
+        if (!res.ok || json?.success === false) {
+          throw new Error(json?.message || 'Gagal menghapus data pegawai.')
+        }
+
+        if (!isMountedRef.current) return
+
+        syncRowRemove(employee.id)
+        await onRefresh?.()
+
+        if (!isMountedRef.current) return
+
+        await Swal.fire({
+          title: 'Pegawai Dihapus',
+          text: `${name} berhasil dihapus.`,
+          icon: 'success',
+          confirmButtonText: 'Selesai'
+        })
+      } catch (err) {
+        if (!isMountedRef.current) return
+
+        await Swal.fire({
+          title: 'Gagal',
+          text: err instanceof Error ? err.message : 'Gagal menghapus data pegawai.',
+          icon: 'error'
+        })
+      } finally {
+        if (isMountedRef.current) {
+          setBusyId(null)
+        }
+      }
+    },
+    [onRefresh, syncRowRemove]
+  )
 
   const columns = useMemo<ColumnDef<EmployeeWithAction, any>[]>(
     () => [
@@ -506,6 +715,7 @@ const EmployeeListTable = ({
           )
         }
       }),
+
       columnHelper.accessor('action', {
         header: 'Aksi',
         cell: ({ row }) => {
@@ -514,6 +724,7 @@ const EmployeeListTable = ({
           const detailHref = `/admin/employees/${employee.id}`
           const editHref = `/admin/employees/${employee.id}/edit`
           const status = employee.status
+          const isBusy = busyId === employee.id
 
           return (
             <div className='flex items-center gap-1'>
@@ -522,6 +733,7 @@ const EmployeeListTable = ({
                   component={Link}
                   href={detailHref}
                   aria-label={`Lihat detail ${name}`}
+                  disabled={isBusy}
                   sx={{
                     width: 40,
                     height: 40,
@@ -540,6 +752,7 @@ const EmployeeListTable = ({
               <OptionMenu
                 iconButtonProps={{
                   size: 'medium',
+                  disabled: isBusy,
                   'aria-label': `Menu aksi ${name}`,
                   sx: {
                     width: 40,
@@ -554,38 +767,42 @@ const EmployeeListTable = ({
                 }}
                 iconClassName='text-xl'
                 options={[
-
                   {
                     text: 'Lihat detail',
                     icon: 'tabler-user-circle',
                     menuItemProps: {
-                      onClick: () => {
-                        window.location.href = detailHref
-                      }
+                      onClick: () => router.push(detailHref)
                     }
                   },
                   {
                     text: 'Edit pegawai',
                     icon: 'tabler-edit',
                     menuItemProps: {
-                      onClick: () => {
-                        window.location.href = editHref
-                      }
+                      onClick: () => router.push(editHref)
                     }
                   },
                   {
                     text: 'Kelola akun',
-                    icon: 'tabler-user-cog'
+                    icon: 'tabler-user-cog',
+                    menuItemProps: {
+                      onClick: () => router.push(`${detailHref}?tab=account`)
+                    }
                   },
                   {
                     text: 'Atur ulang kata sandi',
-                    icon: 'tabler-lock-password'
+                    icon: 'tabler-lock-password',
+                    menuItemProps: {
+                      onClick: () => void handleResetPassword(employee)
+                    }
                   },
                   ...(status === 'Aktif'
                     ? [
                       {
                         text: 'Nonaktifkan pegawai',
-                        icon: 'tabler-user-off'
+                        icon: 'tabler-user-off',
+                        menuItemProps: {
+                          onClick: () => void handleToggleStatus(employee)
+                        }
                       }
                     ]
                     : [
@@ -594,13 +811,17 @@ const EmployeeListTable = ({
                           status === 'Menunggu Aktivasi'
                             ? 'Aktifkan akun'
                             : 'Aktifkan pegawai',
-                        icon: 'tabler-user-check'
+                        icon: 'tabler-user-check',
+                        menuItemProps: {
+                          onClick: () => void handleToggleStatus(employee)
+                        }
                       }
                     ]),
                   {
                     text: 'Hapus pegawai',
                     icon: 'tabler-trash',
                     menuItemProps: {
+                      onClick: () => void handleDeleteEmployee(employee),
                       sx: {
                         color: 'error.main',
                         '& i': {
@@ -616,235 +837,313 @@ const EmployeeListTable = ({
         },
         enableSorting: false
       })
-],
-[]
-)
+    ],
+    [handleDeleteEmployee, handleResetPassword, handleToggleStatus, router]
+  )
 
-const table = useReactTable({
-  data: filteredData as EmployeeWithAction[],
-  columns,
-  filterFns: { fuzzy: fuzzyFilter },
-  state: { rowSelection, globalFilter },
-  initialState: {
-    pagination: {
-      pageSize: 10
+  const table = useReactTable({
+    data: filteredData as EmployeeWithAction[],
+    columns,
+    autoResetPageIndex: false,
+    filterFns: { fuzzy: fuzzyFilter },
+    state: { rowSelection, globalFilter },
+    initialState: {
+      pagination: {
+        pageSize: 10
+      }
+    },
+    enableRowSelection: true,
+    globalFilterFn: (row, _columnId, filterValue) => {
+      const employee = row.original
+      const query = String(filterValue ?? '').toLowerCase().trim()
+
+      if (!query) return true
+
+      const values = [
+        employee.id,
+        employee.name,
+        employee.username,
+        employee.employeeId,
+        employee.email,
+        employee.phone,
+        employee.nip,
+        employee.nik,
+        employee.position,
+        employee.employeeType,
+        employee.employmentStartDate,
+        employee.employmentEndDate,
+        employee.education,
+        employee.institution,
+        employee.status
+      ]
+
+      return values.some(value => String(value ?? '').toLowerCase().includes(query))
+    },
+    onRowSelectionChange: setRowSelection,
+    onGlobalFilterChange: setGlobalFilter,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel()
+  })
+
+  const selectedRows = table.getSelectedRowModel().rows.map(r => r.original)
+
+  const handleBulkDelete = async () => {
+    if (selectedRows.length === 0) return
+
+    const confirm = await Swal.fire({
+      title: `Hapus ${selectedRows.length} Pegawai?`,
+      html: `<div style="font-size:13px;color:#6b7280"><strong>${selectedRows.length}</strong> data pegawai terpilih akan dihapus.</div>`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, Hapus Semua',
+      cancelButtonText: 'Batal',
+      reverseButtons: true,
+      confirmButtonColor: '#d32f2f'
+    })
+
+    if (!confirm.isConfirmed || !isMountedRef.current) return
+
+    setBulkDeleting(true)
+    try {
+      for (const emp of selectedRows) {
+        const res = await fetch(
+          `/api/admin/employees/${encodeURIComponent(String(emp.id))}`,
+          { method: 'DELETE', credentials: 'include' }
+        )
+        const json = await res.json().catch(() => null)
+        if (!res.ok || json?.success === false) {
+          throw new Error(json?.message || `Gagal menghapus ${getName(emp)}.`)
+        }
+        if (!isMountedRef.current) return
+        syncRowRemove(emp.id)
+      }
+
+      if (!isMountedRef.current) return
+
+      setRowSelection({})
+      await onRefresh?.()
+
+      if (!isMountedRef.current) return
+
+      await Swal.fire({
+        title: 'Berhasil Dihapus',
+        text: `${selectedRows.length} data pegawai berhasil dihapus.`,
+        icon: 'success',
+        confirmButtonText: 'Selesai'
+      })
+    } catch (err) {
+      if (!isMountedRef.current) return
+
+      await Swal.fire({
+        title: 'Gagal',
+        text: err instanceof Error ? err.message : 'Gagal menghapus data pegawai terpilih.',
+        icon: 'error'
+      })
+    } finally {
+      if (isMountedRef.current) {
+        setBulkDeleting(false)
+      }
     }
-  },
-  enableRowSelection: true,
-  globalFilterFn: (row, _columnId, filterValue) => {
-    const employee = row.original
-    const query = String(filterValue ?? '').toLowerCase().trim()
+  }
 
-    if (!query) return true
+  const handleExport = () => {
+    const rows = table.getFilteredRowModel().rows.map(row => row.original)
 
-    const values = [
+    const headers = [
+      'ID',
+      'Nama',
+      'Username',
+      'Email',
+      'Nomor HP',
+      'NIP',
+      'NIK',
+      'Jabatan',
+      'Pendidikan',
+      'Institusi',
+      'Tipe Pegawai',
+      'Tanggal Mulai',
+      'Tanggal Akhir',
+      'Status'
+    ]
+
+    const csvRows = rows.map(employee => [
       employee.id,
       employee.name,
       employee.username,
-      employee.employeeId,
       employee.email,
       employee.phone,
       employee.nip,
       employee.nik,
       employee.position,
+      employee.education,
+      employee.institution,
       employee.employeeType,
       employee.employmentStartDate,
       employee.employmentEndDate,
-      employee.education,
-      employee.institution,
       employee.status
-    ]
+    ])
 
-    return values.some(value => String(value ?? '').toLowerCase().includes(query))
-  },
-  onRowSelectionChange: setRowSelection,
-  onGlobalFilterChange: setGlobalFilter,
-  getCoreRowModel: getCoreRowModel(),
-  getFilteredRowModel: getFilteredRowModel(),
-  getSortedRowModel: getSortedRowModel(),
-  getPaginationRowModel: getPaginationRowModel()
-})
+    const escapeCSV = (value: unknown) =>
+      `"${String(value ?? '').replace(/"/g, '""')}"`
 
-const handleExport = () => {
-  const rows = table.getFilteredRowModel().rows.map(row => row.original)
+    const csv = [headers, ...csvRows]
+      .map(row => row.map(escapeCSV).join(','))
+      .join('\r\n')
 
-  const headers = [
-    'ID',
-    'Nama',
-    'Username',
-    'Email',
-    'Nomor HP',
-    'NIP',
-    'NIK',
-    'Jabatan',
-    'Pendidikan',
-    'Institusi',
-    'Tipe Pegawai',
-    'Tanggal Mulai',
-    'Tanggal Akhir',
-    'Status'
-  ]
+    const blob = new Blob(['\uFEFF' + csv], {
+      type: 'text/csv;charset=utf-8;'
+    })
 
-  const csvRows = rows.map(employee => [
-    employee.id,
-    employee.name,
-    employee.username,
-    employee.email,
-    employee.phone,
-    employee.nip,
-    employee.nik,
-    employee.position,
-    employee.education,
-    employee.institution,
-    employee.employeeType,
-    employee.employmentStartDate,
-    employee.employmentEndDate,
-    employee.status
-  ])
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
 
-  const escapeCSV = (value: unknown) =>
-    `"${String(value ?? '').replace(/"/g, '""')}"`
+    anchor.href = url
+    anchor.download = `data-pegawai-${new Date().toISOString().slice(0, 10)}.csv`
 
-  const csv = [headers, ...csvRows]
-    .map(row => row.map(escapeCSV).join(','))
-    .join('\r\n')
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
 
-  const blob = new Blob(['\uFEFF' + csv], {
-    type: 'text/csv;charset=utf-8;'
-  })
+    URL.revokeObjectURL(url)
+  }
 
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
+  return (
+    <Card>
+      <CardHeader
+        title='Daftar Pegawai'
+        subheader='Kelola profil, pendidikan, tipe kepegawaian, dan masa kerja pegawai.'
+        className='pbe-4'
+      />
 
-  anchor.href = url
-  anchor.download = `data-pegawai-${new Date().toISOString().slice(0, 10)}.csv`
+      <TableFilters tableData={data} setData={setFilteredData} />
 
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
+      <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
+        <div className='flex items-center gap-3 flex-wrap'>
+          <CustomTextField
+            select
+            value={table.getState().pagination.pageSize}
+            onChange={event => table.setPageSize(Number(event.target.value))}
+            className='max-sm:is-full sm:is-[70px]'
+          >
+            <MenuItem value={10}>10</MenuItem>
+            <MenuItem value={25}>25</MenuItem>
+            <MenuItem value={50}>50</MenuItem>
+          </CustomTextField>
 
-  URL.revokeObjectURL(url)
-}
-
-return (
-  <Card>
-    <CardHeader
-      title='Daftar Pegawai'
-      subheader='Kelola profil, pendidikan, tipe kepegawaian, dan masa kerja pegawai.'
-      className='pbe-4'
-    />
-
-    <TableFilters tableData={data} setData={setFilteredData} />
-
-    <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
-      <CustomTextField
-        select
-        value={table.getState().pagination.pageSize}
-        onChange={event => table.setPageSize(Number(event.target.value))}
-        className='max-sm:is-full sm:is-[70px]'
-      >
-        <MenuItem value={10}>10</MenuItem>
-        <MenuItem value={25}>25</MenuItem>
-        <MenuItem value={50}>50</MenuItem>
-      </CustomTextField>
-
-      <div className='flex flex-col sm:flex-row max-sm:is-full items-start sm:items-center gap-4'>
-        <DebouncedInput
-          value={globalFilter ?? ''}
-          onChange={handleSearchChange}
-          placeholder='Cari nama, akun, NIP, NIK...'
-          className='max-sm:is-full'
-        />
-
-        <Button
-          color='secondary'
-          variant='tonal'
-          startIcon={<i className='tabler-download' />}
-          className='max-sm:is-full'
-          onClick={handleExport}
-        >
-          Export
-        </Button>
-
-        <Button
-          variant='contained'
-          startIcon={<i className='tabler-plus' />}
-          className='max-sm:is-full'
-          component={Link}
-          href='/admin/employees/create'
-        >
-          Tambah Pegawai
-        </Button>
-      </div>
-    </div>
-
-    <div className='overflow-x-auto'>
-      <table className={tableStyles.table}>
-        <thead>
-        {table.getHeaderGroups().map(headerGroup => (
-          <tr key={headerGroup.id}>
-            {headerGroup.headers.map(header => (
-              <th key={header.id}>
-                {header.isPlaceholder ? null : (
-                  <div
-                    className={classnames({
-                      'flex items-center gap-1': header.column.getIsSorted(),
-                      'cursor-pointer select-none': header.column.getCanSort()
-                    })}
-                    onClick={header.column.getToggleSortingHandler()}
-                  >
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-
-                    {{
-                      asc: <i className='tabler-chevron-up text-xl' />,
-                      desc: <i className='tabler-chevron-down text-xl' />
-                    }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
-                  </div>
-                )}
-              </th>
-            ))}
-          </tr>
-        ))}
-        </thead>
-
-        {table.getFilteredRowModel().rows.length === 0 ? (
-          <tbody>
-          <tr>
-            <td colSpan={table.getVisibleFlatColumns().length} className='text-center'>
-              Tidak ada data pegawai
-            </td>
-          </tr>
-          </tbody>
-        ) : (
-          <tbody>
-          {table.getRowModel().rows.map(row => (
-            <tr
-              key={row.id}
-              className={classnames({
-                selected: row.getIsSelected()
-              })}
+          {selectedRows.length > 0 && (
+            <Button
+              color='error'
+              variant='tonal'
+              disabled={bulkDeleting}
+              startIcon={<i className='tabler-trash' />}
+              onClick={() => void handleBulkDelete()}
             >
-              {row.getVisibleCells().map(cell => (
-                <td key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
+              {bulkDeleting ? 'Menghapus...' : `Hapus (${selectedRows.length})`}
+            </Button>
+          )}
+        </div>
+
+        <div className='flex flex-col sm:flex-row max-sm:is-full items-start sm:items-center gap-4'>
+          <DebouncedInput
+            value={globalFilter ?? ''}
+            onChange={handleSearchChange}
+            placeholder='Cari nama, akun, NIP, NIK...'
+            className='max-sm:is-full'
+          />
+
+          <Button
+            color='secondary'
+            variant='tonal'
+            startIcon={<i className='tabler-download' />}
+            className='max-sm:is-full'
+            onClick={handleExport}
+          >
+            Export
+          </Button>
+
+          <Button
+            variant='contained'
+            startIcon={<i className='tabler-plus' />}
+            className='max-sm:is-full'
+            component={Link}
+            href='/admin/employees/create'
+          >
+            Tambah Pegawai
+          </Button>
+        </div>
+      </div>
+
+      <div className='overflow-x-auto'>
+        <table className={tableStyles.table}>
+          <thead>
+          {table.getHeaderGroups().map(headerGroup => (
+            <tr key={headerGroup.id}>
+              {headerGroup.headers.map(header => (
+                <th key={header.id}>
+                  {header.isPlaceholder ? null : (
+                    <div
+                      className={classnames({
+                        'flex items-center gap-1': header.column.getIsSorted(),
+                        'cursor-pointer select-none': header.column.getCanSort()
+                      })}
+                      onClick={header.column.getToggleSortingHandler()}
+                    >
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+
+                      {{
+                        asc: <i className='tabler-chevron-up text-xl' />,
+                        desc: <i className='tabler-chevron-down text-xl' />
+                      }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
+                    </div>
+                  )}
+                </th>
               ))}
             </tr>
           ))}
-          </tbody>
-        )}
-      </table>
-    </div>
+          </thead>
 
-    <TablePagination
-      component={() => <TablePaginationComponent table={table} />}
-      count={table.getFilteredRowModel().rows.length}
-      rowsPerPage={table.getState().pagination.pageSize}
-      page={table.getState().pagination.pageIndex}
-      onPageChange={(_, page) => table.setPageIndex(page)}
-    />
-  </Card>
-)
+          {table.getFilteredRowModel().rows.length === 0 ? (
+            <tbody>
+            <tr>
+              <td colSpan={table.getVisibleFlatColumns().length} className='text-center'>
+                Tidak ada data pegawai
+              </td>
+            </tr>
+            </tbody>
+          ) : (
+            <tbody>
+            {table.getRowModel().rows.map(row => (
+              <tr
+                key={row.id}
+                className={classnames({
+                  selected: row.getIsSelected()
+                })}
+              >
+                {row.getVisibleCells().map(cell => (
+                  <td key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            </tbody>
+          )}
+        </table>
+      </div>
+
+      <TablePagination
+        component={() => (
+          <TablePaginationComponent table={table as unknown as Table<unknown>} />
+        )}
+        count={table.getFilteredRowModel().rows.length}
+        rowsPerPage={table.getState().pagination.pageSize}
+        page={table.getState().pagination.pageIndex}
+        onPageChange={(_, page) => table.setPageIndex(page)}
+      />
+    </Card>
+  )
 }
 
 export default EmployeeListTable

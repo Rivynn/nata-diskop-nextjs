@@ -10,6 +10,7 @@ type Props = TrainingStepProps & {
   description: string
   children: ReactNode
   nextLabel?: string
+  disabled?: boolean
 }
 
 const StepLayout = ({
@@ -19,7 +20,8 @@ const StepLayout = ({
                       steps,
                       description,
                       children,
-                      nextLabel
+                      nextLabel,
+                      disabled = false
                     }: Props) => {
   const isLastStep = activeStep === steps.length - 1
 
@@ -27,7 +29,7 @@ const StepLayout = ({
     <div className='flex flex-col'>
       <div className='mb-6'>
         <Typography variant='h5' className='mb-1'>
-          {steps[activeStep].title}
+          {steps[activeStep]?.title}
         </Typography>
         <Typography variant='body2' color='text.secondary'>
           {description}
@@ -47,7 +49,7 @@ const StepLayout = ({
           <Button
             variant='tonal'
             color='secondary'
-            disabled={activeStep === 0}
+            disabled={activeStep === 0 || disabled}
             onClick={handlePrev}
             startIcon={<i className='tabler-arrow-left' />}
           >
@@ -56,8 +58,11 @@ const StepLayout = ({
 
           <Button
             variant='contained'
+            disabled={disabled}
             onClick={handleNext}
-            endIcon={<i className={isLastStep ? 'tabler-check' : 'tabler-arrow-right'} />}
+            endIcon={
+              <i className={isLastStep ? 'tabler-check' : 'tabler-arrow-right'} />
+            }
           >
             {nextLabel ?? (isLastStep ? 'Selesaikan' : 'Lanjutkan')}
           </Button>

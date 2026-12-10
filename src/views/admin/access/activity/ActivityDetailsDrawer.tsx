@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
@@ -23,10 +23,7 @@ type Props = {
   onClose: () => void
 }
 
-const actionLabels: Record<
-  ActivityAction,
-  string
-> = {
+const actionLabels: Record<ActivityAction, string> = {
   login: 'Login',
   logout: 'Logout',
   login_failed: 'Login Gagal',
@@ -42,7 +39,20 @@ const actionLabels: Record<
   unpublish: 'Batalkan Publikasi'
 }
 
-const roleLabels = {
+const auditActionLabels: Record<string, string> = {
+  CREATE: 'Create',
+  UPDATE: 'Update',
+  DELETE: 'Delete',
+  RESTORE: 'Restore',
+  STATUS_CHANGE: 'Status Change',
+  APPROVE: 'Approve',
+  REJECT: 'Reject',
+  ASSIGN: 'Assign',
+  REVOKE: 'Revoke',
+  EXPORT: 'Export'
+}
+
+const roleLabels: Record<string, string> = {
   admin: 'Administrator',
   pegawai: 'Pegawai',
   pelatih: 'Pelatih',
@@ -50,18 +60,91 @@ const roleLabels = {
   mitra: 'Mitra'
 }
 
+const getInitials = (name?: string | null) => {
+  const clean = String(name ?? '').trim()
+  if (!clean) return 'U'
+
+  const parts = clean.split(/\s+/).filter(Boolean)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+const formatSnapshotValue = (value: unknown): string => {
+  if (value === undefined || value === null || value === '') return '—'
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
 const ActivityDetailsDrawer = ({
                                  open,
                                  activity,
                                  onClose
                                }: Props) => {
-  const [showIp, setShowIp] =
-    useState(false)
+  const [showIp, setShowIp] = useState(false)
+
+  const diffEntries = useMemo(() => {
+    if (!activity) return []
+
+    const raw = activity as ActivityType & {
+      oldValues?: Record<string, unknown> | null
+      newValues?: Record<string, unknown> | null
+    }
+
+    const oldObj =
+      raw.oldValues && typeof raw.oldValues === 'object' && !Array.isArray(raw.oldValues)
+        ? raw.oldValues
+        : null
+    const newObj =
+      raw.newValues && typeof raw.newValues === 'object' && !Array.isArray(raw.newValues)
+        ? raw.newValues
+        : null
+
+    if (oldObj || newObj) {
+      const keys = Array.from(
+        new Set([...Object.keys(oldObj ?? {}), ...Object.keys(newObj ?? {})])
+      )
+
+      return keys.map(key => ({
+        key,
+        before: formatSnapshotValue(oldObj?.[key]),
+        after: formatSnapshotValue(newObj?.[key])
+      }))
+    }
+
+    if (activity.metadata && (activity.metadata.before !== undefined || activity.metadata.after !== undefined)) {
+      return [
+        {
+          key: 'nilai',
+          before: formatSnapshotValue(activity.metadata.before),
+          after: formatSnapshotValue(activity.metadata.after)
+        }
+      ]
+    }
+
+    return []
+  }, [activity])
 
   if (!activity) return null
 
-  const isSuccess =
-    activity.status === 'success'
+  const rawActivity = activity as ActivityType & {
+    actorName?: string | null
+    auditAction?: string | null
+    reason?: string | null
+    userAgent?: string | null
+  }
+
+  const isSuccess = activity.status === 'success'
+  const displayUserName =
+    rawActivity.actorName?.trim() || activity.user.name || 'Pengguna'
+  const hasAvatar = Boolean(activity.user.avatar && activity.user.avatar.trim())
 
   return (
     <Drawer
@@ -80,26 +163,17 @@ const ActivityDetailsDrawer = ({
           </div>
 
           <div>
-            <Typography
-              variant='h5'
-              className={styles.title}
-            >
+            <Typography variant='h5' className={styles.title}>
               Detail Aktivitas
             </Typography>
 
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
-              Riwayat aktivitas pengguna
+            <Typography variant='body2' color='text.secondary'>
+              Riwayat aktivitas & audit sistem
             </Typography>
           </div>
         </div>
 
-        <IconButton
-          onClick={onClose}
-          className={styles.closeButton}
-        >
+        <IconButton onClick={onClose} className={styles.closeButton}>
           <i className='tabler-x' />
         </IconButton>
       </div>
@@ -111,18 +185,14 @@ const ActivityDetailsDrawer = ({
         <div className={styles.activitySummary}>
           <div
             className={
-              isSuccess
-                ? styles.summaryIconSuccess
-                : styles.summaryIconFailed
+              isSuccess ? styles.summaryIconSuccess : styles.summaryIconFailed
             }
           >
             <i
               className={
-                activity.action ===
-                'delete'
+                activity.action === 'delete'
                   ? 'tabler-trash'
-                  : activity.action ===
-                  'login_failed'
+                  : activity.action === 'login_failed'
                     ? 'tabler-alert-circle'
                     : 'tabler-activity'
               }
@@ -130,21 +200,13 @@ const ActivityDetailsDrawer = ({
           </div>
 
           <div className={styles.summaryInfo}>
-            <Typography
-              variant='h6'
-              className={styles.activityTitle}
-            >
+            <Typography variant='h6' className={styles.activityTitle}>
               {activity.activity}
             </Typography>
 
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
+            <Typography variant='body2' color='text.secondary'>
               {activity.module}
-              {activity.target
-                ? ` · ${activity.target.name}`
-                : ''}
+              {activity.target ? ` · ${activity.target.name}` : ''}
             </Typography>
 
             <div className={styles.summaryBadges}>
@@ -152,26 +214,23 @@ const ActivityDetailsDrawer = ({
                 size='small'
                 variant='tonal'
                 color='primary'
-                label={
-                  actionLabels[
-                    activity.action
-                    ]
-                }
+                label={actionLabels[activity.action]}
               />
+
+              {rawActivity.auditAction && (
+                <Chip
+                  size='small'
+                  variant='outlined'
+                  color='secondary'
+                  label={auditActionLabels[rawActivity.auditAction] || rawActivity.auditAction}
+                />
+              )}
 
               <Chip
                 size='small'
                 variant='tonal'
-                color={
-                  isSuccess
-                    ? 'success'
-                    : 'error'
-                }
-                label={
-                  isSuccess
-                    ? 'Berhasil'
-                    : 'Gagal'
-                }
+                color={isSuccess ? 'success' : 'error'}
+                label={isSuccess ? 'Berhasil' : 'Gagal'}
               />
             </div>
           </div>
@@ -185,17 +244,11 @@ const ActivityDetailsDrawer = ({
             </div>
 
             <div>
-              <Typography
-                variant='subtitle1'
-                className={styles.sectionTitle}
-              >
+              <Typography variant='subtitle1' className={styles.sectionTitle}>
                 Pengguna
               </Typography>
 
-              <Typography
-                variant='caption'
-                color='text.secondary'
-              >
+              <Typography variant='caption' color='text.secondary'>
                 Akun yang melakukan aktivitas
               </Typography>
             </div>
@@ -203,54 +256,55 @@ const ActivityDetailsDrawer = ({
 
           <div className={styles.userCard}>
             <Avatar
-              src={activity.user.avatar}
-              alt={activity.user.name}
+              src={hasAvatar ? activity.user.avatar : undefined}
+              alt={displayUserName}
               className={styles.avatar}
-            />
+            >
+              {!hasAvatar && getInitials(displayUserName)}
+            </Avatar>
 
             <div className={styles.userInfo}>
-              <Typography
-                className={styles.userName}
-              >
-                {activity.user.name}
-              </Typography>
+              <Typography className={styles.userName}>{displayUserName}</Typography>
 
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
+              <Typography variant='body2' color='text.secondary'>
                 @{activity.user.username}
               </Typography>
 
               <span className={styles.role}>
-                {roleLabels[
-                  activity.user.role
-                  ]}
+                {roleLabels[activity.user.role] || activity.user.role}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Description */}
+        {/* Description & Reason */}
         <div className={styles.descriptionBox}>
           <div className={styles.descriptionIcon}>
             <i className='tabler-align-left' />
           </div>
 
-          <div>
-            <Typography
-              variant='body2'
-              className={styles.descriptionTitle}
-            >
-              Deskripsi
-            </Typography>
+          <div className='flex flex-col gap-2'>
+            <div>
+              <Typography variant='body2' className={styles.descriptionTitle}>
+                Deskripsi
+              </Typography>
 
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
-              {activity.description}
-            </Typography>
+              <Typography variant='body2' color='text.secondary'>
+                {activity.description}
+              </Typography>
+            </div>
+
+            {rawActivity.reason && (
+              <div>
+                <Typography variant='caption' className='font-semibold block'>
+                  Alasan / Catatan
+                </Typography>
+
+                <Typography variant='body2' color='text.secondary'>
+                  {rawActivity.reason}
+                </Typography>
+              </div>
+            )}
           </div>
         </div>
 
@@ -263,53 +317,34 @@ const ActivityDetailsDrawer = ({
               </div>
 
               <div>
-                <Typography
-                  variant='subtitle1'
-                  className={styles.sectionTitle}
-                >
+                <Typography variant='subtitle1' className={styles.sectionTitle}>
                   Objek Aktivitas
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  Data yang terpengaruh
+                <Typography variant='caption' color='text.secondary'>
+                  Data yang terpengaruh di database
                 </Typography>
               </div>
             </div>
 
             <div className={styles.targetCard}>
               <div>
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   {activity.target.type.toUpperCase()}
                 </Typography>
 
-                <Typography
-                  className={
-                    styles.targetName
-                  }
-                >
+                <Typography className={styles.targetName}>
                   {activity.target.name}
                 </Typography>
               </div>
 
-              <span
-                className={
-                  styles.targetId
-                }
-              >
-                #{activity.target.id}
-              </span>
+              <span className={styles.targetId}>#{activity.target.id}</span>
             </div>
           </div>
         )}
 
-        {/* Changes */}
-        {activity.metadata && (
+        {/* Changes (oldValues / newValues / metadata) */}
+        {diffEntries.length > 0 && (
           <div className={styles.section}>
             <div className={styles.sectionHeader}>
               <div className={styles.sectionIcon}>
@@ -317,48 +352,40 @@ const ActivityDetailsDrawer = ({
               </div>
 
               <div>
-                <Typography
-                  variant='subtitle1'
-                  className={styles.sectionTitle}
-                >
-                  Perubahan
+                <Typography variant='subtitle1' className={styles.sectionTitle}>
+                  Perubahan Data
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  Nilai sebelum dan sesudah
+                <Typography variant='caption' color='text.secondary'>
+                  Nilai sebelum dan sesudah perubahan
                 </Typography>
               </div>
             </div>
 
-            <div className={styles.changeCard}>
-              <div className={styles.changeRow}>
-                <span className={styles.changeLabel}>
-                  Sebelum
-                </span>
+            <div className='flex flex-col gap-3'>
+              {diffEntries.map(entry => (
+                <div key={entry.key} className={styles.changeCard}>
+                  {diffEntries.length > 1 && (
+                    <Typography variant='caption' className='font-semibold uppercase mb-1 block'>
+                      {entry.key}
+                    </Typography>
+                  )}
 
-                <span className={styles.beforeValue}>
-                  {activity.metadata.before ??
-                    '—'}
-                </span>
-              </div>
+                  <div className={styles.changeRow}>
+                    <span className={styles.changeLabel}>Sebelum</span>
+                    <span className={styles.beforeValue}>{entry.before}</span>
+                  </div>
 
-              <div className={styles.changeArrow}>
-                <i className='tabler-arrow-down' />
-              </div>
+                  <div className={styles.changeArrow}>
+                    <i className='tabler-arrow-down' />
+                  </div>
 
-              <div className={styles.changeRow}>
-                <span className={styles.changeLabel}>
-                  Sesudah
-                </span>
-
-                <span className={styles.afterValue}>
-                  {activity.metadata.after ??
-                    '—'}
-                </span>
-              </div>
+                  <div className={styles.changeRow}>
+                    <span className={styles.changeLabel}>Sesudah</span>
+                    <span className={styles.afterValue}>{entry.after}</span>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -371,18 +398,12 @@ const ActivityDetailsDrawer = ({
             </div>
 
             <div>
-              <Typography
-                variant='subtitle1'
-                className={styles.sectionTitle}
-              >
+              <Typography variant='subtitle1' className={styles.sectionTitle}>
                 Informasi Akses
               </Typography>
 
-              <Typography
-                variant='caption'
-                color='text.secondary'
-              >
-                Detail koneksi saat aktivitas
+              <Typography variant='caption' color='text.secondary'>
+                Detail koneksi saat aktivitas terjadi
               </Typography>
             </div>
           </div>
@@ -396,38 +417,17 @@ const ActivityDetailsDrawer = ({
               </div>
 
               <div className={styles.ipValue}>
-                <Typography
-                  className={styles.ip}
-                >
-                  {showIp
-                    ? activity.ipAddress
-                    : '•••.•••.•••.•••'}
+                <Typography className={styles.ip}>
+                  {showIp ? activity.ipAddress : '•••.•••.•••.•••'}
                 </Typography>
 
-                <Tooltip
-                  title={
-                    showIp
-                      ? 'Sembunyikan IP'
-                      : 'Tampilkan IP'
-                  }
-                  arrow
-                >
+                <Tooltip title={showIp ? 'Sembunyikan IP' : 'Tampilkan IP'} arrow>
                   <IconButton
                     size='small'
-                    onClick={() =>
-                      setShowIp(prev => !prev)
-                    }
-                    className={
-                      styles.ipButton
-                    }
+                    onClick={() => setShowIp(prev => !prev)}
+                    className={styles.ipButton}
                   >
-                    <i
-                      className={
-                        showIp
-                          ? 'tabler-eye-off'
-                          : 'tabler-eye'
-                      }
-                    />
+                    <i className={showIp ? 'tabler-eye-off' : 'tabler-eye'} />
                   </IconButton>
                 </Tooltip>
               </div>
@@ -442,12 +442,8 @@ const ActivityDetailsDrawer = ({
                 Lokasi
               </div>
 
-              <Typography
-                className={
-                  styles.detailValue
-                }
-              >
-                {activity.location}
+              <Typography className={styles.detailValue}>
+                {activity.location || '—'}
               </Typography>
             </div>
 
@@ -460,12 +456,8 @@ const ActivityDetailsDrawer = ({
                 Perangkat
               </div>
 
-              <Typography
-                className={
-                  styles.detailValue
-                }
-              >
-                {activity.device}
+              <Typography className={styles.detailValue}>
+                {activity.device || '—'}
               </Typography>
             </div>
 
@@ -478,12 +470,8 @@ const ActivityDetailsDrawer = ({
                 Browser
               </div>
 
-              <Typography
-                className={
-                  styles.detailValue
-                }
-              >
-                {activity.browser}
+              <Typography className={styles.detailValue}>
+                {activity.browser || '—'}
               </Typography>
             </div>
 
@@ -496,14 +484,30 @@ const ActivityDetailsDrawer = ({
                 Waktu
               </div>
 
-              <Typography
-                className={
-                  styles.detailValue
-                }
-              >
+              <Typography className={styles.detailValue}>
                 {activity.createdAt}
               </Typography>
             </div>
+
+            {rawActivity.userAgent && (
+              <>
+                <Divider />
+                <div className={styles.detailRow}>
+                  <div className={styles.detailLabel}>
+                    <i className='tabler-code' />
+                    User Agent
+                  </div>
+
+                  <Typography
+                    variant='caption'
+                    color='text.secondary'
+                    className='max-is-[220px] break-all text-right'
+                  >
+                    {rawActivity.userAgent}
+                  </Typography>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -514,20 +518,12 @@ const ActivityDetailsDrawer = ({
           </div>
 
           <div>
-            <Typography
-              variant='body2'
-              className={styles.auditTitle}
-            >
+            <Typography variant='body2' className={styles.auditTitle}>
               Catatan audit
             </Typography>
 
-            <Typography
-              variant='caption'
-              color='text.secondary'
-            >
-              Log aktivitas bersifat read-only dan
-              digunakan sebagai rekam jejak keamanan
-              sistem.
+            <Typography variant='caption' color='text.secondary'>
+              Log aktivitas bersifat read-only dan tersimpan sebagai rekam jejak audit sistem.
             </Typography>
           </div>
         </div>

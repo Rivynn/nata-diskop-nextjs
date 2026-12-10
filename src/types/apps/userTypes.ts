@@ -3,7 +3,7 @@ import type { ThemeColor } from '@mui/material'
 
 export type UserRole = 'admin' | 'pegawai' | 'peserta' | 'pelatih' | 'mitra'
 
-export type UserStatus = 'active' | 'pending'
+export type UserStatus = 'active' | 'pending' | 'inactive'
 
 export type UserProfile =
   | {
@@ -15,8 +15,8 @@ export type UserProfile =
 }
   | {
   type: 'pegawai'
-  nik: string
-  nip: string
+  nik: string | null
+  nip: string | null
   department: string
   position: string
   employmentType: 'pns' | 'pppk' | 'honorer' | 'kontrak'
@@ -24,7 +24,7 @@ export type UserProfile =
 }
   | {
   type: 'peserta'
-  nik: string
+  nik: string | null
   nickname: string
   birthPlace: string
   birthDate: string
@@ -68,11 +68,11 @@ export type UserProfile =
   picEmail: string
   picPhone: string
   employeeCount: number
-  cooperationStatus: 'active' | 'pending'
+  cooperationStatus: 'active' | 'pending' | 'inactive'
 }
 
 export type UsersType = {
-  id: number
+  id: string | number
 
   // Account
   username: string
@@ -82,6 +82,8 @@ export type UsersType = {
 
   // Identity
   fullName: string
+  nip?: string | null
+  nik?: string | null
   avatar: string
   avatarColor?: ThemeColor
 
@@ -99,5 +101,5 @@ export type UsersType = {
   updatedAt?: string
 
   // Role-specific data
-  profile: UserProfile
+  profile?: UserProfile
 }

@@ -126,7 +126,7 @@ export type TrainingCertificate = {
  * Data utama program pelatihan.
  */
 export type TrainingRecord = {
-  // Identitas program
+
   id: string
   code: string
   slug: string

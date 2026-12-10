@@ -132,3 +132,8 @@ code {
   border: 0;
 }
 
+
+/* src/app/globals.css */
+.swal2-container {
+  z-index: 9999 !important; /* Lebih tinggi dari MUI Dialog (1300) */
+}

@@ -1,20 +1,88 @@
-
 'use client'
 
-import Fab from '@mui/material/Fab'
+import { useCallback, useEffect, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+
 import Badge from '@mui/material/Badge'
+import Fab from '@mui/material/Fab'
 import Tooltip from '@mui/material/Tooltip'
-import { useRouter } from 'next/navigation'
+
+const resolveChatRoute = (pathname?: string | null): string => {
+  if (!pathname) return '/admin/chat'
+  if (pathname.startsWith('/staff')) return '/staff/chat'
+  if (pathname.startsWith('/trainer')) return '/trainer/chat'
+  if (pathname.startsWith('/participant')) return '/participant/chat'
+  return '/admin/chat'
+}
 
 const ChatButton = () => {
   const router = useRouter()
-  const unreadCount = 128
+  const pathname = usePathname()
+  const [unreadCount, setUnreadCount] = useState<number>(0)
+
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const res = await fetch('/api/chat/unread', {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'include'
+      })
+
+      if (!res.ok) return
+      const json = await res.json().catch(() => null)
+      if (json?.success && typeof json.unreadCount === 'number') {
+        setUnreadCount(json.unreadCount)
+      }
+    } catch {
+      // Abaikan kesalahan jaringan sementara pada polling badge
+    }
+  }, [])
+
+  useEffect(() => {
+    void fetchUnreadCount()
+
+    const handleRefresh = () => {
+      void fetchUnreadCount()
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchUnreadCount()
+      }
+    }
+
+    window.addEventListener('chat:updated', handleRefresh)
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchUnreadCount()
+      }
+    }, 15000)
+
+    return () => {
+      window.removeEventListener('chat:updated', handleRefresh)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.clearInterval(timer)
+    }
+  }, [fetchUnreadCount])
+
+  // Sembunyikan tombol melayang saat sudah berada di halaman chat agar tidak menutupi tombol Kirim
+  if (pathname?.endsWith('/chat')) {
+    return null
+  }
+
+  const targetHref = resolveChatRoute(pathname)
 
   return (
-    <Tooltip title='Chat Bantuan' placement='left'>
+    <Tooltip title='Pesan & Grup Pelatihan' placement='left'>
       <Fab
-        aria-label={`Buka chat, ${unreadCount} pesan belum dibaca`}
-        onClick={() => router.push('/admin/chat')}
+        aria-label={
+          unreadCount > 0
+            ? `Buka pesan, ${unreadCount} pesan belum dibaca`
+            : 'Buka pesan dan grup pelatihan'
+        }
+        onClick={() => router.push(targetHref)}
         sx={{
           position: 'fixed',
           right: { xs: 20, sm: 30 },
@@ -41,6 +109,7 @@ const ChatButton = () => {
       >
         <Badge
           badgeContent={unreadCount}
+          invisible={unreadCount <= 0}
           max={99}
           color='error'
           overlap='circular'

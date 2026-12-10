@@ -4,127 +4,70 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Typography from '@mui/material/Typography'
 
+import type { InstructorCardData } from '@/hooks/instructor/useInstructorCard'
+
 import './print.css'
 
 type PreviewCardProps = {
   instructorId?: string
+  cardData?: InstructorCardData | null
+  loading?: boolean
 }
 
-const PreviewCard = ({ instructorId }: PreviewCardProps) => {
-  const trainingSession = {
-    // ============================================================
-    // PELATIH
-    // ============================================================
-
-    instructorId: instructorId || 'PLT-2026-001284',
-
-    instructorName: 'Natasya Deviana',
-
-    avatar: '/images/avatars/tasya-pp.png',
-
-    role: 'Pelatih Utama',
-
-    // ============================================================
-    // PELATIHAN
-    // ============================================================
-
-    trainingName: 'Digital Marketing untuk UMKM',
-
-    trainingType: 'Pelatihan Kompetensi Digital',
-
-    trainingCode: 'TRN-DM-2026-03',
-
-    batch: 'Batch 03',
-
-    // ============================================================
-    // JADWAL
-    // ============================================================
-
-    startDate: '12 Oktober 2026',
-
-    endDate: '28 Oktober 2026',
-
-    sessionCount: '8 Sesi',
-
-    // ============================================================
-    // LOKASI
-    // ============================================================
-
-    location: 'Balai Latihan Kerja Banjarbaru',
-
-    room: 'Ruang Pelatihan Digital 02',
-
-    // ============================================================
-    // PENYELENGGARA
-    // ============================================================
-
+const PreviewCard = ({ instructorId, cardData }: PreviewCardProps) => {
+  const trainingSession: InstructorCardData = cardData ?? {
+    instructorId: instructorId || '-',
+    trainerCode: instructorId || '-',
+    instructorName: '-',
+    avatar: '/images/avatars/default.png',
+    role: 'Pelatih',
+    trainingName: 'Belum ada penugasan pelatihan',
+    trainingType: 'Program Pelatihan',
+    trainingCode: '-',
+    batch: '-',
+    startDate: '-',
+    endDate: '-',
+    sessionCount: '-',
+    location: '-',
+    room: '-',
     organizer: 'Pemerintah Kota Banjarbaru',
-
     department: 'Dinas Koperasi dan Usaha Mikro',
-
-    // ============================================================
-    // STATUS
-    // ============================================================
-
     status: 'Aktif',
-
-    // ============================================================
-    // VERIFIKASI
-    // ============================================================
-
-    verificationCode: 'TRN-7F4K-92XM'
+    isActive: true,
+    verificationCode: '-'
   }
 
   return (
     <Card className='instructorCardPreview'>
       <CardContent className='!p-0'>
         <div className='instructorCard'>
-
-          {/* =====================================================
-              HEADER
-          ====================================================== */}
-
+          {/* HEADER */}
           <header className='instructorCardHeader'>
-
             <div className='instructorHeaderGrid' />
-
             <div className='instructorHeaderGlow instructorHeaderGlowOne' />
-
             <div className='instructorHeaderGlow instructorHeaderGlowTwo' />
 
-            {/* HEADER TOP */}
-
             <div className='instructorHeaderTop'>
-
-              {/* Institution */}
-
               <div className='instructorInstitution'>
-
                 <div className='instructorInstitutionLogo'>
                   <img
                     src='/images/logos/logo-diskop.png'
-                    alt='Pemerintah Kota Banjarbaru'
+                    alt={trainingSession.organizer}
                   />
                 </div>
 
                 <div className='instructorInstitutionInfo'>
-
                   <Typography className='instructorInstitutionName'>
-                    PEMERINTAH KOTA BANJARBARU
+                    {trainingSession.organizer.toUpperCase()}
                   </Typography>
 
                   <Typography className='instructorInstitutionDepartment'>
                     {trainingSession.department}
                   </Typography>
-
                 </div>
-
               </div>
 
-              {/* DISKOP */}
-
               <div className='instructorBrand'>
-
                 <img
                   src='/images/logos/logo-diskop.png'
                   alt='DISKOP'
@@ -134,19 +77,13 @@ const PreviewCard = ({ instructorId }: PreviewCardProps) => {
                 <span className='instructorBrandCaption'>
                   TRAINING PLATFORM
                 </span>
-
               </div>
-
             </div>
 
             <div className='instructorHeaderLine' />
 
-            {/* HEADER BOTTOM */}
-
             <div className='instructorHeaderBottom'>
-
               <div>
-
                 <Typography className='instructorEyebrow'>
                   KARTU PELATIHAN
                 </Typography>
@@ -154,41 +91,19 @@ const PreviewCard = ({ instructorId }: PreviewCardProps) => {
                 <Typography className='instructorTitle'>
                   Pelatih Sesi Pelatihan
                 </Typography>
-
               </div>
 
               <div className='instructorCardId'>
-
-                <span>
-                  ID PELATIH
-                </span>
-
-                <strong>
-                  {trainingSession.instructorId}
-                </strong>
-
+                <span>ID PELATIH</span>
+                <strong>{trainingSession.instructorId}</strong>
               </div>
-
             </div>
-
           </header>
 
-          {/* =====================================================
-              BODY
-          ====================================================== */}
-
+          {/* BODY */}
           <main className='instructorCardBody'>
-
-            {/* ===================================================
-                MAIN
-            ==================================================== */}
-
             <section className='instructorMain'>
-
-              {/* Pelatih */}
-
               <div className='instructorIdentity'>
-
                 <div className='instructorAvatar'>
                   <img
                     src={trainingSession.avatar}
@@ -197,42 +112,26 @@ const PreviewCard = ({ instructorId }: PreviewCardProps) => {
                 </div>
 
                 <div className='instructorIdentityInfo'>
-
-                  <span className='instructorLabel'>
-                    NAMA PELATIH
-                  </span>
+                  <span className='instructorLabel'>NAMA PELATIH</span>
 
                   <Typography className='instructorName'>
                     {trainingSession.instructorName}
                   </Typography>
 
                   <div className='instructorActive'>
-
                     <span />
-
                     {trainingSession.role}
-
                   </div>
-
                 </div>
-
               </div>
 
-              {/* =================================================
-                  TRAINING
-              ================================================== */}
-
               <div className='instructorExpertise'>
-
                 <div className='instructorExpertiseIcon'>
                   <i className='tabler-school' />
                 </div>
 
                 <div className='instructorExpertiseInfo'>
-
-                  <span className='instructorLabel'>
-                    PELATIHAN
-                  </span>
+                  <span className='instructorLabel'>PELATIHAN</span>
 
                   <Typography className='instructorExpertiseName'>
                     {trainingSession.trainingName}
@@ -241,69 +140,32 @@ const PreviewCard = ({ instructorId }: PreviewCardProps) => {
                   <Typography className='instructorExpertiseType'>
                     {trainingSession.trainingType}
                   </Typography>
-
                 </div>
-
               </div>
-
-              {/* =================================================
-                  SESSION META
-              ================================================== */}
 
               <div className='instructorMeta'>
-
                 <div className='instructorMetaItem'>
-
-                  <span>
-                    BATCH
-                  </span>
-
-                  <strong>
-                    {trainingSession.batch}
-                  </strong>
-
+                  <span>BATCH</span>
+                  <strong>{trainingSession.batch}</strong>
                 </div>
 
                 <div className='instructorMetaItem'>
-
-                  <span>
-                    SESI
-                  </span>
-
-                  <strong>
-                    {trainingSession.sessionCount}
-                  </strong>
-
+                  <span>SESI</span>
+                  <strong>{trainingSession.sessionCount}</strong>
                 </div>
 
                 <div className='instructorMetaItem'>
-
-                  <span>
-                    STATUS
-                  </span>
-
-                  <strong>
-                    {trainingSession.status}
-                  </strong>
-
+                  <span>STATUS</span>
+                  <strong>{trainingSession.status}</strong>
                 </div>
-
               </div>
-
             </section>
 
-            {/* ===================================================
-                VERIFICATION
-            ==================================================== */}
-
             <aside className='instructorVerification'>
-
-              <span className='instructorVerificationTitle'>
-                VERIFIKASI KARTU
-              </span>
+              <span className='instructorVerificationTitle'>VERIFIKASI KARTU</span>
 
               <div className='instructorQrWrapper'>
-                <DummyQRCode />
+                <CardVerificationQR value={trainingSession.verificationCode} />
               </div>
 
               <span className='instructorVerificationText'>
@@ -313,133 +175,102 @@ const PreviewCard = ({ instructorId }: PreviewCardProps) => {
               </span>
 
               <div className='instructorVerificationCode'>
-
-                <span>
-                  KODE VERIFIKASI
-                </span>
-
-                <strong>
-                  {trainingSession.verificationCode}
-                </strong>
-
+                <span>KODE VERIFIKASI</span>
+                <strong>{trainingSession.verificationCode}</strong>
               </div>
-
             </aside>
-
           </main>
 
-          {/* =====================================================
-              FOOTER
-          ====================================================== */}
-
+          {/* FOOTER */}
           <footer className='instructorCardFooter'>
-
-            {/* Jadwal */}
-
             <div className='instructorOrganizer'>
-
-              <span>
-                PERIODE PELATIHAN
-              </span>
-
+              <span>PERIODE PELATIHAN</span>
               <strong>
                 {trainingSession.startDate} — {trainingSession.endDate}
               </strong>
-
             </div>
-
-            {/* Lokasi */}
 
             <div className='instructorCertification'>
-
-              <span>
-                LOKASI
-              </span>
-
-              <strong>
-                {trainingSession.location}
-              </strong>
-
+              <span>LOKASI</span>
+              <strong>{trainingSession.location}</strong>
             </div>
-
-            {/* Training Code */}
 
             <div className='instructorFooterStatus'>
-
               <span className='instructorStatusDot' />
-
-              <span>
-                {trainingSession.trainingCode}
-              </span>
-
+              <span>{trainingSession.trainingCode}</span>
             </div>
-
-            {/* Seal */}
 
             <div className='instructorSeal'>
               <i className='tabler-chalkboard' />
             </div>
-
           </footer>
-
         </div>
       </CardContent>
     </Card>
   )
 }
 
-/* ================================================================
-   DUMMY QR
-================================================================ */
+const CardVerificationQR = ({ value }: { value: string }) => {
+  const size = 21
+  const hashSeed = Array.from(value || 'DISKOP').reduce(
+    (acc, ch, i) => (acc * 31 + ch.charCodeAt(0) * (i + 1)) % 1000000007,
+    7
+  )
 
-const DummyQRCode = () => {
-  const rows = [
-    '111111101010101111111',
-    '100000101110101000001',
-    '101110101000101011101',
-    '101110100111101011101',
-    '101110101101101011101',
-    '100000101011101000001',
-    '111111101010101111111',
-    '000000001101100000000',
-    '110101111011101011010',
-    '001110001101011100101',
-    '101011101110101111000',
-    '110100010011010001101',
-    '011101111100111010010',
-    '000000101011001110111',
-    '111111101101111010001',
-    '100000100011101100110',
-    '101110101101011011101',
-    '101110100110110100010',
-    '101110101011011101100',
-    '100000101100100010011',
-    '111111101011101101110'
-  ]
+  const isFinderCell = (r: number, c: number) => {
+    const inBox = (br: number, bc: number) =>
+      r >= br && r < br + 7 && c >= bc && c < bc + 7
+    const boxEdge = (br: number, bc: number) =>
+      inBox(br, bc) &&
+      (r === br || r === br + 6 || c === bc || c === bc + 6)
+    const boxCenter = (br: number, bc: number) =>
+      r >= br + 2 && r <= br + 4 && c >= bc + 2 && c <= bc + 4
+
+    return (
+      boxEdge(0, 0) ||
+      boxCenter(0, 0) ||
+      boxEdge(0, size - 7) ||
+      boxCenter(0, size - 7) ||
+      boxEdge(size - 7, 0) ||
+      boxCenter(size - 7, 0)
+    )
+  }
+
+  const isFinderClear = (r: number, c: number) => {
+    const nearTopLeft = r <= 7 && c <= 7 && !isFinderCell(r, c)
+    const nearTopRight = r <= 7 && c >= size - 8 && !isFinderCell(r, c)
+    const nearBottomLeft = r >= size - 8 && c <= 7 && !isFinderCell(r, c)
+    return nearTopLeft || nearTopRight || nearBottomLeft
+  }
+
+  const cells: boolean[] = []
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (isFinderCell(r, c)) {
+        cells.push(true)
+      } else if (isFinderClear(r, c)) {
+        cells.push(false)
+      } else {
+        const bit = ((hashSeed ^ (r * 73 + c * 137 + r * c * 19)) >>> ((r + c) % 16)) & 1
+        cells.push(bit === 1)
+      }
+    }
+  }
 
   return (
     <div
       className='instructorQr'
       style={{
-        gridTemplateColumns:
-          `repeat(${rows[0].length}, 1fr)`,
-
-        gridTemplateRows:
-          `repeat(${rows.length}, 1fr)`
+        gridTemplateColumns: `repeat(${size}, 1fr)`,
+        gridTemplateRows: `repeat(${size}, 1fr)`
       }}
     >
-      {rows.flatMap((row, rowIndex) =>
-        [...row].map((cell, columnIndex) => (
-          <span
-            key={`${rowIndex}-${columnIndex}`}
-            className={
-              cell === '1'
-                ? 'instructorQrDark'
-                : 'instructorQrLight'
-            }
-          />
-        ))
-      )}
+      {cells.map((dark, idx) => (
+        <span
+          key={idx}
+          className={dark ? 'instructorQrDark' : 'instructorQrLight'}
+        />
+      ))}
     </div>
   )
 }

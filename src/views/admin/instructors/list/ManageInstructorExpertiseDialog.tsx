@@ -12,102 +12,133 @@ import Typography from '@mui/material/Typography'
 import Divider from '@mui/material/Divider'
 import Autocomplete from '@mui/material/Autocomplete'
 import TextField from '@mui/material/TextField'
+import Alert from '@mui/material/Alert'
 
-import type { InstructorCardType } from './InstructorCards'
+import type {
+  ExpertiseOptionDTO,
+  InstructorCardType
+} from '@/hooks/useInstructors'
 
 type Props = {
   open: boolean
   instructor: InstructorCardType | null
+  expertiseOptions: ExpertiseOptionDTO[]
   onClose: () => void
+  onSave?: (expertiseIds: number[]) => Promise<void> | void
 }
-
-const expertiseOptions = [
-  'Programming',
-  'Web Development',
-  'Digital Marketing',
-  'Kewirausahaan',
-  'UMKM',
-  'Keuangan',
-  'Administrasi Perkantoran',
-  'Microsoft Office',
-  'K3',
-  'Manajemen Bisnis',
-  'Industri & Manufaktur',
-  'Desain Grafis'
-]
 
 const ManageInstructorExpertiseDialog = ({
                                            open,
                                            instructor,
-                                           onClose
+                                           expertiseOptions,
+                                           onClose,
+                                           onSave
                                          }: Props) => {
-  const [expertises, setExpertises] = useState<string[]>([])
+  // Menyimpan daftar ID keahlian yang dipilih (null berarti baris baru belum dipilih)
+  const [selectedIds, setSelectedIds] = useState<(number | null)[]>([])
+  const [saving, setSaving] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const optionById = useMemo(() => {
+    return new Map<number, ExpertiseOptionDTO>(
+      expertiseOptions.map(opt => [opt.id, opt])
+    )
+  }, [expertiseOptions])
 
   useEffect(() => {
-    if (!instructor) return
+    if (!open) return
 
-    setExpertises(
-      instructor.expertise.map(item => item.title)
+    setErrorMsg(null)
+    setSaving(false)
+
+    if (!instructor) {
+      setSelectedIds([])
+      return
+    }
+
+    const initialIds = instructor.expertise
+      .map(item => Number(item.id))
+      .filter(id => Number.isInteger(id) && id > 0)
+
+    setSelectedIds(Array.from(new Set(initialIds)))
+  }, [open, instructor])
+
+  const chosenIdSet = useMemo(() => {
+    return new Set(
+      selectedIds.filter((id): id is number => typeof id === 'number' && id > 0)
     )
-  }, [instructor])
+  }, [selectedIds])
 
   const availableOptions = useMemo(() => {
-    return expertiseOptions.filter(
-      expertise => !expertises.includes(expertise)
-    )
-  }, [expertises])
+    return expertiseOptions.filter(opt => !chosenIdSet.has(opt.id))
+  }, [expertiseOptions, chosenIdSet])
 
   const handleExpertiseChange = (
     index: number,
-    value: string | null
+    selected: ExpertiseOptionDTO | null
   ) => {
-    setExpertises(current => {
+    setErrorMsg(null)
+    setSelectedIds(current => {
       const next = [...current]
-
-      if (value) {
-        next[index] = value
+      if (selected) {
+        next[index] = selected.id
       } else {
         next.splice(index, 1)
       }
-
       return next
     })
   }
 
   const handleAddExpertise = () => {
-    if (availableOptions.length === 0) return
-
-    setExpertises(current => [
-      ...current,
-      availableOptions[0]
-    ])
+    setErrorMsg(null)
+    // Tambah baris kosong agar user memilih sendiri lewat Autocomplete
+    setSelectedIds(current => [...current, null])
   }
 
   const handleRemoveExpertise = (index: number) => {
-    setExpertises(current =>
+    setErrorMsg(null)
+    setSelectedIds(current =>
       current.filter((_, itemIndex) => itemIndex !== index)
     )
   }
 
-  const handleSubmit = () => {
-    console.log('Instructor:', instructor?.id)
-    console.log('Expertise:', expertises)
+  const handleSubmit = async () => {
+    if (!instructor) return
 
-    // TODO:
-    // Server Action / API / Prisma
-    //
-    // await updateInstructorExpertises({
-    //   instructorId: instructor.id,
-    //   expertiseIds: ...
-    // })
+    const finalIds = Array.from(
+      new Set(
+        selectedIds.filter(
+          (id): id is number => typeof id === 'number' && id > 0
+        )
+      )
+    )
 
-    onClose()
+    if (!onSave) {
+      onClose()
+      return
+    }
+
+    try {
+      setSaving(true)
+      setErrorMsg(null)
+      await onSave(finalIds)
+      onClose()
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal menyimpan keahlian pelatih.'
+      )
+    } finally {
+      setSaving(false)
+    }
   }
+
+  const canAddMore =
+    selectedIds.filter(id => id === null).length < availableOptions.length
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={saving ? undefined : onClose}
       fullWidth
       maxWidth='sm'
       PaperProps={{
@@ -132,6 +163,7 @@ const ManageInstructorExpertiseDialog = ({
 
         <IconButton
           onClick={onClose}
+          disabled={saving}
           size='small'
           aria-label='Tutup'
         >
@@ -149,94 +181,109 @@ const ManageInstructorExpertiseDialog = ({
             </div>
 
             <div className='flex flex-col gap-1'>
-              <Typography
-                variant='body2'
-                className='font-medium'
-              >
+              <Typography variant='body2' className='font-medium'>
                 Keahlian Pelatih
               </Typography>
 
-              <Typography
-                variant='caption'
-                color='text.secondary'
-              >
-                Pilih satu atau beberapa keahlian yang sesuai
-                dengan kompetensi pelatih.
+              <Typography variant='caption' color='text.secondary'>
+                Pilih satu atau beberapa keahlian dari master data yang sesuai
+                dengan kompetensi pelatih. Keahlian pertama akan ditandai sebagai
+                keahlian utama.
               </Typography>
             </div>
           </div>
         </div>
 
-        <div className='flex flex-col gap-3'>
-          {expertises.map((expertise, index) => {
-            const currentValue = expertise || null
+        {errorMsg && (
+          <Alert severity='error' onClose={() => setErrorMsg(null)}>
+            {errorMsg}
+          </Alert>
+        )}
 
-            const options = [
-              ...(currentValue ? [currentValue] : []),
-              ...availableOptions.filter(
-                option => option !== currentValue
-              )
-            ]
+        {expertiseOptions.length === 0 ? (
+          <Alert severity='info'>
+            Master data keahlian di database masih kosong. Tambahkan keahlian
+            terlebih dahulu sebelum mengaitkan ke pelatih.
+          </Alert>
+        ) : (
+          <>
+            <div className='flex flex-col gap-3'>
+              {selectedIds.map((expertiseId, index) => {
+                const currentOption =
+                  expertiseId !== null
+                    ? (optionById.get(expertiseId) ?? null)
+                    : null
 
-            return (
-              <div
-                key={`${index}-${expertise}`}
-                className='flex items-start gap-2'
-              >
-                <Autocomplete
-                  fullWidth
-                  options={options}
-                  value={currentValue}
-                  onChange={(_, value) =>
-                    handleExpertiseChange(index, value)
-                  }
-                  getOptionLabel={option => option}
-                  isOptionEqualToValue={(option, value) =>
-                    option === value
-                  }
-                  renderInput={params => (
-                    <TextField
-                      {...params}
-                      label={`Keahlian ${index + 1}`}
-                      placeholder='Cari keahlian...'
+                const rowOptions = [
+                  ...(currentOption ? [currentOption] : []),
+                  ...availableOptions
+                ]
+
+                return (
+                  <div
+                    key={`exp-row-${index}-${expertiseId ?? 'new'}`}
+                    className='flex items-start gap-2'
+                  >
+                    <Autocomplete
+                      fullWidth
+                      options={rowOptions}
+                      value={currentOption}
+                      disabled={saving}
+                      onChange={(_, value) =>
+                        handleExpertiseChange(index, value)
+                      }
+                      getOptionLabel={option => option.name}
+                      isOptionEqualToValue={(option, value) =>
+                        option.id === value.id
+                      }
+                      renderInput={params => (
+                        <TextField
+                          {...params}
+                          label={
+                            index === 0
+                              ? 'Keahlian Utama (1)'
+                              : `Keahlian ${index + 1}`
+                          }
+                          placeholder='Cari dan pilih keahlian...'
+                        />
+                      )}
                     />
-                  )}
-                />
 
-                <IconButton
-                  color='error'
-                  onClick={() =>
-                    handleRemoveExpertise(index)
-                  }
-                  disabled={expertises.length === 1}
-                  aria-label='Hapus keahlian'
-                  className='mt-1'
-                >
-                  <i className='tabler-trash' />
-                </IconButton>
-              </div>
-            )
-          })}
-        </div>
+                    <IconButton
+                      color='error'
+                      onClick={() => handleRemoveExpertise(index)}
+                      disabled={saving}
+                      aria-label='Hapus keahlian'
+                      className='mt-1'
+                    >
+                      <i className='tabler-trash' />
+                    </IconButton>
+                  </div>
+                )
+              })}
+            </div>
 
-        <Button
-          variant='tonal'
-          color='primary'
-          startIcon={<i className='tabler-plus' />}
-          onClick={handleAddExpertise}
-          disabled={availableOptions.length === 0}
-        >
-          Tambah Keahlian
-        </Button>
+            <Button
+              variant='tonal'
+              color='primary'
+              startIcon={<i className='tabler-plus' />}
+              onClick={handleAddExpertise}
+              disabled={saving || !canAddMore}
+            >
+              Tambah Keahlian
+            </Button>
 
-        {expertises.length === 0 && (
-          <Typography
-            variant='body2'
-            color='text.secondary'
-            className='text-center py-4'
-          >
-            Belum ada keahlian yang dipilih.
-          </Typography>
+            {selectedIds.length === 0 && (
+              <Typography
+                variant='body2'
+                color='text.secondary'
+                className='text-center py-2'
+              >
+                Belum ada keahlian yang dipilih. Klik &ldquo;Tambah
+                Keahlian&rdquo; untuk menambahkan.
+              </Typography>
+            )}
+          </>
         )}
       </DialogContent>
 
@@ -247,6 +294,7 @@ const ManageInstructorExpertiseDialog = ({
           variant='tonal'
           color='secondary'
           onClick={onClose}
+          disabled={saving}
         >
           Batal
         </Button>
@@ -254,9 +302,10 @@ const ManageInstructorExpertiseDialog = ({
         <Button
           variant='contained'
           startIcon={<i className='tabler-check' />}
-          onClick={handleSubmit}
+          onClick={() => void handleSubmit()}
+          disabled={saving || expertiseOptions.length === 0}
         >
-          Simpan Keahlian
+          {saving ? 'Menyimpan...' : 'Simpan Keahlian'}
         </Button>
       </DialogActions>
     </Dialog>

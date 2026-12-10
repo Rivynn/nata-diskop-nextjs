@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
@@ -8,11 +8,11 @@ import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
-import Divider from '@mui/material/Divider'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
 import LinearProgress from '@mui/material/LinearProgress'
@@ -29,56 +29,35 @@ import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
-import type { TrainingRecord } from '@/types/admin/trainingTypes'
+import type {
+  AssessmentHistoryItem,
+  AssessmentPolicyConfig,
+  AssessmentRecordItem,
+  AssessmentStatusKey,
+  GradeLetterKey,
+  GradeRuleItem,
+  TrainingDetailRecord
+} from '@/services/training-detail.service'
 
 type AssessmentTabProps = {
-  data: TrainingRecord
+  data: TrainingDetailRecord
+  busy?: boolean
+  onSaveAssessmentRecord?: (payload: {
+    record: AssessmentRecordItem
+    records: AssessmentRecordItem[]
+  }) => Promise<void> | void
+  onSaveAssessmentPolicy?: (payload: {
+    policy: AssessmentPolicyConfig
+    records: AssessmentRecordItem[]
+  }) => Promise<void> | void
 }
 
-type AssessmentStatus = 'passed' | 'failed' | 'incomplete'
-
-type GradeLetter = 'A' | 'B+' | 'B' | 'C+' | 'C' | 'D' | 'E'
-
-type GradeRule = {
-  grade: GradeLetter
-  min: number
-  max: number
-}
-
-type AssessmentRecord = {
-  id: string
-  name: string
-  email: string
-  institution: string
-  avatar: string
-  attendance: number
-  theoryScore: number | null
-  practiceScore: number | null
-  finalScore: number | null
-  status: AssessmentStatus
-  manualStatus?: AssessmentStatus | null
-  correctionReason?: string
-  updatedAt?: string
-  history: AssessmentHistory[]
-}
-
-type AssessmentHistory = {
-  id: string
-  actor: string
-  action: string
-  reason: string
-  before: string
-  after: string
-  timestamp: string
-}
-
-type AssessmentPolicy = {
-  passingScore: number
-  attendanceMinimum: number
-  theoryWeight: number
-  practiceWeight: number
-  gradeRules: GradeRule[]
-}
+type AssessmentStatus = AssessmentStatusKey
+type GradeLetter = GradeLetterKey
+type GradeRule = GradeRuleItem
+type AssessmentRecord = AssessmentRecordItem
+type AssessmentHistory = AssessmentHistoryItem
+type AssessmentPolicy = AssessmentPolicyConfig
 
 const DEFAULT_GRADE_RULES: GradeRule[] = [
   { grade: 'A', min: 90, max: 100 },
@@ -97,113 +76,6 @@ const DEFAULT_POLICY: AssessmentPolicy = {
   practiceWeight: 60,
   gradeRules: DEFAULT_GRADE_RULES
 }
-
-const initialAssessments: AssessmentRecord[] = [
-  {
-    id: 'REG-001',
-    name: 'Aditya Pratama',
-    email: 'aditya@example.com',
-    institution: 'Universitas Lambung Mangkurat',
-    avatar: 'https://i.pravatar.cc/150?img=12',
-    attendance: 100,
-    theoryScore: 88,
-    practiceScore: 92,
-    finalScore: 90,
-    status: 'passed',
-    history: []
-  },
-  {
-    id: 'REG-002',
-    name: 'Nadia Putri',
-    email: 'nadia@example.com',
-    institution: 'SMK Negeri 1 Banjarbaru',
-    avatar: 'https://i.pravatar.cc/150?img=47',
-    attendance: 100,
-    theoryScore: 82,
-    practiceScore: 85,
-    finalScore: 84,
-    status: 'passed',
-    history: []
-  },
-  {
-    id: 'REG-003',
-    name: 'Rizky Ramadhan',
-    email: 'rizky@example.com',
-    institution: 'Dinas Koperasi dan UKM',
-    avatar: 'https://i.pravatar.cc/150?img=13',
-    attendance: 75,
-    theoryScore: 70,
-    practiceScore: 72,
-    finalScore: 71,
-    status: 'failed',
-    history: []
-  },
-  {
-    id: 'REG-004',
-    name: 'Siti Rahmawati',
-    email: 'siti@example.com',
-    institution: 'UMKM Banjarbaru',
-    avatar: 'https://i.pravatar.cc/150?img=44',
-    attendance: 100,
-    theoryScore: 90,
-    practiceScore: 86,
-    finalScore: 88,
-    status: 'passed',
-    history: []
-  },
-  {
-    id: 'REG-005',
-    name: 'Muhammad Fajar',
-    email: 'fajar@example.com',
-    institution: 'Universitas Islam Kalimantan',
-    avatar: 'https://i.pravatar.cc/150?img=14',
-    attendance: 50,
-    theoryScore: null,
-    practiceScore: null,
-    finalScore: null,
-    status: 'incomplete',
-    history: []
-  },
-  {
-    id: 'REG-006',
-    name: 'Dewi Anggraini',
-    email: 'dewi@example.com',
-    institution: 'Koperasi Sejahtera',
-    avatar: 'https://i.pravatar.cc/150?img=45',
-    attendance: 100,
-    theoryScore: 78,
-    practiceScore: 80,
-    finalScore: 79,
-    status: 'passed',
-    history: []
-  },
-  {
-    id: 'REG-007',
-    name: 'Andi Saputra',
-    email: 'andi@example.com',
-    institution: 'Pelaku UMKM',
-    avatar: 'https://i.pravatar.cc/150?img=15',
-    attendance: 50,
-    theoryScore: null,
-    practiceScore: null,
-    finalScore: null,
-    status: 'incomplete',
-    history: []
-  },
-  {
-    id: 'REG-008',
-    name: 'Putri Amelia',
-    email: 'putri@example.com',
-    institution: 'Universitas Lambung Mangkurat',
-    avatar: 'https://i.pravatar.cc/150?img=48',
-    attendance: 100,
-    theoryScore: 65,
-    practiceScore: 70,
-    finalScore: 68,
-    status: 'failed',
-    history: []
-  }
-]
 
 const statusConfig: Record<
   AssessmentStatus,
@@ -236,7 +108,7 @@ const calculateFinalScore = (
 
   return Math.round(
     theoryScore * (policy.theoryWeight / 100) +
-      practiceScore * (policy.practiceWeight / 100)
+    practiceScore * (policy.practiceWeight / 100)
   )
 }
 
@@ -259,7 +131,7 @@ const getAssessmentStatus = (
   if (finalScore === null) return 'incomplete'
 
   return finalScore >= policy.passingScore &&
-    attendance >= policy.attendanceMinimum
+  attendance >= policy.attendanceMinimum
     ? 'passed'
     : 'failed'
 }
@@ -292,9 +164,43 @@ const createHistory = (
   timestamp: new Date().toISOString()
 })
 
-const AssessmentTab = ({ data }: AssessmentTabProps) => {
-  const [records, setRecords] = useState<AssessmentRecord[]>(initialAssessments)
-  const [policy, setPolicy] = useState<AssessmentPolicy>(DEFAULT_POLICY)
+const AssessmentTab = ({
+                         data,
+                         busy = false,
+                         onSaveAssessmentRecord,
+                         onSaveAssessmentPolicy
+                       }: AssessmentTabProps) => {
+  const initialPolicy: AssessmentPolicy = useMemo(
+    () => ({
+      passingScore: data.assessmentPolicy?.passingScore ?? DEFAULT_POLICY.passingScore,
+      attendanceMinimum:
+        data.assessmentPolicy?.attendanceMinimum ?? DEFAULT_POLICY.attendanceMinimum,
+      theoryWeight: data.assessmentPolicy?.theoryWeight ?? DEFAULT_POLICY.theoryWeight,
+      practiceWeight:
+        data.assessmentPolicy?.practiceWeight ?? DEFAULT_POLICY.practiceWeight,
+      gradeRules: data.assessmentPolicy?.gradeRules?.length
+        ? data.assessmentPolicy.gradeRules.map(rule => ({ ...rule }))
+        : DEFAULT_GRADE_RULES.map(rule => ({ ...rule }))
+    }),
+    [data.assessmentPolicy]
+  )
+
+  const [records, setRecords] = useState<AssessmentRecord[]>(
+    data.assessmentRecords ?? []
+  )
+  const [policy, setPolicy] = useState<AssessmentPolicy>(initialPolicy)
+
+  useEffect(() => {
+    setRecords(data.assessmentRecords ?? [])
+  }, [data.assessmentRecords])
+
+  useEffect(() => {
+    setPolicy(initialPolicy)
+    setPolicyDraft({
+      ...initialPolicy,
+      gradeRules: initialPolicy.gradeRules.map(rule => ({ ...rule }))
+    })
+  }, [initialPolicy])
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -302,18 +208,24 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(5)
 
-  const [selectedRecord, setSelectedRecord] = useState<AssessmentRecord | null>(null)
-  const [historyRecord, setHistoryRecord] = useState<AssessmentRecord | null>(null)
+  const [selectedRecord, setSelectedRecord] =
+    useState<AssessmentRecord | null>(null)
+  const [historyRecord, setHistoryRecord] = useState<AssessmentRecord | null>(
+    null
+  )
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const [theoryInput, setTheoryInput] = useState('')
   const [practiceInput, setPracticeInput] = useState('')
   const [attendanceInput, setAttendanceInput] = useState('')
-  const [manualStatus, setManualStatus] = useState<'auto' | AssessmentStatus>('auto')
+  const [manualStatus, setManualStatus] = useState<'auto' | AssessmentStatus>(
+    'auto'
+  )
   const [correctionReason, setCorrectionReason] = useState('')
   const [scoreError, setScoreError] = useState('')
 
-  const [policyDraft, setPolicyDraft] = useState<AssessmentPolicy>(DEFAULT_POLICY)
+  const [policyDraft, setPolicyDraft] =
+    useState<AssessmentPolicy>(initialPolicy)
   const [policyError, setPolicyError] = useState('')
 
   const stats = useMemo(() => {
@@ -367,14 +279,16 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
   const openScoreDialog = (record: AssessmentRecord) => {
     setSelectedRecord(record)
     setTheoryInput(record.theoryScore === null ? '' : String(record.theoryScore))
-    setPracticeInput(record.practiceScore === null ? '' : String(record.practiceScore))
+    setPracticeInput(
+      record.practiceScore === null ? '' : String(record.practiceScore)
+    )
     setAttendanceInput(String(record.attendance))
     setManualStatus(record.manualStatus ?? 'auto')
     setCorrectionReason('')
     setScoreError('')
   }
 
-  const saveScores = () => {
+  const saveScores = async () => {
     if (!selectedRecord) return
 
     const theory = Number(theoryInput)
@@ -434,37 +348,49 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
       return
     }
 
-    setRecords(current =>
-      current.map(record =>
-        record.id === selectedRecord.id
-          ? {
-              ...record,
-              theoryScore: theory,
-              practiceScore: practice,
-              attendance,
-              finalScore,
-              status: nextStatus,
-              manualStatus: manualStatus === 'auto' ? null : manualStatus,
-              correctionReason: correctionReason.trim(),
-              updatedAt: new Date().toISOString(),
-              history:
-                changed || !record.updatedAt
-                  ? [
-                      ...record.history,
-                      createHistory(
-                        record.updatedAt ? 'Koreksi data penilaian' : 'Input nilai',
-                        correctionReason.trim() || 'Input nilai awal.',
-                        before,
-                        after
-                      )
-                    ]
-                  : record.history
-            }
-          : record
-      )
+    const updatedRecord: AssessmentRecord = {
+      ...selectedRecord,
+      theoryScore: theory,
+      practiceScore: practice,
+      attendance,
+      finalScore,
+      status: nextStatus,
+      manualStatus: manualStatus === 'auto' ? null : manualStatus,
+      correctionReason: correctionReason.trim(),
+      updatedAt: new Date().toISOString(),
+      history:
+        changed || !selectedRecord.updatedAt
+          ? [
+            ...selectedRecord.history,
+            createHistory(
+              selectedRecord.updatedAt
+                ? 'Koreksi data penilaian'
+                : 'Input nilai',
+              correctionReason.trim() || 'Input nilai awal.',
+              before,
+              after
+            )
+          ]
+          : selectedRecord.history
+    }
+
+    const nextRecords = records.map(record =>
+      record.id === selectedRecord.id ? updatedRecord : record
     )
 
-    setSelectedRecord(null)
+    try {
+      await onSaveAssessmentRecord?.({
+        record: updatedRecord,
+        records: nextRecords
+      })
+
+      setRecords(nextRecords)
+      setSelectedRecord(null)
+    } catch (err) {
+      setScoreError(
+        err instanceof Error ? err.message : 'Gagal menyimpan data penilaian.'
+      )
+    }
   }
 
   const openSettings = () => {
@@ -493,13 +419,16 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
   const validateGradeRules = (rules: GradeRule[]) => {
     const sorted = [...rules].sort((a, b) => a.min - b.min)
 
-    if (sorted.some(rule =>
-      !Number.isFinite(rule.min) ||
-      !Number.isFinite(rule.max) ||
-      rule.min < 0 ||
-      rule.max > 100 ||
-      rule.min > rule.max
-    )) {
+    if (
+      sorted.some(
+        rule =>
+          !Number.isFinite(rule.min) ||
+          !Number.isFinite(rule.max) ||
+          rule.min < 0 ||
+          rule.max > 100 ||
+          rule.min > rule.max
+      )
+    ) {
       return 'Rentang setiap nilai huruf harus berada di antara 0–100 dan nilai minimum tidak boleh melebihi maksimum.'
     }
 
@@ -516,7 +445,7 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
     return ''
   }
 
-  const savePolicy = () => {
+  const savePolicy = async () => {
     const {
       passingScore,
       attendanceMinimum,
@@ -548,38 +477,52 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
       return
     }
 
-    const gradeError = validateGradeRules(gradeRules)
+    const gradeValidationError = validateGradeRules(gradeRules)
 
-    if (gradeError) {
-      setPolicyError(gradeError)
+    if (gradeValidationError) {
+      setPolicyError(gradeValidationError)
       return
     }
 
-    setPolicy(policyDraft)
+    const nextRecords = records.map(record => {
+      const finalScore = calculateFinalScore(
+        record.theoryScore,
+        record.practiceScore,
+        policyDraft
+      )
 
-    setRecords(current =>
-      current.map(record => {
-        const finalScore = calculateFinalScore(
-          record.theoryScore,
-          record.practiceScore,
-          policyDraft
-        )
+      const automaticStatus = getAssessmentStatus(
+        record.attendance,
+        finalScore,
+        policyDraft
+      )
 
-        const automaticStatus = getAssessmentStatus(
-          record.attendance,
-          finalScore,
-          policyDraft
-        )
+      return {
+        ...record,
+        finalScore,
+        status:
+          record.manualStatus && record.manualStatus !== 'auto'
+            ? record.manualStatus
+            : automaticStatus
+      }
+    })
 
-        return {
-          ...record,
-          finalScore,
-          status: record.manualStatus ?? automaticStatus
-        }
+    try {
+      await onSaveAssessmentPolicy?.({
+        policy: policyDraft,
+        records: nextRecords
       })
-    )
 
-    setSettingsOpen(false)
+      setPolicy(policyDraft)
+      setRecords(nextRecords)
+      setSettingsOpen(false)
+    } catch (err) {
+      setPolicyError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan pengaturan standar nilai.'
+      )
+    }
   }
 
   const exportCsv = () => {
@@ -614,931 +557,959 @@ const AssessmentTab = ({ data }: AssessmentTabProps) => {
     const csv = [headers, ...rows]
       .map(row =>
         row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')
-)
-.join('\r\n')
+      )
+      .join('\r\n')
 
-const blob = new Blob(['\uFEFF' + csv], {
-  type: 'text/csv;charset=utf-8;'
-})
+    const blob = new Blob(['\uFEFF' + csv], {
+      type: 'text/csv;charset=utf-8;'
+    })
 
-const url = URL.createObjectURL(blob)
-const anchor = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
 
-anchor.href = url
-anchor.download = `penilaian-${data.slug || data.id}.csv`
-anchor.click()
+    anchor.href = url
+    anchor.download = `penilaian-${data.slug || data.id}.csv`
+    anchor.click()
 
-URL.revokeObjectURL(url)
-}
+    URL.revokeObjectURL(url)
+  }
 
-return (
-  <Box className='flex flex-col gap-5'>
-    {/* HEADER */}
+  return (
+    <Box className='flex flex-col gap-5'>
+      {/* HEADER */}
 
-    <Box className='flex flex-wrap items-center justify-between gap-3'>
-      <Box>
-        <Typography variant='h5' className='font-semibold'>
-          Penilaian Peserta
-        </Typography>
-        <Typography variant='body2' color='text.secondary' className='mt-1'>
-          Kelola nilai, evaluasi kompetensi, dan kelulusan peserta {data.title}.
-        </Typography>
-      </Box>
-
-      <Box className='flex flex-wrap gap-2'>
-        <Button
-          variant='outlined'
-          startIcon={<i className='tabler-settings text-lg' />}
-          onClick={openSettings}
-        >
-          Pengaturan Nilai
-        </Button>
-
-        <Button
-          variant='contained'
-          startIcon={<i className='tabler-download text-lg' />}
-          onClick={exportCsv}
-        >
-          Ekspor Nilai
-        </Button>
-      </Box>
-    </Box>
-
-    {/* STATISTICS */}
-
-    <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-      {[
-        {
-          label: 'Rata-rata nilai',
-          value: stats.average,
-          icon: 'tabler-chart-bar',
-          color: 'primary'
-        },
-        {
-          label: 'Peserta lulus',
-          value: stats.passed,
-          icon: 'tabler-circle-check',
-          color: 'success'
-        },
-        {
-          label: 'Belum lulus',
-          value: stats.failed,
-          icon: 'tabler-circle-x',
-          color: 'error'
-        },
-        {
-          label: 'Nilai belum lengkap',
-          value: stats.incomplete,
-          icon: 'tabler-file-alert',
-          color: 'warning'
-        }
-      ].map(item => (
-        <Card key={item.label}>
-          <CardContent className='flex items-center justify-between gap-3 p-5'>
-            <Box>
-              <Typography variant='body2' color='text.secondary'>
-                {item.label}
-              </Typography>
-              <Typography variant='h4' className='mt-2 font-semibold'>
-                {item.value}
-              </Typography>
-            </Box>
-
-            <Avatar
-              variant='rounded'
-              className={`bs-11 is-11 bg-${item.color}Light text-${item.color}`}
-            >
-              <i className={`${item.icon} text-2xl`} />
-            </Avatar>
-          </CardContent>
-        </Card>
-      ))}
-    </Box>
-
-    {/* POLICY SUMMARY */}
-
-    <Card>
-      <CardContent className='flex flex-wrap items-center justify-between gap-4 p-5'>
-        <Box className='flex items-center gap-3'>
-          <Avatar variant='rounded' className='bs-12 is-12 bg-primaryLight text-primary'>
-            <i className='tabler-shield-check text-2xl' />
-          </Avatar>
-
-          <Box>
-            <Typography variant='subtitle1' className='font-semibold'>
-              Standar penilaian
-            </Typography>
-            <Typography variant='body2' color='text.secondary'>
-              Teori {policy.theoryWeight}% · Praktik {policy.practiceWeight}%
-            </Typography>
-            <Typography variant='caption' color='text.secondary'>
-              Nilai huruf dan kelulusan mengikuti rentang serta batas yang ditetapkan admin.
-            </Typography>
-          </Box>
+      <Box className='flex flex-wrap items-center justify-between gap-3'>
+        <Box>
+          <Typography variant='h5' className='font-semibold'>
+            Penilaian Peserta
+          </Typography>
+          <Typography variant='body2' color='text.secondary' className='mt-1'>
+            Kelola nilai, evaluasi kompetensi, dan kelulusan peserta {data.title}.
+          </Typography>
         </Box>
 
         <Box className='flex flex-wrap gap-2'>
-          <Chip
-            label={`Nilai minimum ${policy.passingScore}`}
-            color='primary'
-            variant='tonal'
-          />
-          <Chip
-            label={`Kehadiran minimum ${policy.attendanceMinimum}%`}
+          <Button
             variant='outlined'
-          />
-        </Box>
-      </CardContent>
-    </Card>
-
-    {/* TABLE */}
-
-    <Card>
-      <CardContent className='flex flex-col gap-5 p-5'>
-        <Box>
-          <Typography variant='h6' className='font-semibold'>
-            Rekap Nilai Peserta
-          </Typography>
-          <Typography variant='body2' color='text.secondary'>
-            Nilai huruf dihitung otomatis berdasarkan rentang yang dikonfigurasi.
-          </Typography>
-        </Box>
-
-        <Box className='flex flex-col gap-3 md:flex-row'>
-          <TextField
-            fullWidth
-            size='small'
-            placeholder='Cari nama, email, instansi, atau ID...'
-            value={search}
-            onChange={event => {
-              setSearch(event.target.value)
-              setPage(0)
-            }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position='start'>
-                    <i className='tabler-search text-xl' />
-                  </InputAdornment>
-                )
-              }
-            }}
-          />
-
-          <Select
-            size='small'
-            value={statusFilter}
-            onChange={event => {
-              setStatusFilter(event.target.value)
-              setPage(0)
-            }}
-            className='min-w-[180px]'
-            aria-label='Filter status kelulusan'
+            disabled={busy}
+            startIcon={<i className='tabler-settings text-lg' />}
+            onClick={openSettings}
           >
-            <MenuItem value='all'>Semua status</MenuItem>
-            <MenuItem value='passed'>Lulus</MenuItem>
-            <MenuItem value='failed'>Belum lulus</MenuItem>
-            <MenuItem value='incomplete'>Belum lengkap</MenuItem>
-          </Select>
+            Pengaturan Nilai
+          </Button>
 
-          <Select
-            size='small'
-            value={gradeFilter}
-            onChange={event => {
-              setGradeFilter(event.target.value)
-              setPage(0)
-            }}
-            className='min-w-[140px]'
-            aria-label='Filter nilai huruf'
+          <Button
+            variant='contained'
+            disabled={busy || filteredRecords.length === 0}
+            startIcon={<i className='tabler-download text-lg' />}
+            onClick={exportCsv}
           >
-            <MenuItem value='all'>Semua nilai</MenuItem>
-            {DEFAULT_GRADE_RULES.map(rule => (
-              <MenuItem key={rule.grade} value={rule.grade}>
-                Nilai {rule.grade}
-              </MenuItem>
-            ))}
-          </Select>
+            Ekspor Nilai
+          </Button>
         </Box>
+      </Box>
 
-        <Divider />
+      {/* STATISTICS */}
 
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Peserta</TableCell>
-                <TableCell align='center'>Kehadiran</TableCell>
-                <TableCell align='center'>Teori</TableCell>
-                <TableCell align='center'>Praktik</TableCell>
-                <TableCell align='center'>Nilai akhir</TableCell>
-                <TableCell align='center'>Nilai huruf</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell align='right'>Aksi</TableCell>
-              </TableRow>
-            </TableHead>
+      <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+        {[
+          {
+            label: 'Rata-rata nilai',
+            value: stats.average,
+            icon: 'tabler-chart-bar',
+            color: 'primary'
+          },
+          {
+            label: 'Peserta lulus',
+            value: stats.passed,
+            icon: 'tabler-circle-check',
+            color: 'success'
+          },
+          {
+            label: 'Belum lulus',
+            value: stats.failed,
+            icon: 'tabler-circle-x',
+            color: 'error'
+          },
+          {
+            label: 'Nilai belum lengkap',
+            value: stats.incomplete,
+            icon: 'tabler-file-alert',
+            color: 'warning'
+          }
+        ].map(item => (
+          <Card key={item.label}>
+            <CardContent className='flex items-center justify-between gap-3 p-5'>
+              <Box>
+                <Typography variant='body2' color='text.secondary'>
+                  {item.label}
+                </Typography>
+                <Typography variant='h4' className='mt-2 font-semibold'>
+                  {item.value}
+                </Typography>
+              </Box>
 
-            <TableBody>
-              {pageRecords.map(record => {
-                const status = statusConfig[record.status]
-                const grade = getGrade(record.finalScore, policy.gradeRules)
+              <Avatar
+                variant='rounded'
+                className={`bs-11 is-11 bg-${item.color}Light text-${item.color}`}
+              >
+                <i className={`${item.icon} text-2xl`} />
+              </Avatar>
+            </CardContent>
+          </Card>
+        ))}
+      </Box>
 
-                return (
-                  <TableRow key={record.id} hover>
-                    <TableCell>
-                      <Box className='flex items-center gap-3'>
-                        <Avatar
-                          src={record.avatar}
-                          alt={record.name}
-                          className='bs-10 is-10'
-                        >
-                          {record.name.charAt(0)}
-                        </Avatar>
+      {/* POLICY SUMMARY */}
 
-                        <Box className='min-w-0'>
-                          <Typography variant='body2' className='font-medium'>
-                            {record.name}
-                          </Typography>
-                          <Typography variant='caption' color='text.secondary' display='block'>
-                            {record.id}
-                          </Typography>
-                          <Typography
-                            variant='caption'
-                            color='text.secondary'
-                            className='block max-w-[220px] truncate'
+      <Card>
+        <CardContent className='flex flex-wrap items-center justify-between gap-4 p-5'>
+          <Box className='flex items-center gap-3'>
+            <Avatar
+              variant='rounded'
+              className='bs-12 is-12 bg-primaryLight text-primary'
+            >
+              <i className='tabler-shield-check text-2xl' />
+            </Avatar>
+
+            <Box>
+              <Typography variant='subtitle1' className='font-semibold'>
+                Standar penilaian
+              </Typography>
+              <Typography variant='body2' color='text.secondary'>
+                Teori {policy.theoryWeight}% · Praktik {policy.practiceWeight}%
+              </Typography>
+              <Typography variant='caption' color='text.secondary'>
+                Nilai huruf dan kelulusan mengikuti rentang serta batas yang
+                ditetapkan admin.
+              </Typography>
+            </Box>
+          </Box>
+
+          <Box className='flex flex-wrap gap-2'>
+            <Chip
+              label={`Nilai minimum ${policy.passingScore}`}
+              color='primary'
+              variant='tonal'
+            />
+            <Chip
+              label={`Kehadiran minimum ${policy.attendanceMinimum}%`}
+              variant='outlined'
+            />
+          </Box>
+        </CardContent>
+      </Card>
+
+      {/* TABLE */}
+
+      <Card>
+        <CardContent className='flex flex-col gap-5 p-5'>
+          <Box>
+            <Typography variant='h6' className='font-semibold'>
+              Rekap Nilai Peserta
+            </Typography>
+            <Typography variant='body2' color='text.secondary'>
+              Nilai huruf dihitung otomatis berdasarkan rentang yang dikonfigurasi.
+            </Typography>
+          </Box>
+
+          <Box className='flex flex-col gap-3 md:flex-row'>
+            <TextField
+              fullWidth
+              size='small'
+              placeholder='Cari nama, email, instansi, atau ID...'
+              value={search}
+              onChange={event => {
+                setSearch(event.target.value)
+                setPage(0)
+              }}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position='start'>
+                      <i className='tabler-search text-xl' />
+                    </InputAdornment>
+                  )
+                }
+              }}
+            />
+
+            <Select
+              size='small'
+              value={statusFilter}
+              onChange={event => {
+                setStatusFilter(event.target.value)
+                setPage(0)
+              }}
+              className='min-w-[180px]'
+              aria-label='Filter status kelulusan'
+            >
+              <MenuItem value='all'>Semua status</MenuItem>
+              <MenuItem value='passed'>Lulus</MenuItem>
+              <MenuItem value='failed'>Belum lulus</MenuItem>
+              <MenuItem value='incomplete'>Belum lengkap</MenuItem>
+            </Select>
+
+            <Select
+              size='small'
+              value={gradeFilter}
+              onChange={event => {
+                setGradeFilter(event.target.value)
+                setPage(0)
+              }}
+              className='min-w-[140px]'
+              aria-label='Filter nilai huruf'
+            >
+              <MenuItem value='all'>Semua nilai</MenuItem>
+              {policy.gradeRules.map(rule => (
+                <MenuItem key={rule.grade} value={rule.grade}>
+                  Nilai {rule.grade}
+                </MenuItem>
+              ))}
+            </Select>
+          </Box>
+
+          <Divider />
+
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Peserta</TableCell>
+                  <TableCell align='center'>Kehadiran</TableCell>
+                  <TableCell align='center'>Teori</TableCell>
+                  <TableCell align='center'>Praktik</TableCell>
+                  <TableCell align='center'>Nilai akhir</TableCell>
+                  <TableCell align='center'>Nilai huruf</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align='right'>Aksi</TableCell>
+                </TableRow>
+              </TableHead>
+
+              <TableBody>
+                {pageRecords.map(record => {
+                  const status = statusConfig[record.status]
+                  const grade = getGrade(record.finalScore, policy.gradeRules)
+
+                  return (
+                    <TableRow key={record.id} hover>
+                      <TableCell>
+                        <Box className='flex items-center gap-3'>
+                          <Avatar
+                            src={record.avatar || undefined}
+                            alt={record.name}
+                            className='bs-10 is-10'
                           >
-                            {record.institution}
-                          </Typography>
+                            {record.name.charAt(0)}
+                          </Avatar>
+
+                          <Box className='min-w-0'>
+                            <Typography variant='body2' className='font-medium'>
+                              {record.name}
+                            </Typography>
+                            <Typography
+                              variant='caption'
+                              color='text.secondary'
+                              display='block'
+                            >
+                              {record.id}
+                            </Typography>
+                            <Typography
+                              variant='caption'
+                              color='text.secondary'
+                              className='block max-w-[220px] truncate'
+                            >
+                              {record.institution}
+                            </Typography>
+                          </Box>
                         </Box>
-                      </Box>
-                    </TableCell>
+                      </TableCell>
 
-                    <TableCell align='center'>
-                      <Box className='flex flex-col items-center gap-1'>
-                        <Typography variant='body2' className='font-medium'>
-                          {record.attendance}%
-                        </Typography>
-                        <LinearProgress
-                          variant='determinate'
-                          value={record.attendance}
-                          className='h-1 w-16 rounded-full'
+                      <TableCell align='center'>
+                        <Box className='flex flex-col items-center gap-1'>
+                          <Typography variant='body2' className='font-medium'>
+                            {record.attendance}%
+                          </Typography>
+                          <LinearProgress
+                            variant='determinate'
+                            value={record.attendance}
+                            className='h-1 w-16 rounded-full'
+                            color={
+                              record.attendance >= policy.attendanceMinimum
+                                ? 'success'
+                                : 'warning'
+                            }
+                          />
+                        </Box>
+                      </TableCell>
+
+                      <TableCell align='center'>
+                        {record.theoryScore ?? '—'}
+                      </TableCell>
+
+                      <TableCell align='center'>
+                        {record.practiceScore ?? '—'}
+                      </TableCell>
+
+                      <TableCell align='center'>
+                        <Typography
+                          variant='body2'
+                          className='font-semibold'
                           color={
-                            record.attendance >= policy.attendanceMinimum
-                              ? 'success'
-                              : 'warning'
+                            record.finalScore === null
+                              ? 'text.secondary'
+                              : record.finalScore >= policy.passingScore
+                                ? 'success.main'
+                                : 'error.main'
                           }
-                        />
-                      </Box>
-                    </TableCell>
+                        >
+                          {record.finalScore ?? '—'}
+                        </Typography>
+                      </TableCell>
 
-                    <TableCell align='center'>
-                      {record.theoryScore ?? '—'}
-                    </TableCell>
+                      <TableCell align='center'>
+                        {grade ? (
+                          <Chip
+                            label={grade}
+                            color={gradeColors[grade]}
+                            size='small'
+                            variant='tonal'
+                            className='min-w-12 font-semibold'
+                          />
+                        ) : (
+                          <Typography color='text.secondary'>—</Typography>
+                        )}
+                      </TableCell>
 
-                    <TableCell align='center'>
-                      {record.practiceScore ?? '—'}
-                    </TableCell>
-
-                    <TableCell align='center'>
-                      <Typography
-                        variant='body2'
-                        className='font-semibold'
-                        color={
-                          record.finalScore === null
-                            ? 'text.secondary'
-                            : record.finalScore >= policy.passingScore
-                              ? 'success.main'
-                              : 'error.main'
-                        }
-                      >
-                        {record.finalScore ?? '—'}
-                      </Typography>
-                    </TableCell>
-
-                    <TableCell align='center'>
-                      {grade ? (
+                      <TableCell>
                         <Chip
-                          label={grade}
-                          color={gradeColors[grade]}
+                          label={status.label}
+                          color={status.color}
                           size='small'
                           variant='tonal'
-                          className='min-w-12 font-semibold'
                         />
-                      ) : (
-                        <Typography color='text.secondary'>—</Typography>
-                      )}
-                    </TableCell>
+                      </TableCell>
 
-                    <TableCell>
-                      <Chip
-                        label={status.label}
-                        color={status.color}
-                        size='small'
-                        variant='tonal'
-                      />
-                    </TableCell>
+                      <TableCell align='right'>
+                        <Box className='flex justify-end gap-1'>
+                          <Tooltip title='Riwayat penilaian'>
+                            <IconButton
+                              size='small'
+                              onClick={() => setHistoryRecord(record)}
+                            >
+                              <i className='tabler-history text-lg' />
+                            </IconButton>
+                          </Tooltip>
 
-                    <TableCell align='right'>
-                      <Box className='flex justify-end gap-1'>
-                        <Tooltip title='Riwayat penilaian'>
-                          <IconButton
-                            size='small'
-                            onClick={() => setHistoryRecord(record)}
-                          >
-                            <i className='tabler-history text-lg' />
-                          </IconButton>
-                        </Tooltip>
+                          <Tooltip title='Input atau koreksi nilai'>
+                            <IconButton
+                              size='small'
+                              color='primary'
+                              disabled={busy}
+                              onClick={() => openScoreDialog(record)}
+                            >
+                              <i className='tabler-edit text-lg' />
+                            </IconButton>
+                          </Tooltip>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
 
-                        <Tooltip title='Input atau koreksi nilai'>
-                          <IconButton
-                            size='small'
-                            color='primary'
-                            onClick={() => openScoreDialog(record)}
-                          >
-                            <i className='tabler-edit text-lg' />
-                          </IconButton>
-                        </Tooltip>
+                {pageRecords.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <Box className='flex flex-col items-center gap-2 py-10 text-center'>
+                        <i className='tabler-file-search text-4xl text-textDisabled' />
+                        <Typography variant='body1' className='font-medium'>
+                          Data penilaian tidak ditemukan
+                        </Typography>
+                        <Typography variant='body2' color='text.secondary'>
+                          Ubah pencarian atau filter nilai.
+                        </Typography>
                       </Box>
                     </TableCell>
                   </TableRow>
-                )
-              })}
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
 
-              {pageRecords.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={8}>
-                    <Box className='flex flex-col items-center gap-2 py-10 text-center'>
-                      <i className='tabler-file-search text-4xl text-textDisabled' />
-                      <Typography variant='body1' className='font-medium'>
-                        Data penilaian tidak ditemukan
-                      </Typography>
-                      <Typography variant='body2' color='text.secondary'>
-                        Ubah pencarian atau filter nilai.
-                      </Typography>
-                    </Box>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+          <TablePagination
+            component='div'
+            count={filteredRecords.length}
+            page={page}
+            onPageChange={(_, nextPage) => setPage(nextPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={event => {
+              setRowsPerPage(Number(event.target.value))
+              setPage(0)
+            }}
+            rowsPerPageOptions={[5, 10, 25]}
+            labelRowsPerPage='Baris per halaman'
+            labelDisplayedRows={({ from, to, count }) =>
+              `${from}–${to} dari ${count !== -1 ? count : `lebih dari ${to}`}`
+            }
+          />
+        </CardContent>
+      </Card>
 
-        <TablePagination
-          component='div'
-          count={filteredRecords.length}
-          page={page}
-          onPageChange={(_, nextPage) => setPage(nextPage)}
-          rowsPerPage={rowsPerPage}
-          onRowsPerPageChange={event => {
-            setRowsPerPage(Number(event.target.value))
-            setPage(0)
-          }}
-          rowsPerPageOptions={[5, 10, 25]}
-          labelRowsPerPage='Baris per halaman'
-          labelDisplayedRows={({ from, to, count }) =>
-            `${from}–${to} dari ${count !== -1 ? count : `lebih dari ${to}`}`
-          }
-        />
-      </CardContent>
-    </Card>
+      {/* SCORE EDIT DIALOG */}
 
-    {/* SCORE EDIT DIALOG */}
+      <Dialog
+        open={Boolean(selectedRecord)}
+        onClose={() => setSelectedRecord(null)}
+        fullWidth
+        maxWidth='sm'
+      >
+        <DialogTitle>
+          <Typography variant='h6' className='font-semibold'>
+            Input / Koreksi Penilaian
+          </Typography>
+          <Typography variant='body2' color='text.secondary'>
+            Nilai akhir, nilai huruf, dan kelulusan dihitung berdasarkan standar
+            aktif.
+          </Typography>
+        </DialogTitle>
 
-    <Dialog
-      open={Boolean(selectedRecord)}
-      onClose={() => setSelectedRecord(null)}
-      fullWidth
-      maxWidth='sm'
-    >
-      <DialogTitle>
-        <Typography variant='h6' className='font-semibold'>
-          Input / Koreksi Penilaian
-        </Typography>
-        <Typography variant='body2' color='text.secondary'>
-          Nilai akhir, nilai huruf, dan kelulusan dihitung berdasarkan standar aktif.
-        </Typography>
-      </DialogTitle>
-
-      <DialogContent>
-        {selectedRecord && (
-          <Box className='flex flex-col gap-4 pt-2'>
-            <Box className='flex items-center gap-3 rounded-xl bg-actionHover p-3'>
-              <Avatar src={selectedRecord.avatar}>
-                {selectedRecord.name.charAt(0)}
-              </Avatar>
-              <Box>
-                <Typography variant='body2' className='font-semibold'>
-                  {selectedRecord.name}
-                </Typography>
-                <Typography variant='caption' color='text.secondary'>
-                  {selectedRecord.id} · {selectedRecord.institution}
-                </Typography>
+        <DialogContent>
+          {selectedRecord && (
+            <Box className='flex flex-col gap-4 pt-2'>
+              <Box className='flex items-center gap-3 rounded-xl bg-actionHover p-3'>
+                <Avatar src={selectedRecord.avatar || undefined}>
+                  {selectedRecord.name.charAt(0)}
+                </Avatar>
+                <Box>
+                  <Typography variant='body2' className='font-semibold'>
+                    {selectedRecord.name}
+                  </Typography>
+                  <Typography variant='caption' color='text.secondary'>
+                    {selectedRecord.id} · {selectedRecord.institution}
+                  </Typography>
+                </Box>
               </Box>
+
+              <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                <TextField
+                  label='Nilai teori'
+                  type='number'
+                  value={theoryInput}
+                  onChange={event => setTheoryInput(event.target.value)}
+                  slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                  fullWidth
+                  required
+                />
+
+                <TextField
+                  label='Nilai praktik'
+                  type='number'
+                  value={practiceInput}
+                  onChange={event => setPracticeInput(event.target.value)}
+                  slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                  fullWidth
+                  required
+                />
+              </Box>
+
+              <TextField
+                label='Kehadiran (%)'
+                type='number'
+                value={attendanceInput}
+                onChange={event => setAttendanceInput(event.target.value)}
+                slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                fullWidth
+                required
+                helperText='Digunakan sebagai salah satu syarat kelulusan.'
+              />
+
+              <Box className='rounded-xl border p-4'>
+                <Typography variant='caption' color='text.secondary'>
+                  Pratinjau hasil penilaian
+                </Typography>
+
+                {(() => {
+                  const validTheory =
+                    theoryInput.trim() !== '' &&
+                    Number.isFinite(Number(theoryInput)) &&
+                    Number(theoryInput) >= 0 &&
+                    Number(theoryInput) <= 100
+
+                  const validPractice =
+                    practiceInput.trim() !== '' &&
+                    Number.isFinite(Number(practiceInput)) &&
+                    Number(practiceInput) >= 0 &&
+                    Number(practiceInput) <= 100
+
+                  const finalScore =
+                    validTheory && validPractice
+                      ? calculateFinalScore(
+                        Number(theoryInput),
+                        Number(practiceInput),
+                        policy
+                      )
+                      : null
+
+                  const grade = getGrade(finalScore, policy.gradeRules)
+
+                  const attendanceValid =
+                    attendanceInput.trim() !== '' &&
+                    Number.isFinite(Number(attendanceInput)) &&
+                    Number(attendanceInput) >= 0 &&
+                    Number(attendanceInput) <= 100
+
+                  const status =
+                    attendanceValid && finalScore !== null
+                      ? getAssessmentStatus(
+                        Number(attendanceInput),
+                        finalScore,
+                        policy
+                      )
+                      : 'incomplete'
+
+                  return (
+                    <>
+                      <Box className='mt-3 grid grid-cols-3 gap-3'>
+                        <Box>
+                          <Typography variant='caption' color='text.secondary'>
+                            Nilai akhir
+                          </Typography>
+                          <Typography variant='h4' className='font-semibold'>
+                            {finalScore ?? '—'}
+                          </Typography>
+                        </Box>
+
+                        <Box>
+                          <Typography variant='caption' color='text.secondary'>
+                            Nilai huruf
+                          </Typography>
+                          <Box className='mt-1'>
+                            {grade ? (
+                              <Chip
+                                label={grade}
+                                color={gradeColors[grade]}
+                                variant='tonal'
+                              />
+                            ) : (
+                              <Typography variant='h5'>—</Typography>
+                            )}
+                          </Box>
+                        </Box>
+
+                        <Box>
+                          <Typography variant='caption' color='text.secondary'>
+                            Kelulusan
+                          </Typography>
+                          <Box className='mt-1'>
+                            <Chip
+                              size='small'
+                              label={statusConfig[status].label}
+                              color={statusConfig[status].color}
+                              variant='tonal'
+                            />
+                          </Box>
+                        </Box>
+                      </Box>
+
+                      <Typography
+                        variant='caption'
+                        color='text.secondary'
+                        className='mt-3 block'
+                      >
+                        Teori {policy.theoryWeight}% + Praktik{' '}
+                        {policy.practiceWeight}%. Nilai huruf mengikuti rentang
+                        yang ditentukan admin.
+                      </Typography>
+                    </>
+                  )
+                })()}
+              </Box>
+
+              <TextField
+                select
+                fullWidth
+                label='Status kelulusan'
+                value={manualStatus}
+                onChange={event =>
+                  setManualStatus(
+                    event.target.value as 'auto' | AssessmentStatus
+                  )
+                }
+                helperText='Disarankan menggunakan perhitungan otomatis.'
+              >
+                <MenuItem value='auto'>Otomatis berdasarkan standar</MenuItem>
+                <MenuItem value='passed'>Tetapkan lulus</MenuItem>
+                <MenuItem value='failed'>Tetapkan belum lulus</MenuItem>
+                <MenuItem value='incomplete'>Tetapkan belum lengkap</MenuItem>
+              </TextField>
+
+              {manualStatus !== 'auto' && (
+                <Box className='flex items-start gap-2 rounded-lg bg-warningLight p-3'>
+                  <i className='tabler-alert-triangle mt-0.5 text-lg text-warning' />
+                  <Typography variant='caption' color='text.secondary'>
+                    Status manual mengesampingkan hasil otomatis. Cantumkan
+                    alasan yang jelas agar keputusan dapat ditelusuri.
+                  </Typography>
+                </Box>
+              )}
+
+              <TextField
+                label='Alasan input / koreksi'
+                value={correctionReason}
+                onChange={event => {
+                  setCorrectionReason(event.target.value)
+                  setScoreError('')
+                }}
+                fullWidth
+                multiline
+                minRows={2}
+                required
+                placeholder='Contoh: perbaikan nilai berdasarkan hasil evaluasi resmi.'
+                error={Boolean(scoreError)}
+                helperText={
+                  scoreError ||
+                  'Wajib diisi saat menyimpan input atau perubahan nilai.'
+                }
+              />
             </Box>
+          )}
+        </DialogContent>
+
+        <DialogActions className='px-6 pb-5'>
+          <Button onClick={() => setSelectedRecord(null)} color='secondary'>
+            Batal
+          </Button>
+          <Button
+            variant='contained'
+            disabled={busy}
+            startIcon={<i className='tabler-device-floppy text-lg' />}
+            onClick={saveScores}
+          >
+            Simpan perubahan
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* POLICY SETTINGS DIALOG */}
+
+      <Dialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        fullWidth
+        maxWidth='md'
+      >
+        <DialogTitle>
+          <Box className='flex items-start gap-3'>
+            <Avatar variant='rounded' className='bg-primaryLight text-primary'>
+              <i className='tabler-settings-2 text-xl' />
+            </Avatar>
+            <Box>
+              <Typography variant='h6' className='font-semibold'>
+                Pengaturan Standar Nilai
+              </Typography>
+              <Typography variant='body2' color='text.secondary'>
+                Atur bobot, syarat kelulusan, dan rentang nilai huruf untuk{' '}
+                {data.title}.
+              </Typography>
+            </Box>
+          </Box>
+        </DialogTitle>
+
+        <DialogContent>
+          <Box className='flex flex-col gap-5 pt-2'>
+            <Typography variant='subtitle1' className='font-semibold'>
+              Standar kelulusan
+            </Typography>
 
             <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
               <TextField
-                label='Nilai teori'
+                label='Nilai minimum lulus'
                 type='number'
-                value={theoryInput}
-                onChange={event => setTheoryInput(event.target.value)}
+                value={policyDraft.passingScore}
+                onChange={event =>
+                  setPolicyDraft(current => ({
+                    ...current,
+                    passingScore: Number(event.target.value)
+                  }))
+                }
                 slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                helperText='Rentang nilai 0–100'
                 fullWidth
-                required
               />
 
               <TextField
-                label='Nilai praktik'
+                label='Kehadiran minimum (%)'
                 type='number'
-                value={practiceInput}
-                onChange={event => setPracticeInput(event.target.value)}
+                value={policyDraft.attendanceMinimum}
+                onChange={event =>
+                  setPolicyDraft(current => ({
+                    ...current,
+                    attendanceMinimum: Number(event.target.value)
+                  }))
+                }
                 slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                helperText='Syarat kehadiran untuk lulus'
                 fullWidth
-                required
               />
             </Box>
 
-            <TextField
-              label='Kehadiran (%)'
-              type='number'
-              value={attendanceInput}
-              onChange={event => setAttendanceInput(event.target.value)}
-              slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
-              fullWidth
-              required
-              helperText='Digunakan sebagai salah satu syarat kelulusan.'
-            />
+            <Divider />
+
+            <Typography variant='subtitle1' className='font-semibold'>
+              Komposisi nilai akhir
+            </Typography>
+
+            <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+              <TextField
+                label='Bobot teori (%)'
+                type='number'
+                value={policyDraft.theoryWeight}
+                onChange={event =>
+                  setPolicyDraft(current => ({
+                    ...current,
+                    theoryWeight: Number(event.target.value)
+                  }))
+                }
+                slotProps={{ htmlInput: { min: 0, max: 100, step: 5 } }}
+                fullWidth
+              />
+
+              <TextField
+                label='Bobot praktik (%)'
+                type='number'
+                value={policyDraft.practiceWeight}
+                onChange={event =>
+                  setPolicyDraft(current => ({
+                    ...current,
+                    practiceWeight: Number(event.target.value)
+                  }))
+                }
+                slotProps={{ htmlInput: { min: 0, max: 100, step: 5 } }}
+                fullWidth
+              />
+            </Box>
 
             <Box className='rounded-xl border p-4'>
-              <Typography variant='caption' color='text.secondary'>
-                Pratinjau hasil penilaian
-              </Typography>
-
-              {(() => {
-                const validTheory =
-                  theoryInput.trim() !== '' &&
-                  Number.isFinite(Number(theoryInput)) &&
-                  Number(theoryInput) >= 0 &&
-                  Number(theoryInput) <= 100
-
-                const validPractice =
-                  practiceInput.trim() !== '' &&
-                  Number.isFinite(Number(practiceInput)) &&
-                  Number(practiceInput) >= 0 &&
-                  Number(practiceInput) <= 100
-
-                const finalScore =
-                  validTheory && validPractice
-                    ? calculateFinalScore(
-                      Number(theoryInput),
-                      Number(practiceInput),
-                      policy
-                    )
-                    : null
-
-                const grade = getGrade(finalScore, policy.gradeRules)
-
-                const attendanceValid =
-                  attendanceInput.trim() !== '' &&
-                  Number.isFinite(Number(attendanceInput)) &&
-                  Number(attendanceInput) >= 0 &&
-                  Number(attendanceInput) <= 100
-
-                const status =
-                  attendanceValid && finalScore !== null
-                    ? getAssessmentStatus(Number(attendanceInput), finalScore, policy)
-                    : 'incomplete'
-
-                return (
-                  <>
-                    <Box className='mt-3 grid grid-cols-3 gap-3'>
-                      <Box>
-                        <Typography variant='caption' color='text.secondary'>
-                          Nilai akhir
-                        </Typography>
-                        <Typography variant='h4' className='font-semibold'>
-                          {finalScore ?? '—'}
-                        </Typography>
-                      </Box>
-
-                      <Box>
-                        <Typography variant='caption' color='text.secondary'>
-                          Nilai huruf
-                        </Typography>
-                        <Box className='mt-1'>
-                          {grade ? (
-                            <Chip
-                              label={grade}
-                              color={gradeColors[grade]}
-                              variant='tonal'
-                            />
-                          ) : (
-                            <Typography variant='h5'>—</Typography>
-                          )}
-                        </Box>
-                      </Box>
-
-                      <Box>
-                        <Typography variant='caption' color='text.secondary'>
-                          Kelulusan
-                        </Typography>
-                        <Box className='mt-1'>
-                          <Chip
-                            size='small'
-                            label={statusConfig[status].label}
-                            color={statusConfig[status].color}
-                            variant='tonal'
-                          />
-                        </Box>
-                      </Box>
-                    </Box>
-
-                    <Typography variant='caption' color='text.secondary' className='mt-3 block'>
-                      Teori {policy.theoryWeight}% + Praktik {policy.practiceWeight}%.
-                      Nilai huruf mengikuti rentang yang ditentukan admin.
-                    </Typography>
-                  </>
-                )
-              })()}
-            </Box>
-
-            <TextField
-              select
-              fullWidth
-              label='Status kelulusan'
-              value={manualStatus}
-              onChange={event =>
-                setManualStatus(event.target.value as 'auto' | AssessmentStatus)
-              }
-              helperText='Disarankan menggunakan perhitungan otomatis.'
-            >
-              <MenuItem value='auto'>Otomatis berdasarkan standar</MenuItem>
-              <MenuItem value='passed'>Tetapkan lulus</MenuItem>
-              <MenuItem value='failed'>Tetapkan belum lulus</MenuItem>
-              <MenuItem value='incomplete'>Tetapkan belum lengkap</MenuItem>
-            </TextField>
-
-            {manualStatus !== 'auto' && (
-              <Box className='flex items-start gap-2 rounded-lg bg-warningLight p-3'>
-                <i className='tabler-alert-triangle mt-0.5 text-lg text-warning' />
-                <Typography variant='caption' color='text.secondary'>
-                  Status manual mengesampingkan hasil otomatis. Cantumkan alasan
-                  yang jelas agar keputusan dapat ditelusuri.
+              <Box className='mb-2 flex items-center justify-between'>
+                <Typography variant='body2' color='text.secondary'>
+                  Total bobot
+                </Typography>
+                <Typography
+                  variant='subtitle1'
+                  className='font-semibold'
+                  color={
+                    policyDraft.theoryWeight + policyDraft.practiceWeight === 100
+                      ? 'success.main'
+                      : 'error.main'
+                  }
+                >
+                  {policyDraft.theoryWeight + policyDraft.practiceWeight}%
                 </Typography>
               </Box>
-            )}
 
-            <TextField
-              label='Alasan input / koreksi'
-              value={correctionReason}
-              onChange={event => {
-                setCorrectionReason(event.target.value)
-                setScoreError('')
-              }}
-              fullWidth
-              multiline
-              minRows={2}
-              required
-              placeholder='Contoh: perbaikan nilai berdasarkan hasil evaluasi resmi.'
-              error={Boolean(scoreError)}
-              helperText={scoreError || 'Wajib diisi saat menyimpan input atau perubahan nilai.'}
-            />
-          </Box>
-        )}
-      </DialogContent>
-
-      <DialogActions className='px-6 pb-5'>
-        <Button onClick={() => setSelectedRecord(null)} color='secondary'>
-          Batal
-        </Button>
-        <Button
-          variant='contained'
-          startIcon={<i className='tabler-device-floppy text-lg' />}
-          onClick={saveScores}
-        >
-          Simpan perubahan
-        </Button>
-      </DialogActions>
-    </Dialog>
-
-    {/* POLICY SETTINGS DIALOG */}
-
-    <Dialog
-      open={settingsOpen}
-      onClose={() => setSettingsOpen(false)}
-      fullWidth
-      maxWidth='md'
-    >
-      <DialogTitle>
-        <Box className='flex items-start gap-3'>
-          <Avatar variant='rounded' className='bg-primaryLight text-primary'>
-            <i className='tabler-settings-2 text-xl' />
-          </Avatar>
-          <Box>
-            <Typography variant='h6' className='font-semibold'>
-              Pengaturan Standar Nilai
-            </Typography>
-            <Typography variant='body2' color='text.secondary'>
-              Atur bobot, syarat kelulusan, dan rentang nilai huruf untuk {data.title}.
-            </Typography>
-          </Box>
-        </Box>
-      </DialogTitle>
-
-      <DialogContent>
-        <Box className='flex flex-col gap-5 pt-2'>
-          <Typography variant='subtitle1' className='font-semibold'>
-            Standar kelulusan
-          </Typography>
-
-          <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-            <TextField
-              label='Nilai minimum lulus'
-              type='number'
-              value={policyDraft.passingScore}
-              onChange={event =>
-                setPolicyDraft(current => ({
-                  ...current,
-                  passingScore: Number(event.target.value)
-                }))
-              }
-              slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
-              helperText='Rentang nilai 0–100'
-              fullWidth
-            />
-
-            <TextField
-              label='Kehadiran minimum (%)'
-              type='number'
-              value={policyDraft.attendanceMinimum}
-              onChange={event =>
-                setPolicyDraft(current => ({
-                  ...current,
-                  attendanceMinimum: Number(event.target.value)
-                }))
-              }
-              slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
-              helperText='Syarat kehadiran untuk lulus'
-              fullWidth
-            />
-          </Box>
-
-          <Divider />
-
-          <Typography variant='subtitle1' className='font-semibold'>
-            Komposisi nilai akhir
-          </Typography>
-
-          <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-            <TextField
-              label='Bobot teori (%)'
-              type='number'
-              value={policyDraft.theoryWeight}
-              onChange={event =>
-                setPolicyDraft(current => ({
-                  ...current,
-                  theoryWeight: Number(event.target.value)
-                }))
-              }
-              slotProps={{ htmlInput: { min: 0, max: 100, step: 5 } }}
-              fullWidth
-            />
-
-            <TextField
-              label='Bobot praktik (%)'
-              type='number'
-              value={policyDraft.practiceWeight}
-              onChange={event =>
-                setPolicyDraft(current => ({
-                  ...current,
-                  practiceWeight: Number(event.target.value)
-                }))
-              }
-              slotProps={{ htmlInput: { min: 0, max: 100, step: 5 } }}
-              fullWidth
-            />
-          </Box>
-
-          <Box className='rounded-xl border p-4'>
-            <Box className='mb-2 flex items-center justify-between'>
-              <Typography variant='body2' color='text.secondary'>
-                Total bobot
-              </Typography>
-              <Typography
-                variant='subtitle1'
-                className='font-semibold'
+              <LinearProgress
+                variant='determinate'
+                value={Math.min(
+                  100,
+                  Math.max(
+                    0,
+                    policyDraft.theoryWeight + policyDraft.practiceWeight
+                  )
+                )}
                 color={
                   policyDraft.theoryWeight + policyDraft.practiceWeight === 100
-                    ? 'success.main'
-                    : 'error.main'
+                    ? 'success'
+                    : 'error'
                 }
-              >
-                {policyDraft.theoryWeight + policyDraft.practiceWeight}%
+                className='h-2 rounded-full'
+              />
+            </Box>
+
+            <Divider />
+
+            <Box>
+              <Typography variant='subtitle1' className='font-semibold'>
+                Konversi nilai huruf
+              </Typography>
+              <Typography variant='body2' color='text.secondary' className='mt-1'>
+                Rentang dapat diubah sesuai kebijakan penyelenggara. Nilai huruf
+                dihitung otomatis dari nilai akhir.
               </Typography>
             </Box>
 
-            <LinearProgress
-              variant='determinate'
-              value={Math.min(
-                100,
-                Math.max(0, policyDraft.theoryWeight + policyDraft.practiceWeight)
-              )}
-              color={
-                policyDraft.theoryWeight + policyDraft.practiceWeight === 100
-                  ? 'success'
-                  : 'error'
-              }
-              className='h-2 rounded-full'
-            />
-          </Box>
+            <Box className='flex flex-col gap-2'>
+              {policyDraft.gradeRules.map(rule => (
+                <Box
+                  key={rule.grade}
+                  className='grid grid-cols-[64px_1fr_1fr] items-center gap-3 rounded-lg border p-3'
+                >
+                  <Chip
+                    label={rule.grade}
+                    color={gradeColors[rule.grade]}
+                    variant='tonal'
+                    className='font-semibold'
+                  />
 
-          <Divider />
+                  <TextField
+                    label='Nilai minimum'
+                    type='number'
+                    size='small'
+                    value={rule.min}
+                    onChange={event =>
+                      updateGradeRule(
+                        rule.grade,
+                        'min',
+                        Number(event.target.value)
+                      )
+                    }
+                    slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                    fullWidth
+                  />
 
-          <Box>
-            <Typography variant='subtitle1' className='font-semibold'>
-              Konversi nilai huruf
-            </Typography>
-            <Typography variant='body2' color='text.secondary' className='mt-1'>
-              Rentang dapat diubah sesuai kebijakan penyelenggara. Nilai huruf
-              dihitung otomatis dari nilai akhir.
-            </Typography>
-          </Box>
-
-          <Box className='flex flex-col gap-2'>
-            {policyDraft.gradeRules.map((rule, index) => (
-              <Box
-                key={rule.grade}
-                className='grid grid-cols-[64px_1fr_1fr] items-center gap-3 rounded-lg border p-3'
-              >
-                <Chip
-                  label={rule.grade}
-                  color={gradeColors[rule.grade]}
-                  variant='tonal'
-                  className='font-semibold'
-                />
-
-                <TextField
-                  label='Nilai minimum'
-                  type='number'
-                  size='small'
-                  value={rule.min}
-                  onChange={event =>
-                    updateGradeRule(rule.grade, 'min', Number(event.target.value))
-                  }
-                  slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
-                  fullWidth
-                />
-
-                <TextField
-                  label='Nilai maksimum'
-                  type='number'
-                  size='small'
-                  value={rule.max}
-                  onChange={event =>
-                    updateGradeRule(rule.grade, 'max', Number(event.target.value))
-                  }
-                  slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
-                  fullWidth
-                />
-              </Box>
-            ))}
-          </Box>
-
-          <Box className='rounded-xl bg-infoLight p-3'>
-            <Box className='flex items-start gap-2'>
-              <i className='tabler-info-circle mt-0.5 text-lg text-info' />
-              <Box>
-                <Typography variant='body2' className='font-medium'>
-                  Contoh standar awal
-                </Typography>
-                <Typography variant='caption' color='text.secondary'>
-                  A: 90–100 · B+: 85–89 · B: 80–84 · C+: 75–79 ·
-                  C: 70–74 · D: 60–69 · E: 0–59.
-                  Batas lulus awal adalah 75 dengan kehadiran minimal 80%.
-                  Sesuaikan dengan ketentuan pelatihan yang berlaku.
-                </Typography>
-              </Box>
+                  <TextField
+                    label='Nilai maksimum'
+                    type='number'
+                    size='small'
+                    value={rule.max}
+                    onChange={event =>
+                      updateGradeRule(
+                        rule.grade,
+                        'max',
+                        Number(event.target.value)
+                      )
+                    }
+                    slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                    fullWidth
+                  />
+                </Box>
+              ))}
             </Box>
-          </Box>
 
-          {policyError && (
-            <Typography variant='body2' color='error'>
-              {policyError}
-            </Typography>
-          )}
-        </Box>
-      </DialogContent>
-
-      <DialogActions className='px-6 pb-5'>
-        <Button
-          color='secondary'
-          onClick={() => setSettingsOpen(false)}
-        >
-          Batal
-        </Button>
-
-        <Button
-          variant='contained'
-          startIcon={<i className='tabler-check text-lg' />}
-          onClick={savePolicy}
-        >
-          Simpan standar
-        </Button>
-      </DialogActions>
-    </Dialog>
-
-    {/* AUDIT HISTORY DIALOG */}
-
-    <Dialog
-      open={Boolean(historyRecord)}
-      onClose={() => setHistoryRecord(null)}
-      fullWidth
-      maxWidth='sm'
-    >
-      <DialogTitle>
-        <Typography variant='h6' className='font-semibold'>
-          Riwayat Penilaian
-        </Typography>
-        <Typography variant='body2' color='text.secondary'>
-          {historyRecord?.name} · {historyRecord?.id}
-        </Typography>
-      </DialogTitle>
-
-      <DialogContent dividers>
-        {!historyRecord?.history.length ? (
-          <Box className='flex flex-col items-center gap-2 py-8 text-center'>
-            <i className='tabler-history text-4xl text-textDisabled' />
-            <Typography variant='body1' className='font-medium'>
-              Belum ada riwayat perubahan
-            </Typography>
-            <Typography variant='body2' color='text.secondary'>
-              Riwayat akan muncul setelah nilai atau data dikoreksi.
-            </Typography>
-          </Box>
-        ) : (
-          <Box className='flex flex-col gap-4'>
-            {[...historyRecord.history].reverse().map((item, index) => (
-              <Box key={item.id}>
-                {index > 0 && <Divider className='mb-4' />}
-
-                <Box className='flex items-start gap-3'>
-                  <Avatar
-                    variant='rounded'
-                    className='bg-primaryLight text-primary'
-                  >
-                    <i className='tabler-history text-lg' />
-                  </Avatar>
-
-                  <Box className='min-w-0 flex-1'>
-                    <Typography variant='body2' className='font-semibold'>
-                      {item.action}
-                    </Typography>
-                    <Typography variant='caption' color='text.secondary'>
-                      {item.actor} · {formatDateTime(item.timestamp)}
-                    </Typography>
-
-                    <Box className='mt-2 rounded-lg bg-actionHover p-3'>
-                      <Typography variant='caption' color='text.secondary'>
-                        Sebelum
-                      </Typography>
-                      <Typography variant='body2'>{item.before}</Typography>
-
-                      <Typography variant='caption' color='text.secondary' className='mt-2 block'>
-                        Sesudah
-                      </Typography>
-                      <Typography variant='body2'>{item.after}</Typography>
-                    </Box>
-
-                    <Typography variant='body2' className='mt-2'>
-                      <span className='font-medium'>Alasan:</span> {item.reason}
-                    </Typography>
-                  </Box>
+            <Box className='rounded-xl bg-infoLight p-3'>
+              <Box className='flex items-start gap-2'>
+                <i className='tabler-info-circle mt-0.5 text-lg text-info' />
+                <Box>
+                  <Typography variant='body2' className='font-medium'>
+                    Contoh standar awal
+                  </Typography>
+                  <Typography variant='caption' color='text.secondary'>
+                    A: 90–100 · B+: 85–89 · B: 80–84 · C+: 75–79 · C: 70–74 ·
+                    D: 60–69 · E: 0–59. Batas lulus awal adalah 75 dengan
+                    kehadiran minimal 80%. Sesuaikan dengan ketentuan pelatihan
+                    yang berlaku.
+                  </Typography>
                 </Box>
               </Box>
-            ))}
+            </Box>
+
+            {policyError && (
+              <Typography variant='body2' color='error'>
+                {policyError}
+              </Typography>
+            )}
           </Box>
-        )}
-      </DialogContent>
+        </DialogContent>
 
-      <DialogActions className='px-6 py-3'>
-        <Button onClick={() => setHistoryRecord(null)}>Tutup</Button>
-      </DialogActions>
-    </Dialog>
+        <DialogActions className='px-6 pb-5'>
+          <Button color='secondary' onClick={() => setSettingsOpen(false)}>
+            Batal
+          </Button>
 
-    <Box className='flex items-start gap-2 rounded-xl border border-info/20 bg-infoLight p-4'>
-      <i className='tabler-info-circle mt-0.5 text-xl text-info' />
-      <Box>
-        <Typography variant='body2' className='font-medium'>
-          Data demonstrasi
-        </Typography>
-        <Typography variant='caption' color='text.secondary'>
-          Data peserta, pengaturan standar, dan riwayat masih disimpan di state lokal.
-          Untuk produksi, simpan kebijakan nilai per pelatihan di backend dan
-          validasi hak akses admin di server.
-        </Typography>
-      </Box>
+          <Button
+            variant='contained'
+            disabled={busy}
+            startIcon={<i className='tabler-check text-lg' />}
+            onClick={savePolicy}
+          >
+            Simpan standar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* AUDIT HISTORY DIALOG */}
+
+      <Dialog
+        open={Boolean(historyRecord)}
+        onClose={() => setHistoryRecord(null)}
+        fullWidth
+        maxWidth='sm'
+      >
+        <DialogTitle>
+          <Typography variant='h6' className='font-semibold'>
+            Riwayat Penilaian
+          </Typography>
+          <Typography variant='body2' color='text.secondary'>
+            {historyRecord?.name} · {historyRecord?.id}
+          </Typography>
+        </DialogTitle>
+
+        <DialogContent dividers>
+          {!historyRecord?.history.length ? (
+            <Box className='flex flex-col items-center gap-2 py-8 text-center'>
+              <i className='tabler-history text-4xl text-textDisabled' />
+              <Typography variant='body1' className='font-medium'>
+                Belum ada riwayat perubahan
+              </Typography>
+              <Typography variant='body2' color='text.secondary'>
+                Riwayat akan muncul setelah nilai atau data dikoreksi.
+              </Typography>
+            </Box>
+          ) : (
+            <Box className='flex flex-col gap-4'>
+              {[...historyRecord.history].reverse().map((item, index) => (
+                <Box key={item.id}>
+                  {index > 0 && <Divider className='mb-4' />}
+
+                  <Box className='flex items-start gap-3'>
+                    <Avatar
+                      variant='rounded'
+                      className='bg-primaryLight text-primary'
+                    >
+                      <i className='tabler-history text-lg' />
+                    </Avatar>
+
+                    <Box className='min-w-0 flex-1'>
+                      <Typography variant='body2' className='font-semibold'>
+                        {item.action}
+                      </Typography>
+                      <Typography variant='caption' color='text.secondary'>
+                        {item.actor} · {formatDateTime(item.timestamp)}
+                      </Typography>
+
+                      <Box className='mt-2 rounded-lg bg-actionHover p-3'>
+                        <Typography variant='caption' color='text.secondary'>
+                          Sebelum
+                        </Typography>
+                        <Typography variant='body2'>{item.before}</Typography>
+
+                        <Typography
+                          variant='caption'
+                          color='text.secondary'
+                          className='mt-2 block'
+                        >
+                          Sesudah
+                        </Typography>
+                        <Typography variant='body2'>{item.after}</Typography>
+                      </Box>
+
+                      <Typography variant='body2' className='mt-2'>
+                        <span className='font-medium'>Alasan:</span>{' '}
+                        {item.reason}
+                      </Typography>
+                    </Box>
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          )}
+        </DialogContent>
+
+        <DialogActions className='px-6 py-3'>
+          <Button onClick={() => setHistoryRecord(null)}>Tutup</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
-  </Box>
-)
+  )
 }
 
 export default AssessmentTab

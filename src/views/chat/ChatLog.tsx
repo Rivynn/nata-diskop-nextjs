@@ -1,229 +1,409 @@
-// React Imports
-import { useRef, useEffect } from 'react'
-import type { MutableRefObject, ReactNode } from 'react'
+'use client'
 
-// MUI Imports
-import Typography from '@mui/material/Typography'
+import { memo, useEffect, useMemo, useRef } from 'react'
+
 import Avatar from '@mui/material/Avatar'
-import CardContent from '@mui/material/CardContent'
+import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
+import IconButton from '@mui/material/IconButton'
+import Skeleton from '@mui/material/Skeleton'
+import Tooltip from '@mui/material/Tooltip'
+import Typography from '@mui/material/Typography'
 
-// Third-party Imports
 import classnames from 'classnames'
-import PerfectScrollbar from 'react-perfect-scrollbar'
 
-// Type Imports
-import type { ChatType, ChatDataType, UserChatType, ProfileUserType } from '@/types/apps/chatTypes'
-
-// Component Imports
 import CustomAvatar from '@core/components/mui/Avatar'
-
-// Util Imports
 import { getInitials } from '@/utils/getInitials'
+import type { ChatMessageItem } from '@/services/chat/chat.service'
 
-type MsgGroupType = {
-  senderId: number
-  messages: Omit<UserChatType, 'senderId'>[]
-}
-
-type ChatLogProps = {
-  chatStore: ChatDataType
-  isBelowLgScreen: boolean
+type Props = {
+  roomId: string
+  messages: ChatMessageItem[]
+  isGroup: boolean
+  loading?: boolean
+  hasMore?: boolean
+  loadingOlder?: boolean
+  searchQuery?: string
   isBelowMdScreen: boolean
   isBelowSmScreen: boolean
+  onLoadOlder: () => void
+  onReplyMessage: (message: ChatMessageItem) => void
+  onDeleteMessage: (messageId: string) => void
 }
 
-// Formats the chat data into a structured format for display.
-const formatedChatData = (chats: ChatType['chat'], profileUser: ProfileUserType) => {
-  const formattedChatData: MsgGroupType[] = []
-  let chatMessageSenderId = chats[0] ? chats[0].senderId : profileUser.id
-  let msgGroup: MsgGroupType = {
-    senderId: chatMessageSenderId,
-    messages: []
-  }
+const formatDayLabel = (iso: string) => {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
 
-  chats.forEach((chat, index) => {
-    if (chatMessageSenderId === chat.senderId) {
-      msgGroup.messages.push({
-        time: chat.time,
-        message: chat.message,
-        msgStatus: chat.msgStatus
-      })
-    } else {
-      chatMessageSenderId = chat.senderId
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diffDays = Math.round((todayStart - targetStart) / (24 * 60 * 60 * 1000))
 
-      formattedChatData.push(msgGroup)
-      msgGroup = {
-        senderId: chat.senderId,
-        messages: [
-          {
-            time: chat.time,
-            message: chat.message,
-            msgStatus: chat.msgStatus
-          }
-        ]
-      }
-    }
+  if (diffDays === 0) return 'Hari Ini'
+  if (diffDays === 1) return 'Kemarin'
 
-    if (index === chats.length - 1) formattedChatData.push(msgGroup)
-  })
-
-  return formattedChatData
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric'
+  }).format(d)
 }
 
-// Wrapper for the chat log to handle scrolling
-const ScrollWrapper = ({
-                         children,
-                         isBelowLgScreen,
-                         scrollRef,
-                         className
-                       }: {
-  children: ReactNode
-  isBelowLgScreen: boolean
-  scrollRef: MutableRefObject<null>
-  className?: string
-}) => {
-  if (isBelowLgScreen) {
-    return (
-      <div ref={scrollRef} className={classnames('bs-full overflow-y-auto overflow-x-hidden', className)}>
-        {children}
+const formatFileSize = (bytes?: number | null) => {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+const getSenderAccentColor = (roleLabel: string) => {
+  const lower = roleLabel.toLowerCase()
+  if (lower.includes('admin')) return 'error.main'
+  if (lower.includes('pegawai')) return 'info.main'
+  if (lower.includes('pelatih')) return 'warning.main'
+  return 'primary.main'
+}
+
+const MessageBubble = memo(function MessageBubble({
+  msg,
+  isGroup,
+  isBelowMdScreen,
+  isBelowSmScreen,
+  onReplyMessage,
+  onDeleteMessage
+}: {
+  msg: ChatMessageItem
+  isGroup: boolean
+  isBelowMdScreen: boolean
+  isBelowSmScreen: boolean
+  onReplyMessage: (message: ChatMessageItem) => void
+  onDeleteMessage: (messageId: string) => void
+}) {
+  return (
+    <div
+      className={classnames('group flex items-end gap-2', {
+        'flex-row-reverse': msg.isOwn
+      })}
+    >
+      {!msg.isOwn &&
+        (msg.senderAvatarUrl ? (
+          <Avatar
+            alt={msg.senderName}
+            src={msg.senderAvatarUrl}
+            className='is-8 bs-8 shrink-0'
+          />
+        ) : (
+          <CustomAvatar color='primary' skin='light' size={32} className='shrink-0'>
+            {getInitials(msg.senderName)}
+          </CustomAvatar>
+        ))}
+
+      <div
+        className={classnames('flex flex-col gap-0.5', {
+          'items-end': msg.isOwn,
+          'items-start': !msg.isOwn,
+          'max-is-[68%]': !isBelowMdScreen,
+          'max-is-[76%]': isBelowMdScreen && !isBelowSmScreen,
+          'max-is-[82%]': isBelowSmScreen
+        })}
+      >
+        <div
+          className={classnames('relative rounded-2xl px-3.5 py-2 shadow-xs', {
+            'bg-backgroundPaper border border-divider/60 rounded-bl-xs text-textPrimary':
+              !msg.isOwn,
+            'bg-primary text-[var(--mui-palette-primary-contrastText)] rounded-br-xs':
+              msg.isOwn
+          })}
+        >
+          {isGroup && !msg.isOwn && (
+            <Typography
+              variant='caption'
+              className='mb-1 block font-semibold'
+              sx={{ color: getSenderAccentColor(msg.senderRoleLabel) }}
+            >
+              {msg.senderName}
+              {msg.senderRoleLabel ? ` · ${msg.senderRoleLabel}` : ''}
+            </Typography>
+          )}
+
+          {msg.replyTo && (
+            <div
+              className={classnames(
+                'mb-1.5 rounded-lg border-is-2 px-2.5 py-1.5 text-xs',
+                msg.isOwn
+                  ? 'border-white/80 bg-black/15 text-white'
+                  : 'border-primary bg-actionHover text-textSecondary'
+              )}
+            >
+              <Typography
+                variant='caption'
+                className='block font-semibold'
+                color={msg.isOwn ? 'inherit' : 'primary'}
+              >
+                {msg.replyTo.senderName}
+              </Typography>
+              <Typography variant='caption' color='inherit' className='line-clamp-2'>
+                {msg.replyTo.body || msg.replyTo.attachmentName || 'Lampiran'}
+              </Typography>
+            </div>
+          )}
+
+          {msg.type === 'IMAGE' && msg.attachmentUrl && (
+            <a
+              href={msg.attachmentUrl}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='mb-1.5 block overflow-hidden rounded-lg'
+            >
+              <img
+                src={msg.attachmentUrl}
+                alt={msg.attachmentName || 'Gambar'}
+                loading='lazy'
+                className='max-h-[220px] w-auto rounded-lg object-cover'
+              />
+            </a>
+          )}
+
+          {msg.type === 'FILE' && msg.attachmentUrl && (
+            <a
+              href={msg.attachmentUrl}
+              target='_blank'
+              rel='noopener noreferrer'
+              download={msg.attachmentName || undefined}
+              className={classnames(
+                'mb-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 no-underline',
+                msg.isOwn ? 'bg-black/15 text-white' : 'bg-actionHover text-textPrimary'
+              )}
+            >
+              <i className='tabler-file-download text-xl shrink-0' />
+              <div className='min-w-0'>
+                <Typography variant='body2' color='inherit' className='truncate font-medium'>
+                  {msg.attachmentName || 'Unduh File'}
+                </Typography>
+                {msg.attachmentSize ? (
+                  <Typography variant='caption' color='inherit' sx={{ opacity: 0.8 }}>
+                    {formatFileSize(msg.attachmentSize)}
+                  </Typography>
+                ) : null}
+              </div>
+            </a>
+          )}
+
+          {msg.body && (
+            <Typography
+              variant='body2'
+              color='inherit'
+              className='whitespace-pre-wrap leading-relaxed'
+              sx={{ overflowWrap: 'anywhere' }}
+            >
+              {msg.body}
+            </Typography>
+          )}
+
+          <div className='mt-1 flex items-center justify-end gap-1'>
+            <Typography
+              variant='caption'
+              sx={{
+                fontSize: '0.68rem',
+                lineHeight: 1,
+                opacity: 0.78,
+                color: msg.isOwn ? 'inherit' : 'text.secondary'
+              }}
+            >
+              {new Date(msg.createdAt).toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit'
+              })}
+            </Typography>
+
+            {msg.isOwn &&
+              (msg.isRead ? (
+                <i className='tabler-checks text-sm text-info' title='Dibaca' />
+              ) : msg.isDelivered ? (
+                <i className='tabler-checks text-sm opacity-80' title='Terkirim' />
+              ) : (
+                <i className='tabler-check text-sm opacity-80' title='Terkirim' />
+              ))}
+          </div>
+        </div>
       </div>
+
+      {/* Reserved slot for hover actions so bubbles never shift horizontally */}
+      <div className='flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto'>
+        <Tooltip title='Balas'>
+          <IconButton
+            size='small'
+            aria-label='Balas pesan'
+            onClick={() => onReplyMessage(msg)}
+          >
+            <i className='tabler-corner-up-left text-base' />
+          </IconButton>
+        </Tooltip>
+        {msg.isOwn && (
+          <Tooltip title='Hapus'>
+            <IconButton
+              size='small'
+              color='error'
+              aria-label='Hapus pesan'
+              onClick={() => onDeleteMessage(msg.id)}
+            >
+              <i className='tabler-trash text-base' />
+            </IconButton>
+          </Tooltip>
+        )}
+      </div>
+    </div>
+  )
+})
+
+const ChatLog = ({
+  roomId,
+  messages,
+  isGroup,
+  loading = false,
+  hasMore = false,
+  loadingOlder = false,
+  searchQuery = '',
+  isBelowMdScreen,
+  isBelowSmScreen,
+  onLoadOlder,
+  onReplyMessage,
+  onDeleteMessage
+}: Props) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const prevRoomIdRef = useRef<string>('')
+  const prevLastMsgIdRef = useRef<string | null>(null)
+
+  const filteredMessages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return messages
+
+    return messages.filter(msg =>
+      [msg.body ?? '', msg.senderName, msg.attachmentName ?? '']
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
     )
-  } else {
-    return (
-      <PerfectScrollbar ref={scrollRef} options={{ wheelPropagation: false }} className={className}>
-        {children}
-      </PerfectScrollbar>
-    )
-  }
-}
+  }, [messages, searchQuery])
 
-const ChatLog = ({ chatStore, isBelowLgScreen, isBelowMdScreen, isBelowSmScreen }: ChatLogProps) => {
-  // Props
-  const { profileUser, contacts } = chatStore
-
-  // Vars
-  const activeUserChat = chatStore.chats.find((chat: ChatType) => chat.userId === chatStore.activeUser?.id)
-
-  // Refs
-  const scrollRef = useRef(null)
-
-  // Function to scroll to bottom when new message is sent
-  const scrollToBottom = () => {
-    if (scrollRef.current) {
-      if (isBelowLgScreen) {
-        // @ts-ignore
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-      } else {
-        // @ts-ignore
-        scrollRef.current._container.scrollTop = scrollRef.current._container.scrollHeight
-      }
-    }
-  }
-
-  // Scroll to bottom on new message
+  // Smart auto-scroll: hanya scroll ke bawah saat pindah room atau ada pesan baru di akhir
   useEffect(() => {
-    if (activeUserChat && activeUserChat.chat && activeUserChat.chat.length) {
-      scrollToBottom()
+    const container = scrollRef.current
+    if (!container) return
+
+    const lastMsgId = filteredMessages[filteredMessages.length - 1]?.id ?? null
+    const switchedRoom = prevRoomIdRef.current !== roomId
+    const gotNewTailMessage = lastMsgId !== null && lastMsgId !== prevLastMsgIdRef.current
+
+    if (switchedRoom || gotNewTailMessage) {
+      requestAnimationFrame(() => {
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+        }
+      })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatStore])
+
+    prevRoomIdRef.current = roomId
+    prevLastMsgIdRef.current = lastMsgId
+  }, [roomId, filteredMessages])
+
+  let previousDateKey = ''
 
   return (
-    <ScrollWrapper isBelowLgScreen={isBelowLgScreen} scrollRef={scrollRef}>
-      <CardContent className='p-0'>
-        {activeUserChat &&
-          formatedChatData(activeUserChat.chat, profileUser).map((msgGroup, index) => {
-            const isSender = msgGroup.senderId === profileUser.id
+    <div
+      ref={scrollRef}
+      className='min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-6'
+      style={{
+        backgroundImage:
+          'radial-gradient(color-mix(in srgb, var(--mui-palette-text-primary) 6%, transparent) 1px, transparent 0)',
+        backgroundSize: '20px 20px'
+      }}
+    >
+      <div className='flex flex-col gap-2.5'>
+        {hasMore && (
+          <div className='flex justify-center pb-2'>
+            <Button
+              size='small'
+              variant='tonal'
+              color='secondary'
+              disabled={loadingOlder}
+              onClick={onLoadOlder}
+              startIcon={<i className='tabler-history' />}
+            >
+              {loadingOlder ? 'Memuat...' : 'Muat pesan sebelumnya'}
+            </Button>
+          </div>
+        )}
+
+        {isGroup && (
+          <div className='mx-auto mb-2 max-w-md rounded-xl border border-divider/60 bg-backgroundPaper/90 px-4 py-2.5 text-center shadow-xs'>
+            <Typography variant='caption' color='text.secondary' className='block'>
+              <strong className='text-textPrimary'>Grup Pelatihan</strong> — Terhubung otomatis untuk
+              admin, pegawai, pelatih, dan peserta pelatihan ini.
+            </Typography>
+          </div>
+        )}
+
+        {loading && filteredMessages.length === 0 ? (
+          <div className='flex flex-col gap-3 py-4'>
+            <Skeleton variant='rounded' width='55%' height={46} />
+            <Skeleton variant='rounded' width='45%' height={46} className='self-end' />
+            <Skeleton variant='rounded' width='62%' height={54} />
+          </div>
+        ) : filteredMessages.length === 0 ? (
+          <div className='my-auto py-16 text-center'>
+            <div className='mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-backgroundPaper shadow-xs'>
+              <i className='tabler-message-dots text-2xl text-primary' />
+            </div>
+            <Typography variant='body2' color='text.secondary'>
+              {searchQuery.trim()
+                ? 'Tidak ada pesan yang cocok dengan kata kunci.'
+                : 'Belum ada pesan. Kirim sapaan pertama Anda!'}
+            </Typography>
+          </div>
+        ) : (
+          filteredMessages.map(msg => {
+            const d = new Date(msg.createdAt)
+            const dayKey = Number.isNaN(d.getTime())
+              ? ''
+              : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+            const showDateSeparator = Boolean(dayKey && dayKey !== previousDateKey)
+            if (dayKey) previousDateKey = dayKey
 
             return (
-              <div key={index} className={classnames('flex gap-4 p-6', { 'flex-row-reverse': isSender })}>
-                {!isSender ? (
-                  contacts.find(contact => contact.id === activeUserChat?.userId)?.avatar ? (
-                    <Avatar
-                      alt={contacts.find(contact => contact.id === activeUserChat?.userId)?.fullName}
-                      src={contacts.find(contact => contact.id === activeUserChat?.userId)?.avatar}
-                      className='is-8 bs-8'
+              <div key={msg.id} className='flex flex-col gap-2'>
+                {showDateSeparator && (
+                  <div className='my-1.5 flex justify-center'>
+                    <Chip
+                      size='small'
+                      label={formatDayLabel(msg.createdAt)}
+                      variant='filled'
+                      sx={{
+                        height: 22,
+                        fontSize: '0.72rem',
+                        bgcolor: 'background.paper',
+                        color: 'text.secondary',
+                        boxShadow: 1
+                      }}
                     />
-                  ) : (
-                    <CustomAvatar
-                      color={contacts.find(contact => contact.id === activeUserChat?.userId)?.avatarColor}
-                      skin='light'
-                      size={32}
-                    >
-                      {getInitials(contacts.find(contact => contact.id === activeUserChat?.userId)?.fullName as string)}
-                    </CustomAvatar>
-                  )
-                ) : profileUser.avatar ? (
-                  <Avatar alt={profileUser.fullName} src={profileUser.avatar} className='is-8 bs-8' />
-                ) : (
-                  <CustomAvatar alt={profileUser.fullName} src={profileUser.avatar} size={32} />
+                  </div>
                 )}
-                <div
-                  className={classnames('flex flex-col gap-2', {
-                    'items-end': isSender,
-                    'max-is-[65%]': !isBelowMdScreen,
-                    'max-is-[75%]': isBelowMdScreen && !isBelowSmScreen,
-                    'max-is-[calc(100%-5.75rem)]': isBelowSmScreen
-                  })}
-                >
-                  {msgGroup.messages.map((msg, index) => (
-                    <Typography
-                      key={index}
-                      className={classnames('whitespace-pre-wrap pli-4 plb-2 shadow-xs', {
-                        'bg-backgroundPaper rounded-e rounded-b': !isSender,
-                        'bg-primary text-[var(--mui-palette-primary-contrastText)] rounded-s rounded-b': isSender
-                      })}
-                      style={{ wordBreak: 'break-word' }}
-                    >
-                      {msg.message}
-                    </Typography>
-                  ))}
-                  {msgGroup.messages.map(
-                    (msg, index) =>
-                      index === msgGroup.messages.length - 1 &&
-                      (isSender ? (
-                        <div key={index} className='flex items-center gap-2'>
-                          {msg.msgStatus?.isSeen ? (
-                            <i className='tabler-checks text-success text-base' />
-                          ) : msg.msgStatus?.isDelivered ? (
-                            <i className='tabler-checks text-base' />
-                          ) : (
-                            msg.msgStatus?.isSent && <i className='tabler-check text-base' />
-                          )}
-                          {index === activeUserChat.chat.length - 1 ? (
-                            <Typography variant='caption'>
-                              {new Date().toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}
-                            </Typography>
-                          ) : msg.time ? (
-                            <Typography variant='caption'>
-                              {new Date(msg.time).toLocaleString('en-US', {
-                                hour: 'numeric',
-                                minute: 'numeric',
-                                hour12: true
-                              })}
-                            </Typography>
-                          ) : null}
-                        </div>
-                      ) : index === activeUserChat.chat.length - 1 ? (
-                        <Typography key={index} variant='caption'>
-                          {new Date().toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}
-                        </Typography>
-                      ) : msg.time ? (
-                        <Typography key={index} variant='caption'>
-                          {new Date(msg.time).toLocaleString('en-US', {
-                            hour: 'numeric',
-                            minute: 'numeric',
-                            hour12: true
-                          })}
-                        </Typography>
-                      ) : null)
-                  )}
-                </div>
+
+                <MessageBubble
+                  msg={msg}
+                  isGroup={isGroup}
+                  isBelowMdScreen={isBelowMdScreen}
+                  isBelowSmScreen={isBelowSmScreen}
+                  onReplyMessage={onReplyMessage}
+                  onDeleteMessage={onDeleteMessage}
+                />
               </div>
             )
-          })}
-      </CardContent>
-    </ScrollWrapper>
+          })
+        )}
+      </div>
+    </div>
   )
 }
 

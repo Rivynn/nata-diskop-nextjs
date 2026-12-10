@@ -9,24 +9,26 @@ import Typography from '@mui/material/Typography'
 // Styles
 import styles from './SessionCards.module.css'
 
-type Props = {
-  sessions: {
-    status: 'active' | 'idle'
-    device: 'desktop' | 'mobile' | 'tablet'
-  }[]
+type SessionSummaryItem = {
+  status?: 'active' | 'idle' | string
+  device?: 'desktop' | 'mobile' | 'tablet' | string
 }
 
-const SessionCards = ({ sessions }: Props) => {
+type Props = {
+  sessions?: SessionSummaryItem[]
+}
+
+const SessionCards = ({ sessions = [] }: Props) => {
   const activeSessions = sessions.filter(
-    session => session.status === 'active'
+    session => String(session.status || '').toLowerCase() === 'active'
   ).length
 
   const desktopSessions = sessions.filter(
-    session => session.device === 'desktop'
+    session => String(session.device || '').toLowerCase() === 'desktop'
   ).length
 
   const mobileSessions = sessions.filter(
-    session => session.device === 'mobile'
+    session => String(session.device || '').toLowerCase() === 'mobile'
   ).length
 
   const totalSessions = sessions.length

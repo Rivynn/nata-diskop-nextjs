@@ -9,8 +9,12 @@ import type { ActivityType } from './types'
 
 import styles from './ActivityCards.module.css'
 
+type ActivityCardItem = ActivityType & {
+  isToday?: boolean
+}
+
 type Props = {
-  activities: ActivityType[]
+  activities: ActivityCardItem[]
 }
 
 const ActivityCards = ({
@@ -19,12 +23,29 @@ const ActivityCards = ({
   const totalActivities =
     activities.length
 
+  const todayFormatted = new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  }).format(new Date())
+
+  const todayLongFormatted = new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric'
+  }).format(new Date())
+
   const todayActivities =
-    activities.filter(activity =>
-      activity.createdAt.includes(
-        '04 Oktober 2026'
+    activities.filter(activity => {
+      if (typeof activity.isToday === 'boolean') {
+        return activity.isToday
+      }
+
+      return (
+        activity.createdAt.includes(todayFormatted) ||
+        activity.createdAt.includes(todayLongFormatted)
       )
-    ).length
+    }).length
 
   const successfulActivities =
     activities.filter(

@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState
@@ -49,7 +50,6 @@ import type {
 } from './types'
 
 import tableStyles from '@core/styles/table.module.css'
-
 import styles from './ActivityTable.module.css'
 
 type Props = {
@@ -182,7 +182,7 @@ const ActivityTable = ({
     useState(false)
 
   const [visibleIps, setVisibleIps] =
-    useState<Record<number, boolean>>({})
+    useState<Record<string, boolean>>({})
 
   // ---------------------------------------------------------------------------
   // Filter
@@ -240,21 +240,25 @@ const ActivityTable = ({
   // Handlers
   // ---------------------------------------------------------------------------
 
-  const handleViewActivity = (
-    activity: ActivityType
-  ) => {
-    setSelectedActivity(activity)
-    setDrawerOpen(true)
-  }
+  const handleViewActivity = useCallback(
+    (activity: ActivityType) => {
+      setSelectedActivity(activity)
+      setDrawerOpen(true)
+    },
+    []
+  )
 
-  const toggleIpVisibility = (
-    id: number
-  ) => {
-    setVisibleIps(prev => ({
-      ...prev,
-      [id]: !prev[id]
-    }))
-  }
+  const toggleIpVisibility = useCallback(
+    (id: string | number) => {
+      const key = String(id)
+
+      setVisibleIps(prev => ({
+        ...prev,
+        [key]: !prev[key]
+      }))
+    },
+    []
+  )
 
   // ---------------------------------------------------------------------------
   // Columns
@@ -316,6 +320,9 @@ const ActivityTable = ({
               <CustomAvatar
                 src={
                   row.original.user.avatar
+                }
+                alt={
+                  row.original.user.name
                 }
                 skin='light'
                 size={38}
@@ -427,31 +434,30 @@ const ActivityTable = ({
         {
           header: 'Jenis',
 
-          cell: ({ row }) => (
-            <Chip
-              size='small'
-              variant='tonal'
-              label={
-                actionLabels[
-                  row.original.action
-                  ]
-              }
-              color={
-                row.original.action ===
-                'delete'
-                  ? 'error'
-                  : row.original.action ===
-                  'login_failed'
-                    ? 'warning'
-                    : row.original.action ===
-                    'approve' ||
-                    row.original.action ===
-                    'verify'
-                      ? 'success'
-                      : 'primary'
-              }
-            />
-          )
+          cell: ({ row }) => {
+            const act = row.original.action as ActivityAction
+
+            return (
+              <Chip
+                size='small'
+                variant='tonal'
+                label={
+                  actionLabels[act] ||
+                  String(act || 'Aktivitas')
+                }
+                color={
+                  act === 'delete'
+                    ? 'error'
+                    : act === 'login_failed'
+                      ? 'warning'
+                      : act === 'approve' ||
+                      act === 'verify'
+                        ? 'success'
+                        : 'primary'
+                }
+              />
+            )
+          }
         }
       ),
 
@@ -470,7 +476,7 @@ const ActivityTable = ({
 
             const visible =
               Boolean(
-                visibleIps[activity.id]
+                visibleIps[String(activity.id)]
               )
 
             return (
@@ -631,7 +637,7 @@ const ActivityTable = ({
         }
       )
     ],
-    [visibleIps]
+    [handleViewActivity, toggleIpVisibility, visibleIps]
   )
 
   // ---------------------------------------------------------------------------
@@ -642,6 +648,7 @@ const ActivityTable = ({
     useReactTable({
       data: filteredData,
       columns,
+      getRowId: row => String(row.id),
 
       filterFns: {
         fuzzy: fuzzyFilter

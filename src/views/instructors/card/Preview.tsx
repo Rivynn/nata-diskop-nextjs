@@ -2,9 +2,13 @@
 
 import Link from 'next/link'
 
+import Alert from '@mui/material/Alert'
+import CircularProgress from '@mui/material/CircularProgress'
 import Grid from '@mui/material/Grid2'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
+
+import { useInstructorCard } from '@/hooks/instructor/useInstructorCard'
 
 import PreviewCard from './PreviewCard'
 import PreviewActions from './PreviewActions'
@@ -14,35 +18,26 @@ type PreviewProps = {
 }
 
 const Preview = ({ instructorId }: PreviewProps) => {
+  const { cardData, loading, error, refetch } = useInstructorCard(instructorId)
+
   const handlePrint = () => {
     window.print()
   }
 
   const handleDownload = () => {
-    console.log(
-      'Download instructor card:',
-      instructorId
-    )
+    window.print()
   }
 
   const instructorDetailUrl = instructorId
-    ? `/admin/instructors/${instructorId}`
+    ? `/admin/instructors/${encodeURIComponent(instructorId)}`
     : '/admin/instructors'
 
   return (
     <Grid container spacing={6}>
-
-      {/* =====================================================
-          PAGE HEADER
-      ====================================================== */}
-
+      {/* PAGE HEADER */}
       <Grid size={{ xs: 12 }}>
         <div className='flex items-center justify-between gap-4'>
-
-          {/* LEFT */}
-
           <div className='flex items-center gap-3'>
-
             <IconButton
               component={Link}
               href={instructorDetailUrl}
@@ -53,13 +48,8 @@ const Preview = ({ instructorId }: PreviewProps) => {
             </IconButton>
 
             <div className='flex flex-col'>
-
               <div className='flex items-center gap-2'>
-
-                <Typography
-                  variant='h5'
-                  className='font-semibold'
-                >
+                <Typography variant='h5' className='font-semibold'>
                   Kartu Pelatih
                 </Typography>
 
@@ -72,45 +62,51 @@ const Preview = ({ instructorId }: PreviewProps) => {
                 >
                   Pratinjau
                 </span>
-
               </div>
 
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
+              <Typography variant='body2' color='text.secondary'>
                 Pratinjau kartu penugasan pelatih
               </Typography>
-
             </div>
-
           </div>
-
         </div>
       </Grid>
 
-      {/* =====================================================
-          CARD PREVIEW
-      ====================================================== */}
+      {error ? (
+        <Grid size={{ xs: 12 }}>
+          <Alert severity='error'>{error}</Alert>
+        </Grid>
+      ) : null}
 
-      <Grid size={{ xs: 12, md: 9 }}>
-        <PreviewCard
-          instructorId={instructorId}
-        />
-      </Grid>
+      {loading && !cardData ? (
+        <Grid size={{ xs: 12 }}>
+          <div className='flex items-center justify-center py-16'>
+            <CircularProgress />
+          </div>
+        </Grid>
+      ) : (
+        <>
+          {/* CARD PREVIEW */}
+          <Grid size={{ xs: 12, md: 9 }}>
+            <PreviewCard
+              instructorId={instructorId}
+              cardData={cardData}
+              loading={loading}
+            />
+          </Grid>
 
-      {/* =====================================================
-          ACTIONS
-      ====================================================== */}
-
-      <Grid size={{ xs: 12, md: 3 }}>
-        <PreviewActions
-          instructorId={instructorId}
-          onPrint={handlePrint}
-          onDownload={handleDownload}
-        />
-      </Grid>
-
+          {/* ACTIONS */}
+          <Grid size={{ xs: 12, md: 3 }}>
+            <PreviewActions
+              instructorId={instructorId}
+              cardData={cardData}
+              onPrint={handlePrint}
+              onDownload={handleDownload}
+              onRefresh={() => void refetch()}
+            />
+          </Grid>
+        </>
+      )}
     </Grid>
   )
 }

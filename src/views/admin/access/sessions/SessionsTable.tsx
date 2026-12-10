@@ -1,7 +1,7 @@
 'use client'
 
 // React Imports
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -127,7 +127,6 @@ const DebouncedInput = ({
 
 const SessionsTable = ({
                          data,
-                         onDataChange,
                          onTerminate
                        }: Props) => {
   const [rowSelection, setRowSelection] =
@@ -148,17 +147,8 @@ const SessionsTable = ({
   const [drawerOpen, setDrawerOpen] =
     useState(false)
 
-  /**
-   * Track which IP addresses are currently visible.
-   *
-   * Example:
-   * {
-   *   1: true,
-   *   4: false
-   * }
-   */
   const [visibleIps, setVisibleIps] =
-    useState<Record<number, boolean>>({})
+    useState<Record<string, boolean>>({})
 
   // ---------------------------------------------------------------------------
   // Filtered Data
@@ -192,34 +182,42 @@ const SessionsTable = ({
   // Handlers
   // ---------------------------------------------------------------------------
 
-  const handleViewSession = (
-    session: SessionType
-  ) => {
-    setSelectedSession(session)
-    setDrawerOpen(true)
-  }
+  const handleViewSession = useCallback(
+    (session: SessionType) => {
+      setSelectedSession(session)
+      setDrawerOpen(true)
+    },
+    []
+  )
 
-  const handleTerminate = (
-    session: SessionType
-  ) => {
-    onTerminate(session)
+  const handleTerminate = useCallback(
+    (session: SessionType) => {
+      onTerminate(session)
 
-    if (
-      selectedSession?.id === session.id
-    ) {
-      setDrawerOpen(false)
-      setSelectedSession(null)
-    }
-  }
+      setSelectedSession(prev => {
+        if (prev?.id === session.id) {
+          setDrawerOpen(false)
 
-  const toggleIpVisibility = (
-    sessionId: number
-  ) => {
-    setVisibleIps(prev => ({
-      ...prev,
-      [sessionId]: !prev[sessionId]
-    }))
-  }
+          return null
+        }
+
+        return prev
+      })
+    },
+    [onTerminate]
+  )
+
+  const toggleIpVisibility = useCallback(
+    (sessionId: string | number) => {
+      const key = String(sessionId)
+
+      setVisibleIps(prev => ({
+        ...prev,
+        [key]: !prev[key]
+      }))
+    },
+    []
+  )
 
   // ---------------------------------------------------------------------------
   // Columns
@@ -375,7 +373,7 @@ const SessionsTable = ({
 
             const isVisible =
               Boolean(
-                visibleIps[session.id]
+                visibleIps[String(session.id)]
               )
 
             return (
@@ -651,7 +649,9 @@ const SessionsTable = ({
       )
     ],
     [
-      selectedSession,
+      handleTerminate,
+      handleViewSession,
+      toggleIpVisibility,
       visibleIps
     ]
   )
@@ -664,6 +664,7 @@ const SessionsTable = ({
     useReactTable({
       data: filteredData,
       columns,
+      getRowId: row => String(row.id),
 
       filterFns: {
         fuzzy: fuzzyFilter

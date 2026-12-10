@@ -1,77 +1,33 @@
-// React Imports
-import type { ReactElement } from 'react'
+'use client'
 
-// MUI Imports
 import Card from '@mui/material/Card'
 import CardHeader from '@mui/material/CardHeader'
 import Typography from '@mui/material/Typography'
+import Alert from '@mui/material/Alert'
+import Skeleton from '@mui/material/Skeleton'
+import Chip from '@mui/material/Chip'
 
-// Style Imports
+import { useRecentDevices } from '@/hooks/profile/useRecentDevices'
+import { getDeviceIconClass } from '@/utils/devices'
 import tableStyles from '@core/styles/table.module.css'
 
-type RecentDeviceData = {
-  browserIcon: ReactElement
-  browserName: string
-  device: string
-  location: string
-  activity: string
-}
-
-const recentDeviceData: RecentDeviceData[] = [
-  {
-    browserName: 'Chrome di Windows',
-    browserIcon: (
-      <i className='tabler-brand-windows text-[22px] text-info' />
-    ),
-    device: 'Acer Nitro 5',
-    location: 'Banjarmasin',
-    activity: 'Hari ini, 18:02'
-  },
-  {
-    browserName: 'Chrome di Android',
-    browserIcon: (
-      <i className='tabler-brand-android text-[22px] text-success' />
-    ),
-    device: 'Samsung Galaxy',
-    location: 'Banjarmasin',
-    activity: 'Kemarin, 21:14'
-  },
-  {
-    browserName: 'Safari di iPhone',
-    browserIcon: (
-      <i className='tabler-device-mobile text-[22px] text-error' />
-    ),
-    device: 'iPhone',
-    location: 'Banjarbaru',
-    activity: '28 Sep 2026, 10:32'
-  },
-  {
-    browserName: 'Chrome di macOS',
-    browserIcon: (
-      <i className='tabler-brand-apple text-[22px] text-secondary' />
-    ),
-    device: 'MacBook',
-    location: 'Banjarbaru',
-    activity: '25 Sep 2026, 19:48'
-  },
-  {
-    browserName: 'Chrome di Android',
-    browserIcon: (
-      <i className='tabler-brand-android text-[22px] text-success' />
-    ),
-    device: 'Google Pixel',
-    location: 'Banjarmasin',
-    activity: '22 Sep 2026, 08:17'
-  }
-]
-
 const RecentDevicesTable = () => {
+  const { devices, isLoading, error } = useRecentDevices()
+
   return (
     <Card>
       <CardHeader
         title='Perangkat Terbaru'
         subheader='Perangkat yang baru-baru ini digunakan untuk mengakses akun Anda.'
       />
+
+      {error && (
+        <div className='px-6 pb-4'>
+          <Alert severity='error' variant='outlined'>
+            {error}
+          </Alert>
+        </div>
+      )}
 
       <div className='overflow-x-auto'>
         <table className={tableStyles.table}>
@@ -85,41 +41,57 @@ const RecentDevicesTable = () => {
           </thead>
 
           <tbody>
-          {recentDeviceData.map(
-            (device, index) => (
+          {isLoading ? (
+            Array.from({ length: 3 }).map((_, index) => (
               <tr key={index}>
                 <td>
+                  <Skeleton variant='text' width={150} />
+                </td>
+                <td>
+                  <Skeleton variant='text' width={130} />
+                </td>
+                <td>
+                  <Skeleton variant='text' width={110} />
+                </td>
+                <td>
+                  <Skeleton variant='text' width={120} />
+                </td>
+              </tr>
+            ))
+          ) : devices.length === 0 ? (
+            <tr>
+              <td colSpan={4}>
+                <Typography variant='body2' color='text.secondary' className='py-4 text-center'>
+                  Belum ada riwayat perangkat tercatat.
+                </Typography>
+              </td>
+            </tr>
+          ) : (
+            devices.map(item => (
+              <tr key={item.id}>
+                <td>
                   <div className='flex items-center gap-2.5'>
-                    {device.browserIcon}
-
-                    <Typography
-                      className='font-medium'
-                      color='text.primary'
-                    >
-                      {device.browserName}
+                    <i className={`${getDeviceIconClass(item.deviceType, item.osName)} text-[22px]`} />
+                    <Typography className='font-medium' color='text.primary'>
+                      {item.browserName}
                     </Typography>
+                    {item.isCurrent && <Chip size='small' variant='tonal' color='primary' label='Sesi Ini' />}
                   </div>
                 </td>
 
                 <td>
-                  <Typography>
-                    {device.device}
-                  </Typography>
+                  <Typography>{item.deviceName}</Typography>
                 </td>
 
                 <td>
-                  <Typography>
-                    {device.location}
-                  </Typography>
+                  <Typography>{item.location}</Typography>
                 </td>
 
                 <td>
-                  <Typography>
-                    {device.activity}
-                  </Typography>
+                  <Typography>{item.activity}</Typography>
                 </td>
               </tr>
-            )
+            ))
           )}
           </tbody>
         </table>

@@ -1,39 +1,34 @@
 'use client'
 
-// React Imports
-import { useMemo, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
+import type { RefObject } from 'react'
 
-// MUI Imports
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import Dialog from '@mui/material/Dialog'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
+import Skeleton from '@mui/material/Skeleton'
 import TextField from '@mui/material/TextField'
+import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
-// Third-party Imports
 import classnames from 'classnames'
-import PerfectScrollbar from 'react-perfect-scrollbar'
 
-// Type Imports
-import type { ThemeColor } from '@core/types'
-import type { ChatDataType, StatusObjType } from '@/types/apps/chatTypes'
-import type { AppDispatch } from '@/redux-store'
-
-// Slice Imports
-import { addNewChat } from '@/redux-store/slices/chat'
-
-// Component Imports
 import CustomAvatar from '@core/components/mui/Avatar'
-import UserProfileLeft from './UserProfileLeft'
 import AvatarWithBadge from './AvatarWithBadge'
-
-// Util Imports
 import { getInitials } from '@/utils/getInitials'
-import { formatDateToMonthShort } from './utils'
+import type {
+  ChatContactItem,
+  ChatRoomSummary,
+  ChatWorkspacePayload
+} from '@/services/chat/chat.service'
+import type { StatusObjType } from '@/types/apps/chatTypes'
 
 export const statusObj: StatusObjType = {
   busy: 'error',
@@ -42,409 +37,317 @@ export const statusObj: StatusObjType = {
   offline: 'secondary'
 }
 
-type ConversationType = 'direct' | 'group'
-
-type Conversation = ChatDataType['chats'][number]
+type FilterTab = 'ALL' | 'DIRECT' | 'TRAINING_GROUP' | 'UNREAD'
 
 type Props = {
-  chatStore: ChatDataType
-  getActiveUserData: (id: number) => void
-  dispatch: AppDispatch
+  workspace: ChatWorkspacePayload | null
+  loadingWorkspace: boolean
+  activeRoomId: string | null
+  contacts: ChatContactItem[]
+  loadingContacts: boolean
   backdropOpen: boolean
   setBackdropOpen: (value: boolean) => void
   sidebarOpen: boolean
   setSidebarOpen: (value: boolean) => void
-  isBelowLgScreen: boolean
   isBelowMdScreen: boolean
   isBelowSmScreen: boolean
   messageInputRef: RefObject<HTMLDivElement>
-  onSelectConversation?: (chatId: number, type: ConversationType) => void
+  onSelectRoom: (roomId: string) => void
+  onSearchContacts: (query: string) => Promise<void>
+  onOpenDirectChat: (targetUserId: string) => Promise<string>
+  onOpenTrainingGroup: (trainingId: string) => Promise<string>
+  onRefresh: () => void
 }
 
-type RenderChatProps = {
-  chatStore: ChatDataType
-  conversations: Conversation[]
-  getActiveUserData: (id: number) => void
-  onSelectConversation?: (chatId: number, type: ConversationType) => void
-  setSidebarOpen: (value: boolean) => void
-  backdropOpen: boolean
-  setBackdropOpen: (value: boolean) => void
-  isBelowMdScreen: boolean
-  activeConversationId: number | null
-  searchValue: string
-}
+const formatRoomTime = (iso?: string | null) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
 
-const getConversationType = (chat: Conversation): ConversationType =>
-  chat.type === 'group' ? 'group' : 'direct'
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diffDays = Math.round((todayStart - targetStart) / (24 * 60 * 60 * 1000))
 
-const getLastMessage = (chat: Conversation) =>
-  chat.chat.length > 0 ? chat.chat[chat.chat.length - 1] : null
-
-const getConversationName = (
-  chat: Conversation,
-  contacts: ChatDataType['contacts']
-) => {
-  if (getConversationType(chat) === 'group') {
-    return chat.name || chat.trainingName || 'Grup Pelatihan'
+  if (diffDays === 0) {
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
   }
-
-  return (
-    contacts.find(contact => contact.id === chat.userId)?.fullName ||
-    'Pengguna'
-  )
-}
-
-const getContact = (
-  chat: Conversation,
-  contacts: ChatDataType['contacts']
-) => contacts.find(contact => contact.id === chat.userId)
-
-const getGroupMemberCount = (chat: Conversation) =>
-  chat.participantIds?.length ?? 0
-
-const getSenderName = (
-  chat: Conversation,
-  chatStore: ChatDataType
-) => {
-  const lastMessage = getLastMessage(chat)
-
-  if (!lastMessage) return ''
-
-  if (lastMessage.senderId === chatStore.profileUser.id) {
-    return 'Anda'
+  if (diffDays === 1) {
+    return 'Kemarin'
   }
-
-  const sender = chatStore.contacts.find(
-    contact => contact.id === lastMessage.senderId
-  )
-
-  return sender?.fullName || 'Anggota'
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
 }
 
-const getMessagePreview = (
-  chat: Conversation,
-  chatStore: ChatDataType
-) => {
-  const lastMessage = getLastMessage(chat)
-
-  if (!lastMessage) {
-    return getConversationType(chat) === 'group'
-      ? 'Mulai percakapan dengan anggota grup'
-      : getContact(chat, chatStore.contacts)?.role || 'Belum ada pesan'
-  }
-
-  if (getConversationType(chat) === 'group') {
-    return `${getSenderName(chat, chatStore)}: ${lastMessage.message}`
-  }
-
-  return lastMessage.message
-}
-
-const getMessageTimestamp = (chat: Conversation) => {
-  const lastMessage = getLastMessage(chat)
-
-  if (!lastMessage) return 0
-
-  const timestamp = new Date(lastMessage.time).getTime()
-
-  return Number.isNaN(timestamp) ? 0 : timestamp
-}
-
-// Conversation item
-const ConversationItem = ({
-  chat,
-  chatStore,
+const RoomListItem = memo(function RoomListItem({
+  room,
   active,
   onClick
 }: {
-  chat: Conversation
-  chatStore: ChatDataType
+  room: ChatRoomSummary
   active: boolean
   onClick: () => void
-}) => {
-  const isGroup = getConversationType(chat) === 'group'
-  const contact = getContact(chat, chatStore.contacts)
-  const name = getConversationName(chat, chatStore.contacts)
-  const lastMessage = getLastMessage(chat)
-  const memberCount = getGroupMemberCount(chat)
+}) {
+  const isGroup = room.type === 'TRAINING_GROUP'
+  const previewText = room.lastMessagePreview
+    ? isGroup && room.lastMessageSenderName
+      ? `${room.lastMessageSenderName}: ${room.lastMessagePreview}`
+      : room.lastMessagePreview
+    : isGroup
+      ? 'Diskusi grup pelatihan'
+      : room.peerUser?.roleLabel || 'Belum ada pesan'
 
   return (
-    <li
-      onClick={onClick}
-      className={classnames(
-        'group flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 transition-all duration-200',
-        {
-          'bg-primary text-white shadow-lg shadow-primary/20': active,
-          'hover:bg-actionHover': !active
-        }
-      )}
-    >
-      {isGroup ? (
-        <Box
-          className={classnames(
-            'relative flex shrink-0 items-center justify-center rounded-full',
-            active ? 'bg-white/20' : 'bg-primary/10'
-          )}
-          sx={{ width: 46, height: 46 }}
-        >
-          <i
-            className='tabler-users-group text-2xl'
-            style={{
-              color: active
-                ? '#fff'
-                : 'var(--mui-palette-primary-main)'
-            }}
+    <li>
+      <button
+        type='button'
+        onClick={onClick}
+        className={classnames(
+          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150',
+          {
+            'bg-primary/10 ring-1 ring-primary/25': active,
+            'hover:bg-actionHover': !active
+          }
+        )}
+      >
+        {isGroup ? (
+          <Box
+            className='relative flex shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary'
+            sx={{ width: 44, height: 44 }}
+          >
+            <i className='tabler-users-group text-xl' />
+          </Box>
+        ) : (
+          <AvatarWithBadge
+            src={room.avatarUrl ?? undefined}
+            isChatActive={active}
+            alt={room.title}
+            badgeColor='success'
+            color='primary'
+            className='bs-[44px] is-[44px]'
           />
+        )}
 
-          {chat.unseenMsgs > 0 && (
-            <Box
-              className='absolute -right-1 -top-1 flex items-center justify-center rounded-full bg-error text-white'
-              sx={{
-                minWidth: 19,
-                height: 19,
-                px: 0.5,
-                fontSize: 10,
-                fontWeight: 700,
-                border: '2px solid var(--mui-palette-background-paper)'
-              }}
+        <div className='min-w-0 flex-1'>
+          <div className='flex items-center justify-between gap-2'>
+            <Typography
+              variant='body2'
+              color={active ? 'primary.main' : 'text.primary'}
+              className='truncate font-semibold'
             >
-              {chat.unseenMsgs > 99 ? '99+' : chat.unseenMsgs}
-            </Box>
-          )}
-        </Box>
-      ) : contact ? (
-        <AvatarWithBadge
-          src={contact.avatar}
-          isChatActive={active}
-          alt={contact.fullName}
-          badgeColor={statusObj[contact.status]}
-          color={contact.avatarColor}
-        />
-      ) : (
-        <CustomAvatar skin='light' color='secondary'>
-          {getInitials(name)}
-        </CustomAvatar>
-      )}
-
-      <div className='min-w-0 flex-1'>
-        <div className='flex items-center justify-between gap-2'>
-          <Typography
-            variant='body1'
-            color={active ? 'inherit' : 'text.primary'}
-            className='truncate font-medium'
-          >
-            {name}
-          </Typography>
-
-          <Typography
-            variant='caption'
-            color={active ? 'inherit' : 'text.disabled'}
-            className='shrink-0'
-          >
-            {lastMessage
-              ? formatDateToMonthShort(lastMessage.time)
-              : ''}
-          </Typography>
-        </div>
-
-        {isGroup && (
-          <div className='mt-0.5 flex min-w-0 items-center gap-1'>
-            <i
-              className={`tabler-users text-xs ${
-  active ? 'text-white/80' : 'text-textSecondary'
-}`}
-            />
+              {room.title}
+            </Typography>
 
             <Typography
               variant='caption'
-              color={active ? 'inherit' : 'text.secondary'}
-              className='shrink-0'
+              color={room.unreadCount > 0 ? 'primary.main' : 'text.disabled'}
+              className='shrink-0 font-medium'
             >
-              {memberCount} anggota
+              {formatRoomTime(room.lastMessageAt)}
+            </Typography>
+          </div>
+
+          <div className='mt-0.5 flex items-center justify-between gap-2'>
+            <Typography variant='caption' color='text.secondary' className='truncate block'>
+              {previewText}
             </Typography>
 
-            {chat.trainingName && (
-              <>
-                <span className={active ? 'text-white/60' : 'text-textDisabled'}>
-                  ·
-                </span>
-
-                <Typography
-                  variant='caption'
-                  color={active ? 'inherit' : 'text.secondary'}
-                  className='truncate'
-                >
-                  {chat.trainingName}
-                </Typography>
-              </>
+            {room.unreadCount > 0 && (
+              <Box
+                className='flex shrink-0 items-center justify-center rounded-full bg-primary text-white'
+                sx={{
+                  minWidth: 19,
+                  height: 19,
+                  px: 0.6,
+                  fontSize: '0.68rem',
+                  fontWeight: 700
+                }}
+              >
+                {room.unreadCount > 99 ? '99+' : room.unreadCount}
+              </Box>
             )}
           </div>
-        )}
 
-        <Typography
-          variant='body2'
-          color={active ? 'inherit' : 'text.secondary'}
-          className='mt-0.5 truncate'
-          sx={{ opacity: active ? 0.9 : 0.85 }}
-        >
-          {getMessagePreview(chat, chatStore)}
-        </Typography>
-      </div>
-
-      {chat.unseenMsgs > 0 && !isGroup && (
-        <Box
-          className='flex shrink-0 items-center justify-center rounded-full bg-error text-white'
-          sx={{
-            minWidth: 20,
-            height: 20,
-            px: 0.75,
-            fontSize: 10,
-            fontWeight: 700
-          }}
-        >
-          {chat.unseenMsgs > 99 ? '99+' : chat.unseenMsgs}
-        </Box>
-      )}
+          <div className='mt-1 flex items-center gap-1.5'>
+            <Chip
+              size='small'
+              variant='tonal'
+              color={isGroup ? 'info' : 'secondary'}
+              label={
+                isGroup
+                  ? `Grup · ${room.memberCount} anggota`
+                  : room.peerUser?.roleLabel || 'Personal'
+              }
+              sx={{ height: 18, fontSize: '0.65rem', '& .MuiChip-label': { px: 1 } }}
+            />
+            {isGroup && room.trainingCode && (
+              <Typography variant='caption' color='text.disabled' className='truncate'>
+                {room.trainingCode}
+              </Typography>
+            )}
+          </div>
+        </div>
+      </button>
     </li>
   )
-}
-
-// Scroll wrapper
-const ScrollWrapper = ({
-  children,
-  isBelowLgScreen
-}: {
-  children: ReactNode
-  isBelowLgScreen: boolean
-}) => {
-  if (isBelowLgScreen) {
-    return (
-      <div className='bs-full overflow-y-auto overflow-x-hidden'>
-        {children}
-      </div>
-    )
-  }
-
-  return (
-    <PerfectScrollbar options={{ wheelPropagation: false }}>
-      {children}
-    </PerfectScrollbar>
-  )
-}
+})
 
 const SidebarLeft = (props: Props) => {
   const {
-    chatStore,
-    getActiveUserData,
-    dispatch,
+    workspace,
+    loadingWorkspace,
+    activeRoomId,
+    contacts,
+    loadingContacts,
     backdropOpen,
     setBackdropOpen,
     sidebarOpen,
     setSidebarOpen,
-    isBelowLgScreen,
     isBelowMdScreen,
     isBelowSmScreen,
     messageInputRef,
-    onSelectConversation
+    onSelectRoom,
+    onSearchContacts,
+    onOpenDirectChat,
+    onOpenTrainingGroup,
+    onRefresh
   } = props
 
-  const [userSidebar, setUserSidebar] = useState(false)
   const [searchValue, setSearchValue] = useState('')
+  const [activeTab, setActiveTab] = useState<FilterTab>('ALL')
+  const [newChatOpen, setNewChatOpen] = useState(false)
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false)
+  const [contactSearch, setContactSearch] = useState('')
+  const [trainingSearch, setTrainingSearch] = useState('')
+  const [openingId, setOpeningId] = useState<string | null>(null)
 
-  const conversations = useMemo(
-    () => chatStore.chats || [],
-    [chatStore.chats]
-  )
+  const rooms = useMemo(() => workspace?.rooms ?? [], [workspace?.rooms])
+  const trainings = useMemo(() => workspace?.trainings ?? [], [workspace?.trainings])
 
-  const activeConversationId = useMemo(() => {
-    const activeChat = (
-      chatStore as ChatDataType & {
-        activeChat?: Conversation
-      }
-    ).activeChat
+  // Lazy load contacts only when dialog opens or contact search changes
+  useEffect(() => {
+    if (!newChatOpen) return
+    const timer = window.setTimeout(() => {
+      void onSearchContacts(contactSearch)
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [newChatOpen, contactSearch, onSearchContacts])
 
-    if (activeChat?.id != null) return activeChat.id
+  // Lazy load quick contacts only while user types in sidebar search
+  useEffect(() => {
+    const q = searchValue.trim()
+    if (q.length < 2) return
+    const timer = window.setTimeout(() => {
+      void onSearchContacts(q)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchValue, onSearchContacts])
 
-    const activeUserId = chatStore.activeUser?.id
+  const filteredRooms = useMemo(() => {
+    const q = searchValue.trim().toLowerCase()
 
-    if (activeUserId == null) return null
+    return rooms.filter(room => {
+      if (activeTab === 'DIRECT' && room.type !== 'DIRECT') return false
+      if (activeTab === 'TRAINING_GROUP' && room.type !== 'TRAINING_GROUP') return false
+      if (activeTab === 'UNREAD' && room.unreadCount <= 0) return false
 
-    return (
-      conversations.find(
-        chat =>
-          getConversationType(chat) === 'direct' &&
-          chat.userId === activeUserId
-      )?.id ?? null
-    )
-  }, [chatStore, conversations])
+      if (!q) return true
 
-  const filteredConversations = useMemo(() => {
-    const query = searchValue.trim().toLowerCase()
-
-    return [...conversations]
-      .filter(chat => {
-        const name = getConversationName(
-          chat,
-          chatStore.contacts
-        ).toLowerCase()
-
-        const preview = getMessagePreview(
-          chat,
-          chatStore
-        ).toLowerCase()
-
-        return !query || name.includes(query) || preview.includes(query)
-      })
-      .sort((a, b) => {
-        return getMessageTimestamp(b) - getMessageTimestamp(a)
-      })
-  }, [conversations, chatStore, searchValue])
+      return [
+        room.title,
+        room.trainingCode ?? '',
+        room.trainingTitle ?? '',
+        room.peerUser?.roleLabel ?? '',
+        room.peerUser?.email ?? '',
+        room.lastMessagePreview ?? ''
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    })
+  }, [rooms, activeTab, searchValue])
 
   const matchingContacts = useMemo(() => {
-    const query = searchValue.trim().toLowerCase()
+    const q = searchValue.trim().toLowerCase()
+    if (q.length < 2) return []
 
-    if (!query) return []
-
-    return chatStore.contacts
-      .filter(contact =>
-        contact.fullName.toLowerCase().includes(query)
+    return contacts
+      .filter(c =>
+        [c.fullName, c.email ?? '', c.roleLabel, c.subtitle]
+          .join(' ')
+          .toLowerCase()
+          .includes(q)
       )
       .slice(0, 5)
-  }, [chatStore.contacts, searchValue])
+  }, [contacts, searchValue])
 
-  const handleSelectConversation = (chat: Conversation) => {
-    const type = getConversationType(chat)
+  const dialogTrainings = useMemo(() => {
+    const q = trainingSearch.trim().toLowerCase()
+    if (!q) return trainings
 
-    if (onSelectConversation) {
-      onSelectConversation(chat.id, type)
-    } else if (type === 'direct') {
-      getActiveUserData(chat.userId)
-    }
+    return trainings.filter(t =>
+      [t.title, t.code, t.status].join(' ').toLowerCase().includes(q)
+    )
+  }, [trainings, trainingSearch])
 
-    if (isBelowMdScreen) {
-      setSidebarOpen(false)
-    }
-
-    if (isBelowMdScreen && backdropOpen) {
-      setBackdropOpen(false)
-    }
-  }
-
-  const handleSelectContact = (contactId: number) => {
-    dispatch(addNewChat({ id: contactId }))
-    getActiveUserData(contactId)
-    setSearchValue('')
+  const handleSelectRoom = (roomId: string) => {
+    onSelectRoom(roomId)
 
     if (isBelowMdScreen) {
       setSidebarOpen(false)
+      if (backdropOpen) setBackdropOpen(false)
     }
-
-    setBackdropOpen(false)
 
     requestAnimationFrame(() => {
       messageInputRef.current?.focus()
     })
   }
+
+  const handleStartDirectChat = async (contact: ChatContactItem) => {
+    try {
+      setOpeningId(contact.userId)
+      await onOpenDirectChat(contact.userId)
+      setSearchValue('')
+      setNewChatOpen(false)
+
+      if (isBelowMdScreen) {
+        setSidebarOpen(false)
+        setBackdropOpen(false)
+      }
+
+      requestAnimationFrame(() => {
+        messageInputRef.current?.focus()
+      })
+    } finally {
+      setOpeningId(null)
+    }
+  }
+
+  const handleOpenGroup = async (trainingId: string) => {
+    try {
+      setOpeningId(trainingId)
+      await onOpenTrainingGroup(trainingId)
+      setGroupDialogOpen(false)
+
+      if (isBelowMdScreen) {
+        setSidebarOpen(false)
+        setBackdropOpen(false)
+      }
+
+      requestAnimationFrame(() => {
+        messageInputRef.current?.focus()
+      })
+    } finally {
+      setOpeningId(null)
+    }
+  }
+
+  const currentUser = workspace?.currentUser
+  const filterTabs: Array<{ key: FilterTab; label: string }> = [
+    { key: 'ALL', label: 'Semua' },
+    { key: 'DIRECT', label: 'Personal' },
+    { key: 'TRAINING_GROUP', label: 'Grup' },
+    { key: 'UNREAD', label: 'Belum Dibaca' }
+  ]
 
   return (
     <>
@@ -464,42 +367,58 @@ const SidebarLeft = (props: Props) => {
           '& .MuiDrawer-paper': {
             overflow: 'hidden',
             boxShadow: 'none',
-            width: isBelowSmScreen ? '100%' : '370px',
+            width: isBelowSmScreen ? '100%' : '350px',
             position: !isBelowMdScreen ? 'static' : 'absolute',
             bgcolor: 'background.paper',
-            borderRight: '1px solid var(--mui-palette-divider)'
+            borderRight: '1px solid var(--mui-palette-divider)',
+            display: 'flex',
+            flexDirection: 'column'
           }
         }}
       >
-        {/* Profile header */}
-        <div className='flex items-center gap-3 border-be px-5 py-4'>
+        {/* Fixed Header (72px) */}
+        <div className='flex bs-[72px] shrink-0 items-center gap-3 border-be px-4'>
           <AvatarWithBadge
-            alt={chatStore.profileUser.fullName}
-            src={chatStore.profileUser.avatar}
-            badgeColor={statusObj[chatStore.profileUser.status]}
-            onClick={() => setUserSidebar(true)}
+            alt={currentUser?.fullName || 'Pengguna'}
+            src={currentUser?.avatarUrl ?? undefined}
+            badgeColor='success'
+            color='primary'
           />
 
           <div className='min-w-0 flex-1'>
-            <Typography variant='subtitle1' className='truncate font-semibold'>
-              Pesan
+            <Typography variant='subtitle2' className='truncate font-semibold'>
+              {currentUser?.fullName || 'Pesan & Grup'}
             </Typography>
-
-            <Typography variant='caption' color='text.secondary'>
-              Chat dan grup pelatihan
+            <Typography variant='caption' color='text.secondary' className='truncate block'>
+              {currentUser?.roleLabel || 'Komunikasi Pelatihan'}
             </Typography>
           </div>
 
-          <IconButton
-            size='small'
-            aria-label='Percakapan baru'
-            onClick={() => {
-              setSearchValue('')
-              messageInputRef.current?.focus()
-            }}
-          >
-            <i className='tabler-edit text-xl' />
-          </IconButton>
+          <Tooltip title='Chat Pribadi Baru'>
+            <IconButton
+              size='small'
+              aria-label='Chat pribadi baru'
+              onClick={() => setNewChatOpen(true)}
+            >
+              <i className='tabler-message-plus text-xl' />
+            </IconButton>
+          </Tooltip>
+
+          <Tooltip title='Grup Pelatihan'>
+            <IconButton
+              size='small'
+              aria-label='Grup pelatihan'
+              onClick={() => setGroupDialogOpen(true)}
+            >
+              <i className='tabler-users-group text-xl' />
+            </IconButton>
+          </Tooltip>
+
+          <Tooltip title='Sinkronkan'>
+            <IconButton size='small' aria-label='Segarkan percakapan' onClick={onRefresh}>
+              <i className='tabler-refresh text-xl' />
+            </IconButton>
+          </Tooltip>
 
           {isBelowMdScreen && (
             <IconButton
@@ -514,19 +433,19 @@ const SidebarLeft = (props: Props) => {
           )}
         </div>
 
-        {/* Search */}
-        <div className='border-be px-4 py-3'>
+        {/* Stable Search & Filter Chips */}
+        <div className='shrink-0 border-be px-4 py-3 flex flex-col gap-2.5'>
           <TextField
             fullWidth
             size='small'
             value={searchValue}
             onChange={event => setSearchValue(event.target.value)}
-            placeholder='Cari kontak atau grup...'
+            placeholder='Cari percakapan atau pengguna...'
             slotProps={{
               input: {
                 startAdornment: (
                   <InputAdornment position='start'>
-                    <i className='tabler-search text-lg' />
+                    <i className='tabler-search text-lg text-textSecondary' />
                   </InputAdornment>
                 ),
                 endAdornment: searchValue ? (
@@ -545,99 +464,277 @@ const SidebarLeft = (props: Props) => {
             }}
           />
 
-          {searchValue.trim() && (
-            <div className='mt-2 flex flex-col gap-1'>
-              {matchingContacts.map(contact => (
-                <button
-                  key={`contact-${contact.id}`}
-                  type='button'
-                  onClick={() => handleSelectContact(contact.id)}
-                  className='flex items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-actionHover'
-                >
-                  {contact.avatar ? (
-                    <Avatar
-                      src={contact.avatar}
-                      alt={contact.fullName}
-                      sx={{ width: 36, height: 36 }}
-                    />
-                  ) : (
-                    <CustomAvatar
-                      skin='light'
-                      color={(contact.avatarColor || 'secondary') as ThemeColor}
-                      size={36}
+          <div className='flex items-center gap-1.5 overflow-x-auto no-scrollbar'>
+            {filterTabs.map(tab => {
+              const selected = activeTab === tab.key
+              return (
+                <Chip
+                  key={tab.key}
+                  size='small'
+                  clickable
+                  label={tab.label}
+                  color={selected ? 'primary' : 'default'}
+                  variant={selected ? 'filled' : 'tonal'}
+                  onClick={() => setActiveTab(tab.key)}
+                  sx={{ fontWeight: selected ? 600 : 500, fontSize: '0.72rem' }}
+                />
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Scrollable Room & Contact List */}
+        <div className='min-h-0 flex-1 overflow-y-auto px-2.5 py-2'>
+          {loadingWorkspace && rooms.length === 0 ? (
+            <div className='flex flex-col gap-2 p-2'>
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className='flex items-center gap-3 py-1.5'>
+                  <Skeleton variant='circular' width={44} height={44} />
+                  <div className='flex-1'>
+                    <Skeleton variant='text' width='65%' height={18} />
+                    <Skeleton variant='text' width='85%' height={14} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              {matchingContacts.length > 0 && (
+                <div className='mb-3'>
+                  <Typography
+                    variant='caption'
+                    color='text.disabled'
+                    className='px-2.5 pb-1 block uppercase font-semibold'
+                  >
+                    Kontak Baru
+                  </Typography>
+                  <div className='flex flex-col gap-0.5'>
+                    {matchingContacts.map(contact => (
+                      <button
+                        key={`quick-contact-${contact.userId}`}
+                        type='button'
+                        disabled={openingId === contact.userId}
+                        onClick={() => void handleStartDirectChat(contact)}
+                        className='flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-actionHover'
+                      >
+                        {contact.avatarUrl ? (
+                          <Avatar
+                            src={contact.avatarUrl}
+                            alt={contact.fullName}
+                            sx={{ width: 36, height: 36 }}
+                          />
+                        ) : (
+                          <CustomAvatar skin='light' color='primary' size={36}>
+                            {getInitials(contact.fullName)}
+                          </CustomAvatar>
+                        )}
+                        <div className='min-w-0 flex-1'>
+                          <Typography variant='body2' className='truncate font-medium'>
+                            {contact.fullName}
+                          </Typography>
+                          <Typography variant='caption' color='text.secondary' className='truncate block'>
+                            {contact.roleLabel}
+                          </Typography>
+                        </div>
+                        <i className='tabler-message-plus text-lg text-primary' />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <ul className='flex flex-col gap-1 list-none m-0 p-0'>
+                {filteredRooms.map(room => (
+                  <RoomListItem
+                    key={room.id}
+                    room={room}
+                    active={activeRoomId === room.id}
+                    onClick={() => handleSelectRoom(room.id)}
+                  />
+                ))}
+              </ul>
+
+              {filteredRooms.length === 0 && matchingContacts.length === 0 && (
+                <div className='flex flex-col items-center px-4 py-12 text-center'>
+                  <div className='mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-actionHover'>
+                    <i className='tabler-message-circle-search text-2xl text-textSecondary' />
+                  </div>
+
+                  <Typography variant='subtitle2' className='font-semibold'>
+                    {searchValue.trim()
+                      ? 'Percakapan tidak ditemukan'
+                      : 'Belum ada percakapan'}
+                  </Typography>
+
+                  <Typography variant='caption' color='text.secondary' className='mt-1'>
+                    {searchValue.trim()
+                      ? 'Coba nama pengguna atau pelatihan lain.'
+                      : 'Mulai chat pribadi atau buka grup pelatihan Anda.'}
+                  </Typography>
+
+                  <div className='mt-4 flex flex-wrap justify-center gap-2'>
+                    <Button
+                      size='small'
+                      variant='contained'
+                      startIcon={<i className='tabler-message-plus' />}
+                      onClick={() => setNewChatOpen(true)}
                     >
+                      Chat Baru
+                    </Button>
+                    <Button
+                      size='small'
+                      variant='tonal'
+                      startIcon={<i className='tabler-users-group' />}
+                      onClick={() => setGroupDialogOpen(true)}
+                    >
+                      Grup Pelatihan
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </Drawer>
+
+      {/* Dialog Mulai Chat Pribadi */}
+      <Dialog open={newChatOpen} onClose={() => setNewChatOpen(false)} fullWidth maxWidth='xs'>
+        <DialogTitle className='flex items-center justify-between'>
+          <span>Mulai Percakapan Baru</span>
+          <IconButton size='small' onClick={() => setNewChatOpen(false)}>
+            <i className='tabler-x' />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <TextField
+            fullWidth
+            size='small'
+            value={contactSearch}
+            onChange={e => setContactSearch(e.target.value)}
+            placeholder='Cari nama atau email pengguna...'
+            className='mb-3'
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position='start'>
+                    <i className='tabler-search text-lg' />
+                  </InputAdornment>
+                )
+              }
+            }}
+          />
+
+          <div className='flex max-h-[360px] flex-col gap-1 overflow-y-auto'>
+            {loadingContacts ? (
+              Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} variant='rounded' height={52} className='mb-1' />
+              ))
+            ) : contacts.length === 0 ? (
+              <Typography variant='body2' color='text.secondary' className='py-6 text-center'>
+                Tidak ada kontak yang sesuai.
+              </Typography>
+            ) : (
+              contacts.map(contact => (
+                <button
+                  key={contact.userId}
+                  type='button'
+                  disabled={openingId === contact.userId}
+                  onClick={() => void handleStartDirectChat(contact)}
+                  className='flex items-center gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-actionHover'
+                >
+                  {contact.avatarUrl ? (
+                    <Avatar src={contact.avatarUrl} alt={contact.fullName} />
+                  ) : (
+                    <CustomAvatar skin='light' color='primary'>
                       {getInitials(contact.fullName)}
                     </CustomAvatar>
                   )}
-
                   <div className='min-w-0 flex-1'>
-                    <Typography
-                      variant='body2'
-                      className='truncate font-medium'
-                    >
+                    <Typography variant='body2' className='truncate font-medium'>
                       {contact.fullName}
                     </Typography>
-
-                    <Typography variant='caption' color='text.secondary'>
-                      {contact.role}
+                    <Typography variant='caption' color='text.secondary' className='truncate block'>
+                      {contact.roleLabel}
+                      {contact.email ? ` • ${contact.email}` : ''}
                     </Typography>
                   </div>
-
-                  <i className='tabler-message-plus text-lg text-textSecondary' />
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color={contact.directRoomId ? 'success' : 'primary'}
+                    label={contact.directRoomId ? 'Buka' : 'Chat'}
+                  />
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
-        {/* Unified conversation list */}
-        <ScrollWrapper isBelowLgScreen={isBelowLgScreen}>
-          <ul className='flex flex-col gap-1 p-3'>
-            {filteredConversations.map(chat => (
-              <ConversationItem
-                key={`${getConversationType(chat)}-${chat.id}`}
-                chat={chat}
-                chatStore={chatStore}
-                active={activeConversationId === chat.id}
-                onClick={() => handleSelectConversation(chat)}
-              />
-            ))}
-          </ul>
+      {/* Dialog Grup Pelatihan Khusus */}
+      <Dialog
+        open={groupDialogOpen}
+        onClose={() => setGroupDialogOpen(false)}
+        fullWidth
+        maxWidth='xs'
+      >
+        <DialogTitle className='flex items-center justify-between'>
+          <span>Grup Pelatihan Khusus</span>
+          <IconButton size='small' onClick={() => setGroupDialogOpen(false)}>
+            <i className='tabler-x' />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <TextField
+            fullWidth
+            size='small'
+            value={trainingSearch}
+            onChange={e => setTrainingSearch(e.target.value)}
+            placeholder='Cari judul atau kode pelatihan...'
+            className='mb-3'
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position='start'>
+                    <i className='tabler-search text-lg' />
+                  </InputAdornment>
+                )
+              }
+            }}
+          />
 
-          {filteredConversations.length === 0 && (
-            <div className='flex flex-col items-center px-6 py-12 text-center'>
-              <div className='mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-actionHover'>
-                <i className='tabler-message-circle-search text-3xl text-textSecondary' />
-              </div>
-
-              <Typography variant='subtitle1' className='font-medium'>
-                {searchValue.trim()
-                  ? 'Percakapan tidak ditemukan'
-                  : 'Belum ada percakapan'}
+          <div className='flex max-h-[360px] flex-col gap-1.5 overflow-y-auto'>
+            {dialogTrainings.length === 0 ? (
+              <Typography variant='body2' color='text.secondary' className='py-6 text-center'>
+                Belum ada grup pelatihan yang tersedia untuk akun Anda.
               </Typography>
-
-              <Typography
-                variant='body2'
-                color='text.secondary'
-                className='mt-1'
-              >
-                {searchValue.trim()
-                  ? 'Coba nama kontak atau grup lainnya.'
-                  : 'Percakapan dan grup pelatihan akan muncul di sini.'}
-              </Typography>
-            </div>
-          )}
-        </ScrollWrapper>
-      </Drawer>
-
-      <UserProfileLeft
-        userSidebar={userSidebar}
-        setUserSidebar={setUserSidebar}
-        profileUserData={chatStore.profileUser}
-        dispatch={dispatch}
-        isBelowLgScreen={isBelowLgScreen}
-        isBelowSmScreen={isBelowSmScreen}
-      />
+            ) : (
+              dialogTrainings.map(training => (
+                <button
+                  key={training.id}
+                  type='button'
+                  disabled={openingId === training.id}
+                  onClick={() => void handleOpenGroup(training.id)}
+                  className='flex items-center gap-3 rounded-lg border border-divider p-2.5 text-left transition-colors hover:bg-actionHover'
+                >
+                  <CustomAvatar variant='rounded' skin='light' color='primary' size={38}>
+                    <i className='tabler-users-group text-xl' />
+                  </CustomAvatar>
+                  <div className='min-w-0 flex-1'>
+                    <Typography variant='body2' className='truncate font-medium'>
+                      {training.title}
+                    </Typography>
+                    <Typography variant='caption' color='text.secondary' className='truncate block'>
+                      {training.code}
+                    </Typography>
+                  </div>
+                  <Chip size='small' variant='tonal' color='primary' label='Buka Grup' />
+                </button>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

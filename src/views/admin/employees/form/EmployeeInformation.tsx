@@ -33,6 +33,11 @@ import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
 type Props = {
   mode: 'create' | 'edit'
   employeeId?: string
+  form?: {
+    values?: Partial<FormValues>
+    errors?: FormErrors
+    updateField?: <K extends keyof FormValues>(field: K, value: FormValues[K]) => void
+  }
 }
 
 /* ============================================================
@@ -52,9 +57,10 @@ type RegionResponse = {
   }
 }
 
-type FormValues = {
+export type FormValues = {
   // Personal
   fullName: string
+  employeeCode: string
   nik: string
   birthPlace: string
   birthDate: Date | null
@@ -76,6 +82,15 @@ type FormValues = {
   institution: string
   major: string
   graduationYear: string
+
+  // Keterikatan & Unit Kerja
+  department: string
+  workUnit: string
+  rank: string
+  grade: string
+  employmentStatus: string
+  isActive: boolean
+  notes: string
 
   // Assignment
   employeeType: string
@@ -161,58 +176,75 @@ const ACCEPTED_FILE_TYPES = {
   'image/png': ['.png']
 }
 
+const INITIAL_VALUES: FormValues = {
+  // Personal
+  fullName: '',
+  employeeCode: '',
+  nik: '',
+  birthPlace: '',
+  birthDate: null,
+  gender: '',
+
+  // Contact
+  phone: '',
+  address: '',
+
+  // Region
+  province: '',
+  regency: '',
+  district: '',
+  village: '',
+  postalCode: '',
+
+  // Education
+  education: '',
+  institution: '',
+  major: '',
+  graduationYear: '',
+
+  // Keterikatan & Unit Kerja
+  department: '',
+  workUnit: '',
+  rank: '',
+  grade: '',
+  employmentStatus: 'ACTIVE',
+  isActive: true,
+  notes: '',
+
+  // Assignment
+  employeeType: 'INTERNAL',
+  position: '',
+  nip: '',
+
+  // Assignment period
+  startDate: null,
+  endDate: null,
+  autoDeactivate: false,
+
+  // Internship / contract
+  originInstitution: '',
+  originType: '',
+  supervisorName: '',
+  supervisorPhone: ''
+}
+
 /* ============================================================
    COMPONENT
 ============================================================ */
 
-const EmployeeInformation = ({ mode }: Props) => {
-  /* ==========================================================
-     FORM
-  ========================================================== */
+const EmployeeInformation = ({ mode, form }: Props) => {
+  const [localValues, setLocalValues] = useState<FormValues>(INITIAL_VALUES)
+  const [localErrors, setLocalErrors] = useState<FormErrors>({})
 
-  const [values, setValues] = useState<FormValues>({
-    // Personal
-    fullName: '',
-    nik: '',
-    birthPlace: '',
-    birthDate: null,
-    gender: '',
+  const values: FormValues = {
+    ...localValues,
+    ...(form?.values ?? {})
+  }
 
-    // Contact
-    phone: '',
-    address: '',
-
-    // Region
-    province: '',
-    regency: '',
-    district: '',
-    village: '',
-    postalCode: '',
-
-    // Education
-    education: '',
-    institution: '',
-    major: '',
-    graduationYear: '',
-
-    // Assignment
-    employeeType: 'internal',
-    position: '',
-    nip: '',
-
-    // Assignment period
-    startDate: null,
-    endDate: null,
-    autoDeactivate: true,
-
-    // Internship / contract
-    originInstitution: '',
-    originType: '',
-    supervisorName: '',
-    supervisorPhone: ''
-  })
-
-  const [errors, setErrors] = useState<FormErrors>({})
+  const errors: FormErrors = {
+    ...localErrors,
+    ...(form?.errors ?? {})
+  }
 
   /* ==========================================================
      REGION STATE
@@ -255,13 +287,15 @@ const EmployeeInformation = ({ mode }: Props) => {
     field: K,
     value: FormValues[K]
   ) => {
-    setValues(prev => ({
+    setLocalValues(prev => ({
       ...prev,
       [field]: value
     }))
 
-    if (errors[field]) {
-      setErrors(prev => ({
+    form?.updateField?.(field, value)
+
+    if (localErrors[field]) {
+      setLocalErrors(prev => ({
         ...prev,
         [field]: undefined
       }))
@@ -273,9 +307,9 @@ const EmployeeInformation = ({ mode }: Props) => {
   ========================================================== */
 
   const clearError = (field: keyof FormValues) => {
-    if (!errors[field]) return
+    if (!localErrors[field]) return
 
-    setErrors(prev => ({
+    setLocalErrors(prev => ({
       ...prev,
       [field]: undefined
     }))
@@ -285,7 +319,7 @@ const EmployeeInformation = ({ mode }: Props) => {
     field: keyof FormValues,
     message: string
   ) => {
-    setErrors(prev => ({
+    setLocalErrors(prev => ({
       ...prev,
       [field]: message
     }))
@@ -468,8 +502,8 @@ const EmployeeInformation = ({ mode }: Props) => {
 
       case 'endDate':
         if (
-          values.employeeType === 'contract' ||
-          values.employeeType === 'internship'
+          values.employeeType === 'CONTRACT' ||
+          values.employeeType === 'INTERNSHIP'
         ) {
           error = validateEndDate(value as Date | null)
         }
@@ -477,7 +511,7 @@ const EmployeeInformation = ({ mode }: Props) => {
         break
     }
 
-    setErrors(prev => ({
+    setLocalErrors(prev => ({
       ...prev,
       [field]: error || undefined
     }))
@@ -552,7 +586,7 @@ const EmployeeInformation = ({ mode }: Props) => {
   const handleProvinceChange = async (
     provinceCode: string
   ) => {
-    setValues(prev => ({
+    setLocalValues(prev => ({
       ...prev,
       province: provinceCode,
       regency: '',
@@ -560,6 +594,12 @@ const EmployeeInformation = ({ mode }: Props) => {
       village: '',
       postalCode: ''
     }))
+
+    form?.updateField?.('province', provinceCode)
+    form?.updateField?.('regency', '')
+    form?.updateField?.('district', '')
+    form?.updateField?.('village', '')
+    form?.updateField?.('postalCode', '')
 
     clearError('province')
     clearError('regency')
@@ -628,13 +668,18 @@ const EmployeeInformation = ({ mode }: Props) => {
   const handleRegencyChange = async (
     regencyCode: string
   ) => {
-    setValues(prev => ({
+    setLocalValues(prev => ({
       ...prev,
       regency: regencyCode,
       district: '',
       village: '',
       postalCode: ''
     }))
+
+    form?.updateField?.('regency', regencyCode)
+    form?.updateField?.('district', '')
+    form?.updateField?.('village', '')
+    form?.updateField?.('postalCode', '')
 
     clearError('regency')
     clearError('district')
@@ -701,12 +746,16 @@ const EmployeeInformation = ({ mode }: Props) => {
   const handleDistrictChange = async (
     districtCode: string
   ) => {
-    setValues(prev => ({
+    setLocalValues(prev => ({
       ...prev,
       district: districtCode,
       village: '',
       postalCode: ''
     }))
+
+    form?.updateField?.('district', districtCode)
+    form?.updateField?.('village', '')
+    form?.updateField?.('postalCode', '')
 
     clearError('district')
     clearError('village')
@@ -874,14 +923,14 @@ const EmployeeInformation = ({ mode }: Props) => {
   ========================================================== */
 
   const isTemporaryEmployee =
-    values.employeeType === 'contract' ||
-    values.employeeType === 'internship'
+    values.employeeType === 'CONTRACT' ||
+    values.employeeType === 'INTERNSHIP'
 
   const isInternship =
-    values.employeeType === 'internship'
+    values.employeeType === 'INTERNSHIP'
 
   const isContract =
-    values.employeeType === 'contract'
+    values.employeeType === 'CONTRACT'
 
   /* ==========================================================
      ATTACHMENT HELPERS
@@ -1286,8 +1335,8 @@ const EmployeeInformation = ({ mode }: Props) => {
         title='Informasi Pegawai'
         subheader={
           mode === 'edit'
-            ? 'Perbarui identitas, profil, penugasan, dan informasi pendukung pegawai.'
-            : 'Lengkapi identitas, profil, penugasan, dan informasi pendukung pegawai.'
+            ? 'Perbarui identitas, profil, keterikatan kerja, penugasan, dan informasi pendukung pegawai.'
+            : 'Lengkapi identitas, profil, keterikatan kerja, penugasan, dan informasi pendukung pegawai.'
         }
       />
 
@@ -1359,6 +1408,42 @@ const EmployeeInformation = ({ mode }: Props) => {
 
             <ErrorMessage
               message={errors.fullName}
+            />
+          </Grid>
+
+          {/* EMPLOYEE CODE */}
+
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}
+          >
+            <CustomTextField
+              fullWidth
+              label={
+                <>
+                  Kode Pegawai <OptionalLabel />
+                </>
+              }
+              placeholder='PEG-2026-001'
+              value={values.employeeCode}
+              onChange={event =>
+                updateField(
+                  'employeeCode',
+                  event.target.value.toUpperCase()
+                )
+              }
+              helperText='Kode unik internal pegawai jika tersedia.'
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position='start'>
+                      <i className='tabler-barcode' />
+                    </InputAdornment>
+                  )
+                }
+              }}
             />
           </Grid>
 
@@ -1549,11 +1634,11 @@ const EmployeeInformation = ({ mode }: Props) => {
                 Pilih jenis kelamin
               </MenuItem>
 
-              <MenuItem value='male'>
+              <MenuItem value='MALE'>
                 Laki-laki
               </MenuItem>
 
-              <MenuItem value='female'>
+              <MenuItem value='FEMALE'>
                 Perempuan
               </MenuItem>
             </CustomTextField>
@@ -2106,35 +2191,35 @@ const EmployeeInformation = ({ mode }: Props) => {
                 Pilih pendidikan
               </MenuItem>
 
-              <MenuItem value='sma'>
+              <MenuItem value='SMA'>
                 SMA / Sederajat
               </MenuItem>
 
-              <MenuItem value='d1'>
+              <MenuItem value='D1'>
                 Diploma (D1)
               </MenuItem>
 
-              <MenuItem value='d2'>
+              <MenuItem value='D2'>
                 Diploma (D2)
               </MenuItem>
 
-              <MenuItem value='d3'>
+              <MenuItem value='D3'>
                 Diploma (D3)
               </MenuItem>
 
-              <MenuItem value='d4'>
+              <MenuItem value='D4'>
                 Diploma (D4)
               </MenuItem>
 
-              <MenuItem value='s1'>
+              <MenuItem value='S1'>
                 Sarjana (S1)
               </MenuItem>
 
-              <MenuItem value='s2'>
+              <MenuItem value='S2'>
                 Magister (S2)
               </MenuItem>
 
-              <MenuItem value='s3'>
+              <MenuItem value='S3'>
                 Doktor (S3)
               </MenuItem>
             </CustomTextField>
@@ -2258,6 +2343,158 @@ const EmployeeInformation = ({ mode }: Props) => {
           </Grid>
 
           {/* ==================================================
+              KETERIKATAN KERJA & UNIT ORGANISASI
+          ================================================== */}
+
+          <Grid size={{ xs: 12 }}>
+            <div className='mts-2'>
+              <SectionHeader
+                icon='tabler-building-factory-2'
+                title='Keterikatan Kerja & Unit Organisasi'
+                description='Bidang, unit kerja, pangkat/golongan, serta status keterikatan pegawai.'
+              />
+            </div>
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Divider />
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <CustomTextField
+              fullWidth
+              label={
+                <>
+                  Bidang / Departemen <OptionalLabel />
+                </>
+              }
+              placeholder='Bidang Pemberdayaan Usaha Mikro'
+              value={values.department}
+              onChange={event =>
+                updateField('department', event.target.value)
+              }
+              helperText='Bidang atau departemen tempat pegawai terikat.'
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <CustomTextField
+              fullWidth
+              label={
+                <>
+                  Unit Kerja <OptionalLabel />
+                </>
+              }
+              placeholder='Seksi Pengembangan SDM'
+              value={values.workUnit}
+              onChange={event =>
+                updateField('workUnit', event.target.value)
+              }
+              helperText='Unit kerja spesifik di lingkungan instansi/organisasi.'
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <CustomTextField
+              fullWidth
+              label={
+                <>
+                  Pangkat <OptionalLabel />
+                </>
+              }
+              placeholder='Penata Muda Tk. I'
+              value={values.rank}
+              onChange={event =>
+                updateField('rank', event.target.value)
+              }
+              helperText='Pangkat kepegawaian jika ada.'
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <CustomTextField
+              fullWidth
+              label={
+                <>
+                  Golongan / Grade <OptionalLabel />
+                </>
+              }
+              placeholder='III/b'
+              value={values.grade}
+              onChange={event =>
+                updateField('grade', event.target.value)
+              }
+              helperText='Golongan ruang atau grade jabatan.'
+            />
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <CustomTextField
+              select
+              fullWidth
+              label={
+                <>
+                  Status Kepegawaian <OptionalLabel />
+                </>
+              }
+              value={values.employmentStatus}
+              onChange={event =>
+                updateField('employmentStatus', event.target.value)
+              }
+              helperText='Status keterikatan aktif saat ini.'
+            >
+              <MenuItem value='ACTIVE'>Aktif</MenuItem>
+              <MenuItem value='INACTIVE'>Nonaktif</MenuItem>
+              <MenuItem value='ON_LEAVE'>Cuti</MenuItem>
+              <MenuItem value='RESIGNED'>Mengundurkan Diri</MenuItem>
+              <MenuItem value='RETIRED'>Pensiun</MenuItem>
+            </CustomTextField>
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <div className='flex items-center justify-between p-3 rounded-lg border border-divider h-full'>
+              <div>
+                <Typography variant='body2' className='font-medium'>
+                  Status Aktif Sistem
+                </Typography>
+                <Typography variant='caption' color='text.secondary'>
+                  Menentukan apakah data pegawai aktif di sistem.
+                </Typography>
+              </div>
+              <FormControlLabel
+                sx={{ margin: 0 }}
+                control={
+                  <Switch
+                    checked={Boolean(values.isActive)}
+                    onChange={event =>
+                      updateField('isActive', event.target.checked)
+                    }
+                  />
+                }
+                label=''
+              />
+            </div>
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <CustomTextField
+              fullWidth
+              multiline
+              minRows={2}
+              label={
+                <>
+                  Catatan Keterikatan / Kepegawaian <OptionalLabel />
+                </>
+              }
+              placeholder='Catatan tambahan terkait penempatan, SK, atau keterikatan kerja...'
+              value={values.notes}
+              onChange={event =>
+                updateField('notes', event.target.value)
+              }
+            />
+          </Grid>
+
+          {/* ==================================================
               PENUGASAN
           ================================================== */}
 
@@ -2304,7 +2541,7 @@ const EmployeeInformation = ({ mode }: Props) => {
                 )
 
                 if (
-                  type === 'internal'
+                  type === 'INTERNAL'
                 ) {
                   updateField(
                     'endDate',
@@ -2344,15 +2581,15 @@ const EmployeeInformation = ({ mode }: Props) => {
               }}
               helperText='Tentukan jenis hubungan penugasan pegawai.'
             >
-              <MenuItem value='internal'>
+              <MenuItem value='INTERNAL'>
                 Pegawai Internal
               </MenuItem>
 
-              <MenuItem value='contract'>
+              <MenuItem value='CONTRACT'>
                 Pegawai Kontrak
               </MenuItem>
 
-              <MenuItem value='internship'>
+              <MenuItem value='INTERNSHIP'>
                 Magang
               </MenuItem>
             </CustomTextField>
@@ -2929,7 +3166,7 @@ const EmployeeInformation = ({ mode }: Props) => {
           ================================================== */}
 
           {values.employeeType ===
-            'internal' && (
+            'INTERNAL' && (
               <Grid size={{ xs: 12 }}>
                 <Alert
                   severity='success'

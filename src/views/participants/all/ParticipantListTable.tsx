@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 // Next Imports
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
 // MUI Imports
 import Card from '@mui/material/Card'
@@ -242,6 +243,9 @@ const ParticipantListTable = ({
 
   const [editingParticipant, setEditingParticipant] =
     useState<ParticipantsType | null>(null)
+
+  const pathname = usePathname()
+  const detailBasePath = pathname.startsWith('/staff') ? '/staff/participants' : '/admin/participants'
 
   const [rowSelection, setRowSelection] = useState({})
 
@@ -693,7 +697,7 @@ const ParticipantListTable = ({
                 <IconButton
                   size='small'
                   component={Link}
-                  href={`/admin/participants/${participant.id}`}
+                  href={`${detailBasePath}/${participant.id}`}
                 >
                   <i className='tabler-eye text-textSecondary' />
                 </IconButton>
@@ -712,7 +716,7 @@ const ParticipantListTable = ({
         enableSorting: false
       })
     ],
-    [columnHelper, getParticipantActions]
+    [columnHelper, detailBasePath, getParticipantActions]
   )
 
   // -------------------------------------------------------

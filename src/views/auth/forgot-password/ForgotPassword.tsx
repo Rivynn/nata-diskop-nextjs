@@ -9,10 +9,14 @@ import CardContent from '@mui/material/CardContent'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import InputAdornment from '@mui/material/InputAdornment'
+import Alert from '@mui/material/Alert'
 
 // Component Imports
 import Logo from '@components/layout/shared/Logo'
 import CustomTextField from '@core/components/mui/TextField'
+
+// Hook Imports
+import { useForgotPassword } from '@/hooks/useForgotPassword'
 
 // Styled Component Imports
 import AuthIllustrationWrapper from '../AuthIllustrationWrapper'
@@ -23,8 +27,15 @@ import styles from './styles.module.css'
 const ForgotPassword = () => {
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
   const [shake, setShake] = useState(false)
+
+  const {
+    loading: isLoading,
+    error: serverError,
+    successMessage,
+    clearFeedback,
+    requestPasswordReset
+  } = useForgotPassword()
 
   const triggerShake = () => {
     setShake(false)
@@ -38,7 +49,7 @@ const ForgotPassword = () => {
     })
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     const value = email.trim()
@@ -60,16 +71,15 @@ const ForgotPassword = () => {
     }
 
     setEmailError('')
-    setIsLoading(true)
 
-    window.setTimeout(() => {
-      setIsLoading(false)
-    }, 1800)
+    const result = await requestPasswordReset(value)
+
+    if (!result.ok) {
+      triggerShake()
+    }
   }
 
-  const handleEmailChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleEmailChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value
 
     setEmail(value)
@@ -77,7 +87,13 @@ const ForgotPassword = () => {
     if (emailError) {
       setEmailError('')
     }
+
+    if (serverError || successMessage) {
+      clearFeedback()
+    }
   }
+
+  const activeError = emailError || serverError || ''
 
   return (
     <AuthIllustrationWrapper>
@@ -129,9 +145,21 @@ const ForgotPassword = () => {
             onSubmit={handleSubmit}
             className={`${styles.form} flex flex-col gap-6`}
           >
+            {successMessage && (
+              <Alert severity='success' variant='tonal'>
+                {successMessage}
+              </Alert>
+            )}
+
+            {serverError && !emailError && (
+              <Alert severity='error' variant='tonal'>
+                {serverError}
+              </Alert>
+            )}
+
             <div
               className={`${styles.fieldWrapper} ${
-                emailError ? styles.fieldError : ''
+                activeError ? styles.fieldError : ''
               }`}
             >
               <CustomTextField
@@ -142,8 +170,8 @@ const ForgotPassword = () => {
                 placeholder='Masukkan email Anda'
                 value={email}
                 onChange={handleEmailChange}
-                error={Boolean(emailError)}
-                helperText={emailError}
+                error={Boolean(activeError)}
+                helperText={emailError || undefined}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -155,7 +183,7 @@ const ForgotPassword = () => {
                 }}
               />
 
-              {!emailError && (
+              {!activeError && !successMessage && (
                 <div className={styles.fieldHint}>
                   <i className='tabler-shield-check' />
                   <span>

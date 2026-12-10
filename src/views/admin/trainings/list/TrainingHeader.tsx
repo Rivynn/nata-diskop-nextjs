@@ -1,3 +1,5 @@
+'use client'
+
 // Next Imports
 import Link from 'next/link'
 
@@ -5,6 +7,7 @@ import Link from 'next/link'
 import Card from '@mui/material/Card'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
 import { useTheme } from '@mui/material/styles'
 
 // Third-party Imports
@@ -24,10 +27,26 @@ type Props = {
   mode: Mode
   searchValue: string
   setSearchValue: (value: string) => void
+  totalTrainings?: number
+  totalParticipants?: number
+  onSearchSubmit?: () => void
+  onRefresh?: () => void
+  loading?: boolean
+  readOnly?: boolean
 }
 
 const TrainingHeader = (props: Props) => {
-  const { mode, searchValue, setSearchValue } = props
+  const {
+    mode,
+    searchValue,
+    setSearchValue,
+    totalTrainings,
+    totalParticipants,
+    onSearchSubmit,
+    onRefresh,
+    loading = false,
+    readOnly = false
+  } = props
 
   // Vars
   const lightIllustration = '/images/apps/academy/hand-with-bulb-light.png'
@@ -36,6 +55,14 @@ const TrainingHeader = (props: Props) => {
   // Hooks
   const theme = useTheme()
   const leftIllustration = useImageVariant(mode, lightIllustration, darkIllustration)
+
+  const handleSearchTrigger = () => {
+    if (onSearchSubmit) {
+      onSearchSubmit()
+    } else if (onRefresh) {
+      onRefresh()
+    }
+  }
 
   return (
     <Card className='relative flex justify-center overflow-hidden'>
@@ -59,6 +86,30 @@ const TrainingHeader = (props: Props) => {
             Kelola informasi pelatihan, pendaftaran peserta, jadwal,
             pemateri, dan program pengembangan kompetensi melalui satu tempat.
           </Typography>
+
+          {(typeof totalTrainings === 'number' ||
+            typeof totalParticipants === 'number') && (
+            <div className='mt-1 flex flex-wrap items-center justify-center gap-2'>
+              {typeof totalTrainings === 'number' && (
+                <Chip
+                  size='small'
+                  variant='tonal'
+                  color='primary'
+                  icon={<i className='tabler-school' />}
+                  label={`${totalTrainings} Program`}
+                />
+              )}
+              {typeof totalParticipants === 'number' && (
+                <Chip
+                  size='small'
+                  variant='tonal'
+                  color='info'
+                  icon={<i className='tabler-users' />}
+                  label={`${totalParticipants} Peserta Terdaftar`}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         <div className='flex w-full flex-wrap items-center justify-center gap-3'>
@@ -68,27 +119,48 @@ const TrainingHeader = (props: Props) => {
               placeholder='Cari nama atau kategori pelatihan...'
               value={searchValue}
               onChange={e => setSearchValue(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  handleSearchTrigger()
+                }
+              }}
             />
+
+            {searchValue.trim().length > 0 && (
+              <CustomIconButton
+                variant='tonal'
+                color='secondary'
+                aria-label='Hapus pencarian'
+                onClick={() => setSearchValue('')}
+              >
+                <i className='tabler-x' />
+              </CustomIconButton>
+            )}
 
             <CustomIconButton
               variant='contained'
               color='primary'
               aria-label='Cari pelatihan'
+              disabled={loading}
+              onClick={handleSearchTrigger}
             >
               <i className='tabler-search' />
             </CustomIconButton>
           </div>
 
-          <Button
-            component={Link}
-            href='/admin/trainings/create'
-            variant='contained'
-            color='primary'
-            startIcon={<i className='tabler-plus' />}
-            className='max-sm:w-full'
-          >
-            Tambah Pelatihan
-          </Button>
+          {!readOnly && (
+            <Button
+              component={Link}
+              href='/admin/trainings/create'
+              variant='contained'
+              color='primary'
+              startIcon={<i className='tabler-plus' />}
+              className='max-sm:w-full'
+            >
+              Tambah Pelatihan
+            </Button>
+          )}
         </div>
 
         <div className='flex flex-wrap items-center justify-center gap-x-5 gap-y-2'>

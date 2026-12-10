@@ -1,4 +1,6 @@
 // Next Imports
+import { Suspense } from 'react'
+
 import type { Metadata } from 'next'
 
 // Component Imports
@@ -6,6 +8,7 @@ import Login from '@views/auth/login/Login'
 
 // Server Action Imports
 import { getServerMode } from '@core/utils/serverHelpers'
+
 
 export const metadata: Metadata = {
   title: 'Login',
@@ -16,7 +19,11 @@ const LoginPage = async () => {
   // Vars
   const mode = await getServerMode()
 
-  return <Login mode={mode} />
+  return (
+    <Suspense fallback={null}>
+      <Login mode={mode} />
+    </Suspense>
+  )
 }
 
 export default LoginPage

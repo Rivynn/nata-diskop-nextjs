@@ -1,67 +1,109 @@
+export type ParticipantVerificationLabel =
+  | 'PENDING'
+  | 'VERIFIED'
+  | 'REJECTED'
 
-export type ParticipantsType = {
-  id: number
-  participantCode: string
+export type UserAccountStatusLabel =
+  | 'ACTIVE'
+  | 'PENDING'
+  | 'INACTIVE'
+  | 'SUSPENDED'
 
-  // Personal Information
+export type ParticipantListItemType = {
+  id: string
+  publicId: string
+  participantCode: string | null
   fullName: string
-  nik: string
-  gender: 'male' | 'female'
-  birthPlace: string
-  birthDate: string
-  avatar?: string
-
-  // Contact Information
-  email: string
-  phone: string
-  address: string
-
-  // Education & Employment
-  education: string
-  occupation: string
-  institution?: string
-
-  // Account Verification
-  verificationStatus: 'pending' | 'verified' | 'rejected'
-  accountStatus: 'active' | 'inactive' | 'suspended'
-  verifiedAt?: string
-  verificationNotes?: string
-
-  // Additional Information
-  notes?: string
-
-  // Timestamps
+  username: string | null
+  email: string | null
+  phone: string | null
+  nik: string | null
+  avatarUrl: string | null
+  institution: string | null
+  education: string | null
+  major: string | null
+  graduationYear: string | null
+  occupation: string | null
+  businessName: string | null
+  businessField: string | null
+  interest: string | null
+  purpose: string | null
+  motivation: string | null
+  batchLabel: string | null
+  notes: string | null
+  verificationStatus: ParticipantVerificationLabel
+  verificationNotes: string | null
+  verifiedAt: string | null
+  userStatus: UserAccountStatusLabel
+  isActive: boolean
   createdAt: string
   updatedAt: string
 }
 
-export type ParticipantVerificationStatus =
-  ParticipantsType['verificationStatus']
-
-export type ParticipantAccountStatus =
-  ParticipantsType['accountStatus']
-
-export type ParticipantFormType = Omit<
-  ParticipantsType,
-  'id' | 'participantCode' | 'createdAt' | 'updatedAt'
->
+export type ParticipantsType = ParticipantListItemType
 
 export type ParticipantsTypeWithAction = ParticipantsType & {
   action?: string
 }
 
-// Training Registration
+export type ParticipantSummaryStats = {
+  total: number
+  pending: number
+  verified: number
+  rejected: number
+}
+
+export type ParticipantVerificationPayload = {
+  verificationStatus: ParticipantVerificationLabel
+  verificationNotes?: string | null
+  activateAccount?: boolean
+}
+
+export type ParticipantUpsertInput = {
+  fullName?: string
+  username?: string | null
+  email?: string | null
+  phone?: string | null
+  nik?: string | null
+  avatarUrl?: string | null
+  participantCode?: string | null
+  institution?: string | null
+  education?: string | null
+  major?: string | null
+  graduationYear?: string | null
+  occupation?: string | null
+  companyName?: string | null
+  position?: string | null
+  businessName?: string | null
+  businessField?: string | null
+  interest?: string | null
+  purpose?: string | null
+  motivation?: string | null
+  batchLabel?: string | null
+  notes?: string | null
+  verificationStatus?: ParticipantVerificationLabel
+  verificationNotes?: string | null
+  userStatus?: UserAccountStatusLabel
+  isActive?: boolean
+}
+
+// Training Registration (kompatibilitas komponen pendaftaran pelatihan)
 export type TrainingRegistrationType = {
-  id: number
+  id: number | string
   registrationCode: string
 
   // Relations
-  participantId: number
+  participantId: number | string
   trainingId: string
 
   // Registration Information
   batch: string
-  registrationStatus: 'pending' | 'approved' | 'rejected' | 'cancelled'
+  registrationStatus:
+    | 'pending'
+    | 'approved'
+    | 'rejected'
+    | 'waitlisted'
+    | 'cancelled'
   registeredAt: string
 
   // Training Progress

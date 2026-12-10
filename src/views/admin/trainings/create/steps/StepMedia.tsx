@@ -15,6 +15,7 @@ import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 
 import CustomTextField from '@core/components/mui/TextField'
+import { useTrainingMutation } from '@/hooks/training/useTrainingMutation'
 
 type StepItem = {
   title: string
@@ -39,6 +40,12 @@ type PromotionSettings = {
 export type StepMediaData = {
   cover: StoredMedia | null
   banner: StoredMedia | null
+  coverUrl?: string | null
+  bannerUrl?: string | null
+  bannerDescription?: string | null
+  promotionDescription?: string | null
+  isPublished?: boolean
+  isFeatured?: boolean
   promotion: PromotionSettings & {
     descriptionSource: 'custom' | 'training_description' | 'empty'
   }
@@ -55,8 +62,8 @@ type StepMediaProps = {
   handlePrev: () => void
   steps: StepItem[]
   trainingDescription?: string
-  initialData?: Partial<StepMediaData>
-  onDataChange?: (data: StepMediaData) => void
+  initialData?: Record<string, unknown>
+  onDataChange?: (data: Record<string, unknown>) => void
 }
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -87,24 +94,41 @@ const StepMedia = ({
                      initialData,
                      onDataChange
                    }: StepMediaProps) => {
-  const [cover, setCover] = useState<MediaFile | null>(
-    () => getMediaState(initialData?.cover)
-  )
+  const { submitting } = useTrainingMutation()
 
-  const [banner, setBanner] = useState<MediaFile | null>(
-    () => getMediaState(initialData?.banner)
+  const initCover: StoredMedia | null =
+    (initialData?.cover as StoredMedia | null | undefined) ??
+    (initialData?.coverUrl
+      ? { url: String(initialData.coverUrl), name: 'Cover Tersimpan' }
+      : null)
+
+  const initBanner: StoredMedia | null =
+    (initialData?.banner as StoredMedia | null | undefined) ??
+    (initialData?.bannerUrl
+      ? { url: String(initialData.bannerUrl), name: 'Banner Tersimpan' }
+      : null)
+
+  const initPromo = (initialData?.promotion ?? {}) as Record<string, unknown>
+
+  const [cover, setCover] = useState<MediaFile | null>(() =>
+    getMediaState(initCover)
+  )
+  const [banner, setBanner] = useState<MediaFile | null>(() =>
+    getMediaState(initBanner)
   )
 
   const [coverRemoved, setCoverRemoved] = useState(false)
   const [bannerRemoved, setBannerRemoved] = useState(false)
 
   const [promotion, setPromotion] = useState<PromotionSettings>({
-    bannerShortDescription:
-      initialData?.promotion?.bannerShortDescription ?? '',
-    promotionDescription:
-      initialData?.promotion?.promotionDescription ?? '',
-    isPublished: initialData?.promotion?.isPublished ?? false,
-    isFeatured: initialData?.promotion?.isFeatured ?? false
+    bannerShortDescription: String(
+      initPromo.bannerShortDescription ?? initialData?.bannerDescription ?? ''
+    ),
+    promotionDescription: String(
+      initPromo.promotionDescription ?? initialData?.promotionDescription ?? ''
+    ),
+    isPublished: Boolean(initPromo.isPublished ?? initialData?.isPublished ?? false),
+    isFeatured: Boolean(initPromo.isFeatured ?? initialData?.isFeatured ?? false)
   })
 
   const [errors, setErrors] = useState<{
@@ -115,9 +139,31 @@ const StepMedia = ({
   const coverInputRef = useRef<HTMLInputElement>(null)
   const bannerInputRef = useRef<HTMLInputElement>(null)
 
-  // Penting: jangan revoke preview di cleanup effect biasa.
-  // StepMedia dapat unmount saat pindah ke Review, sedangkan Review
-  // masih membutuhkan URL blob tersebut untuk menampilkan gambar.
+  useEffect(() => {
+    if (!initialData || Object.keys(initialData).length === 0) return
+
+    const nextPromo = (initialData.promotion ?? {}) as Record<string, unknown>
+    setPromotion({
+      bannerShortDescription: String(
+        nextPromo.bannerShortDescription ??
+        initialData.bannerDescription ??
+        ''
+      ),
+      promotionDescription: String(
+        nextPromo.promotionDescription ??
+        initialData.promotionDescription ??
+        ''
+      ),
+      isPublished: Boolean(
+        nextPromo.isPublished ?? initialData.isPublished ?? false
+      ),
+      isFeatured: Boolean(
+        nextPromo.isFeatured ?? initialData.isFeatured ?? false
+      )
+    })
+    setCoverRemoved(false)
+    setBannerRemoved(false)
+  }, [initialData])
 
   const updatePromotion = <K extends keyof PromotionSettings>(
     field: K,
@@ -134,7 +180,6 @@ const StepMedia = ({
     field: 'cover' | 'banner'
   ) => {
     const file = event.target.files?.[0]
-
     if (!file) return
 
     if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -155,24 +200,32 @@ const StepMedia = ({
       return
     }
 
-    const media: MediaFile = {
-      file,
-      preview: URL.createObjectURL(file)
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (!dataUrl) return
+
+      const media: MediaFile = {
+        file,
+        preview: dataUrl
+      }
+
+      setErrors(previous => ({
+        ...previous,
+        [field]: undefined
+      }))
+
+      if (field === 'cover') {
+        setCover(media)
+        setCoverRemoved(false)
+      } else {
+        setBanner(media)
+        setBannerRemoved(false)
+      }
     }
 
-    setErrors(previous => ({
-      ...previous,
-      [field]: undefined
-    }))
-
-    if (field === 'cover') {
-      setCover(media)
-      setCoverRemoved(false)
-    } else {
-      setBanner(media)
-      setBannerRemoved(false)
-    }
-
+    reader.readAsDataURL(file)
     event.target.value = ''
   }
 
@@ -199,71 +252,83 @@ const StepMedia = ({
     promotion.bannerShortDescription.trim() ||
     resolvedPromotionDescription.slice(0, SHORT_DESCRIPTION_LIMIT)
 
-  const buildPayload = (): StepMediaData => ({
-    cover: cover
+  const coverPreview =
+    cover?.preview || (coverRemoved ? '' : getPreview(initCover))
+  const bannerPreview =
+    banner?.preview || (bannerRemoved ? '' : getPreview(initBanner))
+
+  const coverName =
+    cover?.file.name || (coverRemoved ? '' : getFileName(initCover))
+  const bannerName =
+    banner?.file.name || (bannerRemoved ? '' : getFileName(initBanner))
+
+  const buildPayload = (): StepMediaData => {
+    const nextCover = cover
       ? {
         file: cover.file,
         name: cover.file.name,
-        preview: cover.preview
+        preview: cover.preview,
+        url: cover.preview.startsWith('data:image/') ? cover.preview : undefined
       }
       : coverRemoved
         ? null
-        : initialData?.cover ?? null,
+        : initCover
 
-    banner: banner
+    const nextBanner = banner
       ? {
         file: banner.file,
         name: banner.file.name,
-        preview: banner.preview
+        preview: banner.preview,
+        url: banner.preview.startsWith('data:image/') ? banner.preview : undefined
       }
       : bannerRemoved
         ? null
-        : initialData?.banner ?? null,
+        : initBanner
 
-    promotion: {
-      ...promotion,
-      bannerShortDescription: promotion.bannerShortDescription.trim(),
-      promotionDescription: resolvedPromotionDescription,
-      descriptionSource: promotion.promotionDescription.trim()
-        ? 'custom'
-        : trainingDescription.trim()
-          ? 'training_description'
-          : 'empty'
+    const finalCoverUrl =
+      nextCover?.url && !nextCover.url.startsWith('blob:')
+        ? nextCover.url
+        : nextCover?.preview && nextCover.preview.startsWith('data:image/')
+          ? nextCover.preview
+          : null
+    const finalBannerUrl =
+      nextBanner?.url && !nextBanner.url.startsWith('blob:')
+        ? nextBanner.url
+        : nextBanner?.preview && nextBanner.preview.startsWith('data:image/')
+          ? nextBanner.preview
+          : null
+
+    return {
+      cover: nextCover,
+      banner: nextBanner,
+      coverUrl: finalCoverUrl,
+      bannerUrl: finalBannerUrl,
+      bannerDescription: resolvedBannerDescription || null,
+      promotionDescription: resolvedPromotionDescription || null,
+      isPublished: promotion.isPublished,
+      isFeatured: promotion.isFeatured,
+      promotion: {
+        ...promotion,
+        bannerShortDescription: promotion.bannerShortDescription.trim(),
+        promotionDescription: resolvedPromotionDescription,
+        descriptionSource: promotion.promotionDescription.trim()
+          ? 'custom'
+          : trainingDescription.trim()
+            ? 'training_description'
+            : 'empty'
+      }
     }
-  })
-
-  // Sinkronisasi otomatis ke parent supaya Review juga mendapat
-  // perubahan terbaru, tidak hanya ketika tombol Next ditekan.
-  useEffect(() => {
-    onDataChange?.(buildPayload())
-    // buildPayload membaca state terbaru setiap kali dependensi berubah.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    cover,
-    banner,
-    coverRemoved,
-    bannerRemoved,
-    promotion,
-    trainingDescription,
-    onDataChange
-  ])
+  }
 
   const handleNextStep = () => {
     onDataChange?.(buildPayload())
     handleNext()
   }
 
-  const coverPreview = cover?.preview ||
-    (coverRemoved ? '' : getPreview(initialData?.cover))
-
-  const bannerPreview = banner?.preview ||
-    (bannerRemoved ? '' : getPreview(initialData?.banner))
-
-  const coverName = cover?.file.name ||
-    (coverRemoved ? '' : getFileName(initialData?.cover))
-
-  const bannerName = banner?.file.name ||
-    (bannerRemoved ? '' : getFileName(initialData?.banner))
+  const handleBackStep = () => {
+    onDataChange?.(buildPayload())
+    handlePrev()
+  }
 
   return (
     <Stack spacing={4}>
@@ -369,9 +434,7 @@ const StepMedia = ({
                 JPG, PNG, WebP. Maksimal 5 MB.
               </Typography>
 
-              {errors.cover && (
-                <Alert severity='error'>{errors.cover}</Alert>
-              )}
+              {errors.cover && <Alert severity='error'>{errors.cover}</Alert>}
             </Stack>
           </CardContent>
         </Card>
@@ -435,14 +498,21 @@ const StepMedia = ({
               }}
             />
 
-            <Stack spacing={2} sx={{ position: 'relative', zIndex: 1, maxWidth: 600 }}>
+            <Stack
+              spacing={2}
+              sx={{ position: 'relative', zIndex: 1, maxWidth: 600 }}
+            >
               {promotion.isFeatured && (
                 <Box>
                   <Chip
                     icon={<i className='tabler-star-filled' />}
                     label='PROGRAM UNGGULAN'
                     size='small'
-                    sx={{ bgcolor: '#fbbf24', color: '#422006', fontWeight: 700 }}
+                    sx={{
+                      bgcolor: '#fbbf24',
+                      color: '#422006',
+                      fontWeight: 700
+                    }}
                   />
                 </Box>
               )}
@@ -514,9 +584,7 @@ const StepMedia = ({
                 JPG, PNG, WebP. Maksimal 5 MB. Rasio yang disarankan 3:1.
               </Typography>
 
-              {errors.banner && (
-                <Alert severity='error'>{errors.banner}</Alert>
-              )}
+              {errors.banner && <Alert severity='error'>{errors.banner}</Alert>}
             </Stack>
           </CardContent>
         </Card>
@@ -546,7 +614,9 @@ const StepMedia = ({
               event.target.value.slice(0, SHORT_DESCRIPTION_LIMIT)
             )
           }
-          inputProps={{ maxLength: SHORT_DESCRIPTION_LIMIT }}
+          slotProps={{
+            htmlInput: { maxLength: SHORT_DESCRIPTION_LIMIT }
+          }}
           helperText={`${promotion.bannerShortDescription.length}/${SHORT_DESCRIPTION_LIMIT} karakter`}
         />
       </Box>
@@ -575,7 +645,9 @@ const StepMedia = ({
               event.target.value.slice(0, PROMOTION_DESCRIPTION_LIMIT)
             )
           }
-          inputProps={{ maxLength: PROMOTION_DESCRIPTION_LIMIT }}
+          slotProps={{
+            htmlInput: { maxLength: PROMOTION_DESCRIPTION_LIMIT }
+          }}
           helperText={`${promotion.promotionDescription.length}/${PROMOTION_DESCRIPTION_LIMIT} karakter`}
         />
 
@@ -708,8 +780,8 @@ const StepMedia = ({
         <Button
           variant='tonal'
           color='secondary'
-          disabled={activeStep === 0}
-          onClick={handlePrev}
+          disabled={activeStep === 0 || submitting}
+          onClick={handleBackStep}
           startIcon={<i className='tabler-arrow-left' />}
         >
           Kembali
@@ -717,6 +789,7 @@ const StepMedia = ({
 
         <Button
           variant='contained'
+          disabled={submitting}
           onClick={handleNextStep}
           endIcon={<i className='tabler-arrow-right' />}
         >

@@ -1,7 +1,7 @@
 'use client'
 
 // React Imports
-import { useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 // Next Imports
 import { usePathname } from 'next/navigation'
@@ -27,6 +27,8 @@ type Props = {
   mode: Mode
   isDrawerOpen: boolean
   setIsDrawerOpen: (open: boolean) => void
+  isAuthenticated?: boolean
+  dashboardHref?: string
 }
 
 type WrapperProps = {
@@ -35,6 +37,53 @@ type WrapperProps = {
   className?: string
   isDrawerOpen: boolean
   setIsDrawerOpen: (open: boolean) => void
+}
+
+const ROLE_DASHBOARD_MAP: Record<string, string> = {
+  admin: '/admin',
+  administrator: '/admin',
+  super_admin: '/admin',
+  staff: '/staff',
+  pegawai: '/staff',
+  trainer: '/trainer',
+  pelatih: '/trainer',
+  participant: '/participant',
+  peserta: '/participant',
+  vendor: '/vendor',
+  mitra: '/vendor'
+}
+
+const resolveRoleDashboardPath = (payload: unknown): string => {
+  if (!payload || typeof payload !== 'object') return '/admin'
+
+  const obj = payload as Record<string, unknown>
+  if (typeof obj.homePath === 'string' && obj.homePath.startsWith('/')) {
+    return obj.homePath
+  }
+
+  let rawRole: unknown = obj.role
+  if (rawRole && typeof rawRole === 'object') {
+    rawRole = (rawRole as Record<string, unknown>).name
+  }
+
+  if (!rawRole && Array.isArray(obj.roles) && obj.roles.length > 0) {
+    const firstRole = obj.roles[0]
+    if (typeof firstRole === 'string') {
+      rawRole = firstRole
+    } else if (firstRole && typeof firstRole === 'object') {
+      const rObj = firstRole as Record<string, unknown>
+      rawRole =
+        rObj.role && typeof rObj.role === 'object'
+          ? (rObj.role as Record<string, unknown>).name
+          : rObj.name
+    }
+  }
+
+  const normalized = String(rawRole ?? '')
+    .trim()
+    .toLowerCase()
+
+  return ROLE_DASHBOARD_MAP[normalized] || '/admin'
 }
 
 const Wrapper = (props: WrapperProps) => {
@@ -93,7 +142,9 @@ const Wrapper = (props: WrapperProps) => {
 const FrontMenu = (props: Props) => {
   const {
     isDrawerOpen,
-    setIsDrawerOpen
+    setIsDrawerOpen,
+    isAuthenticated: externalAuth,
+    dashboardHref: externalDashboardHref
   } = props
 
   const pathname = usePathname()
@@ -104,11 +155,56 @@ const FrontMenu = (props: Props) => {
 
   const { intersections } = useIntersection()
 
+  const [sessionAuth, setSessionAuth] = useState<boolean>(false)
+  const [roleDashboardHref, setRoleDashboardHref] = useState<string>('/admin')
+
+  const detectAuthAndRole = useCallback(async () => {
+    try {
+      const endpoints = ['/api/auth/me', '/api/auth/session', '/api/session']
+      for (const endpoint of endpoints) {
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store'
+        })
+
+        if (!res.ok) continue
+
+        const json = await res.json().catch(() => null)
+        const userCandidate =
+          json?.user ??
+          json?.data?.user ??
+          (json?.data &&
+          typeof json.data === 'object' &&
+          ('id' in json.data || 'email' in json.data || 'role' in json.data)
+            ? json.data
+            : null)
+
+        if (userCandidate && typeof userCandidate === 'object') {
+          setSessionAuth(true)
+          setRoleDashboardHref(resolveRoleDashboardPath(userCandidate))
+          return
+        }
+      }
+
+      setSessionAuth(false)
+    } catch {
+      setSessionAuth(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void detectAuthAndRole()
+  }, [detectAuthAndRole, pathname])
+
   useEffect(() => {
     if (!isBelowLgScreen && isDrawerOpen) {
       setIsDrawerOpen(false)
     }
   }, [isBelowLgScreen, isDrawerOpen, setIsDrawerOpen])
+
+  const isLoggedIn = externalAuth !== undefined ? externalAuth : sessionAuth
+  const targetDashboardHref = externalDashboardHref || roleDashboardHref
 
   // ============================================
   // Landing Page State
@@ -138,26 +234,22 @@ const FrontMenu = (props: Props) => {
     isFaqActive ||
     isContactActive
 
-  /**
-   * Beranda aktif ketika:
-   *
-   * 1. Sedang berada di `/`
-   * 2. Tidak sedang berada di section landing lainnya
-   *
-   * Jadi ketika pertama kali membuka `/`,
-   * Beranda otomatis aktif.
-   */
   const isHomeActive =
     isHomePage &&
     !isLandingSectionActive
 
   // ============================================
-  // Training Page State
+  // Training & Dashboard Page State
   // ============================================
 
   const isTrainingsPage =
     pathname === '/trainings' ||
     pathname.startsWith('/trainings/')
+
+  const isDashboardActive =
+    pathname === '/dashboard' ||
+    pathname === targetDashboardHref ||
+    pathname.startsWith(`${targetDashboardHref}/`)
 
   return (
     <Wrapper
@@ -172,6 +264,7 @@ const FrontMenu = (props: Props) => {
         color='text.primary'
         component={Link}
         href='/'
+        onClick={() => setIsDrawerOpen(false)}
         className={classnames(
           'font-medium plb-3 pli-1.5 hover:text-primary',
           {
@@ -189,6 +282,7 @@ const FrontMenu = (props: Props) => {
         color='text.primary'
         component={Link}
         href='/trainings'
+        onClick={() => setIsDrawerOpen(false)}
         className={classnames(
           'font-medium plb-3 pli-1.5 hover:text-primary',
           {
@@ -206,6 +300,7 @@ const FrontMenu = (props: Props) => {
         color='text.primary'
         component={Link}
         href='/#promotion'
+        onClick={() => setIsDrawerOpen(false)}
         className={classnames(
           'font-medium plb-3 pli-1.5 hover:text-primary',
           {
@@ -224,6 +319,7 @@ const FrontMenu = (props: Props) => {
         color='text.primary'
         component={Link}
         href='/#how-it-works'
+        onClick={() => setIsDrawerOpen(false)}
         className={classnames(
           'font-medium plb-3 pli-1.5 hover:text-primary',
           {
@@ -242,6 +338,7 @@ const FrontMenu = (props: Props) => {
         color='text.primary'
         component={Link}
         href='/#faq'
+        onClick={() => setIsDrawerOpen(false)}
         className={classnames(
           'font-medium plb-3 pli-1.5 hover:text-primary',
           {
@@ -260,6 +357,7 @@ const FrontMenu = (props: Props) => {
         color='text.primary'
         component={Link}
         href='/#contact-us'
+        onClick={() => setIsDrawerOpen(false)}
         className={classnames(
           'font-medium plb-3 pli-1.5 hover:text-primary',
           {
@@ -272,16 +370,24 @@ const FrontMenu = (props: Props) => {
       </Typography>
 
       {/* ============================================
-          DASHBOARD
+          DASHBOARD (Hanya tampil saat sudah login)
           ============================================ */}
-      <Typography
-        color='text.primary'
-        component={Link}
-        href='/dashboard'
-        className='font-medium plb-3 pli-1.5 hover:text-primary'
-      >
-        Dashboard
-      </Typography>
+      {isLoggedIn && (
+        <Typography
+          color='text.primary'
+          component={Link}
+          href='/dashboard'
+          onClick={() => setIsDrawerOpen(false)}
+          className={classnames(
+            'font-medium plb-3 pli-1.5 hover:text-primary',
+            {
+              'text-primary': isDashboardActive
+            }
+          )}
+        >
+          Dashboard
+        </Typography>
+      )}
     </Wrapper>
   )
 }

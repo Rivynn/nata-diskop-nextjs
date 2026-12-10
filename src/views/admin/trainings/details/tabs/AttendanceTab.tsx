@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
@@ -28,14 +28,37 @@ import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
-import type { TrainingRecord } from '@/types/admin/trainingTypes'
+import type {
+  AttendanceMethodKey,
+  AttendanceRecordItem,
+  SessionAttendanceStatusKey as AttendanceStatusKey,
+  SessionRecord,
+  SessionStatusKey,
+  TrainingDetailRecord
+} from '@/services/training-detail.service'
 
 type AttendanceTabProps = {
-  data: TrainingRecord
+  data: TrainingDetailRecord
+  busy?: boolean
+  onSaveAttendanceCorrection?: (payload: {
+    record: AttendanceRecordItem
+    reason: string
+  }) => Promise<void> | void
+  onToggleExcuseVerification?: (payload: {
+    record: AttendanceRecordItem
+  }) => Promise<void> | void
+  onSaveSessionSchedule?: (payload: {
+    sessionId: string
+    date: string
+    startTime: string
+    endTime: string
+    location: string
+    reason: string
+  }) => Promise<void> | void
 }
 
-type AttendanceStatus = 'present' | 'late' | 'excused' | 'absent'
-type SessionStatus = 'scheduled' | 'ongoing' | 'completed' | 'cancelled'
+type AttendanceStatus = AttendanceStatusKey
+type SessionStatus = SessionStatusKey
 type ActorRole = 'Peserta' | 'Pelatih' | 'Admin'
 
 type Actor = {
@@ -58,37 +81,9 @@ type AuditLog = {
   timestamp: string
 }
 
-type TrainingSession = {
-  id: string
-  title: string
-  date: string
-  startTime: string
-  endTime: string
-  location: string
-  status: SessionStatus
-}
+type TrainingSession = SessionRecord
 
-type AttendanceRecord = {
-  id: string
-  participantId: string
-  name: string
-  email: string
-  institution: string
-  avatar: string
-  sessionId: string
-  checkIn: string | null
-  status: AttendanceStatus
-  method: 'self' | 'face-recognition' | 'qr-code' | 'manual'
-  recordedBy: Actor
-  recordedAt: string
-  excuseReason: string
-  attachment: Attachment | null
-  excuseVerified: boolean
-  excuseVerifiedBy: Actor | null
-  excuseVerifiedAt: string | null
-  notes: string
-  auditLogs: AuditLog[]
-}
+type AttendanceRecord = AttendanceRecordItem
 
 type SessionForm = {
   date: string
@@ -97,204 +92,11 @@ type SessionForm = {
   location: string
 }
 
-const adminActor: Actor = {
-  name: 'Rizky Pratama',
+const fallbackActor: Actor = {
+  name: 'Admin Sistem',
   role: 'Admin',
-  avatar: 'https://i.pravatar.cc/150?img=12'
+  avatar: ''
 }
-
-const trainerActor: Actor = {
-  name: 'Andi Saputra',
-  role: 'Pelatih',
-  avatar: 'https://i.pravatar.cc/150?img=11'
-}
-
-const trainerActor2: Actor = {
-  name: 'Siti Rahmawati',
-  role: 'Pelatih',
-  avatar: 'https://i.pravatar.cc/150?img=47'
-}
-
-const initialSessions: TrainingSession[] = [
-  {
-    id: 'SES-001',
-    title: 'Pembukaan dan Pengenalan Program',
-    date: '2026-10-20',
-    startTime: '08:00',
-    endTime: '10:00',
-    location: 'Aula Utama',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-002',
-    title: 'Materi Dasar dan Konsep',
-    date: '2026-10-20',
-    startTime: '10:15',
-    endTime: '12:00',
-    location: 'Ruang Pelatihan A',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-003',
-    title: 'Praktik dan Simulasi',
-    date: '2026-10-21',
-    startTime: '08:00',
-    endTime: '12:00',
-    location: 'Laboratorium Komputer',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-004',
-    title: 'Evaluasi dan Penutupan',
-    date: '2026-10-22',
-    startTime: '09:00',
-    endTime: '11:00',
-    location: 'Aula Utama',
-    status: 'scheduled'
-  }
-]
-
-const makeRecord = (
-  id: string,
-  participantId: string,
-  name: string,
-  email: string,
-  institution: string,
-  sessionId: string,
-  checkIn: string | null,
-  status: AttendanceStatus,
-  method: AttendanceRecord['method'],
-  recorder: Actor,
-  recordedAt: string,
-  extra: Partial<AttendanceRecord> = {}
-): AttendanceRecord => ({
-  id,
-  participantId,
-  name,
-  email,
-  institution,
-  avatar: `https://i.pravatar.cc/150?u=${participantId}`,
-  sessionId,
-    checkIn,
-    status,
-    method,
-    recordedBy: recorder,
-  recordedAt,
-  excuseReason: '',
-  attachment: null,
-  excuseVerified: false,
-  excuseVerifiedBy: null,
-  excuseVerifiedAt: null,
-  notes: '',
-  auditLogs: [],
-...extra
-})
-
-const initialAttendance: AttendanceRecord[] = [
-  makeRecord(
-    'ATT-001', 'REG-001', 'Aditya Pratama', 'aditya@example.com',
-    'Universitas Lambung Mangkurat', 'SES-001', '07:52', 'present',
-    'face-recognition',
-    { name: 'Aditya Pratama', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=13' },
-    '2026-10-20T07:52:10'
-  ),
-  makeRecord(
-    'ATT-002', 'REG-002', 'Nadia Putri', 'nadia@example.com',
-    'SMK Negeri 1 Banjarbaru', 'SES-001', '08:12', 'late',
-    'face-recognition',
-    { name: 'Nadia Putri', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=44' },
-    '2026-10-20T08:12:05'
-  ),
-  makeRecord(
-    'ATT-003', 'REG-003', 'Rizky Ramadhan', 'rizky@example.com',
-    'Dinas Koperasi dan UKM', 'SES-001', null, 'absent',
-    'manual', trainerActor, '2026-10-20T10:05:00'
-  ),
-  makeRecord(
-    'ATT-004', 'REG-004', 'Siti Rahmawati', 'siti@example.com',
-    'UMKM Banjarbaru', 'SES-001', null, 'excused',
-    'self',
-    { name: 'Siti Rahmawati', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=47' },
-    '2026-10-20T06:45:00',
-    {
-      excuseReason: 'Sakit dan perlu beristirahat di rumah.',
-      attachment: {
-        name: 'surat-keterangan-sakit.pdf',
-        url: '#dummy-attachment',
-        type: 'application/pdf'
-      },
-      notes: 'Surat pendukung telah diperiksa.',
-      excuseVerified: true,
-      excuseVerifiedBy: adminActor,
-      excuseVerifiedAt: '2026-10-20T07:15:00'
-    }
-  ),
-  makeRecord(
-    'ATT-005', 'REG-005', 'Muhammad Fajar', 'fajar@example.com',
-    'Universitas Islam Kalimantan', 'SES-001', '07:58', 'present',
-    'manual', trainerActor, '2026-10-20T08:02:00'
-  ),
-  makeRecord(
-    'ATT-006', 'REG-006', 'Dewi Anggraini', 'dewi@example.com',
-    'Koperasi Sejahtera', 'SES-001', '08:03', 'present',
-    'face-recognition',
-    { name: 'Dewi Anggraini', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=49' },
-    '2026-10-20T08:03:06'
-  ),
-  makeRecord(
-    'ATT-007', 'REG-007', 'Andi Saputra', 'andi@example.com',
-    'Pelaku UMKM', 'SES-001', null, 'absent',
-    'manual', trainerActor, '2026-10-20T10:05:00'
-  ),
-  makeRecord(
-    'ATT-008', 'REG-008', 'Putri Amelia', 'putri@example.com',
-    'Universitas Lambung Mangkurat', 'SES-001', '07:55', 'present',
-    'face-recognition',
-    { name: 'Putri Amelia', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=45' },
-    '2026-10-20T07:55:08'
-  ),
-  makeRecord(
-    'ATT-009', 'REG-001', 'Aditya Pratama', 'aditya@example.com',
-    'Universitas Lambung Mangkurat', 'SES-002', '10:10', 'present',
-    'face-recognition',
-    { name: 'Aditya Pratama', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=13' },
-    '2026-10-20T10:10:10'
-  ),
-  makeRecord(
-    'ATT-010', 'REG-002', 'Nadia Putri', 'nadia@example.com',
-    'SMK Negeri 1 Banjarbaru', 'SES-002', '10:22', 'late',
-    'manual', trainerActor, '2026-10-20T10:25:00'
-  ),
-  makeRecord(
-    'ATT-011', 'REG-003', 'Rizky Ramadhan', 'rizky@example.com',
-    'Dinas Koperasi dan UKM', 'SES-002', null, 'absent',
-    'manual', trainerActor, '2026-10-20T12:05:00'
-  ),
-  makeRecord(
-    'ATT-012', 'REG-004', 'Siti Rahmawati', 'siti@example.com',
-    'UMKM Banjarbaru', 'SES-002', '10:08', 'present',
-    'qr-code',
-    { name: 'Siti Rahmawati', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=47' },
-    '2026-10-20T10:08:03'
-  ),
-  makeRecord(
-    'ATT-013', 'REG-005', 'Muhammad Fajar', 'fajar@example.com',
-    'Universitas Islam Kalimantan', 'SES-003', '07:54', 'present',
-    'face-recognition',
-    { name: 'Muhammad Fajar', role: 'Peserta', avatar: 'https://i.pravatar.cc/150?img=15' },
-    '2026-10-21T07:54:05'
-  ),
-  makeRecord(
-    'ATT-014', 'REG-006', 'Dewi Anggraini', 'dewi@example.com',
-    'Koperasi Sejahtera', 'SES-003', null, 'absent',
-    'manual', trainerActor2, '2026-10-21T12:05:00'
-  ),
-  makeRecord(
-    'ATT-015', 'REG-007', 'Andi Saputra', 'andi@example.com',
-    'Pelaku UMKM', 'SES-003', '07:59', 'present',
-    'manual', trainerActor2, '2026-10-21T08:00:00'
-  )
-]
 
 const statusConfig: Record<
   AttendanceStatus,
@@ -316,7 +118,7 @@ const sessionStatusConfig: Record<
   cancelled: { label: 'Dibatalkan', color: 'error' }
 }
 
-const methodLabels: Record<AttendanceRecord['method'], string> = {
+const methodLabels: Record<AttendanceMethodKey, string> = {
   self: 'Mandiri oleh peserta',
   'face-recognition': 'Face recognition',
   'qr-code': 'QR code',
@@ -326,7 +128,7 @@ const methodLabels: Record<AttendanceRecord['method'], string> = {
 const formatDate = (value: string) => {
   if (!value) return 'Tanggal belum ditentukan'
 
-  const date = new Date(`${value}T00:00:00`)
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`)
 
   if (Number.isNaN(date.getTime())) return '—'
 
@@ -355,22 +157,55 @@ const formatDateTime = (value: string | null) => {
   }).format(date)
 }
 
-const toLocalInput = (value: string | null) => {
-  if (!value) return ''
+const AttendanceTab = ({
+                         data,
+                         busy = false,
+                         onSaveAttendanceCorrection,
+                         onToggleExcuseVerification,
+                         onSaveSessionSchedule
+                       }: AttendanceTabProps) => {
+  const currentActor: Actor = useMemo(() => {
+    const firstSpeaker = data.speakers?.[0]
+    if (firstSpeaker?.name) {
+      return {
+        name: firstSpeaker.name,
+        role: 'Admin',
+        avatar: firstSpeaker.avatar ?? ''
+      }
+    }
+    return fallbackActor
+  }, [data.speakers])
 
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
+  const [sessions, setSessions] = useState<TrainingSession[]>(
+    data.sessions ?? []
+  )
+  const [records, setRecords] = useState<AttendanceRecord[]>(
+    data.attendanceRecords ?? []
+  )
 
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  useEffect(() => {
+    setSessions(data.sessions ?? [])
+  }, [data.sessions])
 
-  return local.toISOString().slice(0, 16)
-}
+  useEffect(() => {
+    const nextRecords = data.attendanceRecords ?? []
+    setRecords(nextRecords)
+  }, [data.attendanceRecords])
 
-const AttendanceTab = ({ data }: AttendanceTabProps) => {
-  const [sessions, setSessions] = useState<TrainingSession[]>(initialSessions)
-  const [records, setRecords] = useState<AttendanceRecord[]>(initialAttendance)
+  const [selectedSession, setSelectedSession] = useState<string>(
+    data.sessions?.[0]?.id ?? ''
+  )
 
-  const [selectedSession, setSelectedSession] = useState('SES-001')
+  useEffect(() => {
+    if (!sessions.length) {
+      setSelectedSession('')
+      return
+    }
+    if (!sessions.some(s => s.id === selectedSession)) {
+      setSelectedSession(sessions[0].id)
+    }
+  }, [sessions, selectedSession])
+
   const [statusFilter, setStatusFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -381,7 +216,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
   const [auditRecord, setAuditRecord] = useState<AttendanceRecord | null>(null)
 
   const [editStatus, setEditStatus] = useState<AttendanceStatus>('present')
-  const [editMethod, setEditMethod] = useState<AttendanceRecord['method']>('manual')
+  const [editMethod, setEditMethod] = useState<AttendanceMethodKey>('manual')
   const [editCheckIn, setEditCheckIn] = useState('')
   const [editExcuseReason, setEditExcuseReason] = useState('')
   const [editNotes, setEditNotes] = useState('')
@@ -423,7 +258,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
         record.participantId.toLowerCase().includes(keyword) ||
         record.recordedBy.name.toLowerCase().includes(keyword)
 
-      return matchesSearch && (statusFilter === 'all' || record.status === statusFilter)
+      return (
+        matchesSearch && (statusFilter === 'all' || record.status === statusFilter)
+      )
     })
   }, [sessionRecords, search, statusFilter])
 
@@ -469,7 +306,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
     setEditError('')
   }
 
-  const saveRecordCorrection = () => {
+  const saveRecordCorrection = async () => {
     if (!editRecord) return
 
     if (!editReason.trim()) {
@@ -495,7 +332,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
 
     const audit: AuditLog = {
       id: `LOG-${Date.now()}`,
-      actor: adminActor,
+      actor: currentActor,
       action: 'Koreksi absensi',
       description:
         `Status ${statusConfig[editRecord.status].label} → ${statusConfig[editStatus].label}. ` +
@@ -508,37 +345,41 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
       status: editStatus,
       method: editMethod,
       checkIn:
-        editStatus === 'present' || editStatus === 'late'
-          ? editCheckIn
-          : null,
-      recordedBy: adminActor,
+        editStatus === 'present' || editStatus === 'late' ? editCheckIn : null,
+      recordedBy: currentActor,
       recordedAt: now,
       excuseReason: editStatus === 'excused' ? editExcuseReason.trim() : '',
       attachment:
         editStatus !== 'excused' || removeAttachment ? null : editAttachment,
       excuseVerified: verified,
-      excuseVerifiedBy: verified ? adminActor : null,
+      excuseVerifiedBy: verified ? currentActor : null,
       excuseVerifiedAt: verified ? now : null,
       notes: editNotes.trim(),
       auditLogs: [...editRecord.auditLogs, audit]
     }
 
-    setRecords(current =>
-      current.map(record => record.id === updated.id ? updated : record)
-    )
-    setEditRecord(null)
-  }
+    try {
+      await onSaveAttendanceCorrection?.({
+        record: updated,
+        reason: editReason.trim()
+      })
 
-  const changeStatus = (record: AttendanceRecord, status: AttendanceStatus) => {
-    openEditRecord(record)
-    setEditStatus(status)
+      setRecords(current =>
+        current.map(record => (record.id === updated.id ? updated : record))
+      )
+      setEditRecord(null)
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : 'Gagal menyimpan koreksi absensi.'
+      )
+    }
   }
 
   const openSessionEditor = () => {
     if (!activeSession) return
 
     setSessionForm({
-      date: activeSession.date,
+      date: activeSession.date?.slice(0, 10) || '',
       startTime: activeSession.startTime,
       endTime: activeSession.endTime,
       location: activeSession.location
@@ -548,7 +389,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
     setSessionDialogOpen(true)
   }
 
-  const saveSession = () => {
+  const saveSession = async () => {
     if (!activeSession) return
 
     if (!sessionForm.date || !sessionForm.startTime || !sessionForm.endTime) {
@@ -569,37 +410,52 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
     const now = new Date().toISOString()
     const previous = activeSession
 
-    setSessions(current =>
-      current.map(session =>
-        session.id === previous.id
-          ? {
-            ...session,
-            date: sessionForm.date,
-            startTime: sessionForm.startTime,
-            endTime: sessionForm.endTime,
-            location: sessionForm.location.trim()
-          }
-          : session
+    try {
+      await onSaveSessionSchedule?.({
+        sessionId: previous.id,
+        date: sessionForm.date,
+        startTime: sessionForm.startTime,
+        endTime: sessionForm.endTime,
+        location: sessionForm.location.trim(),
+        reason: sessionReason.trim()
+      })
+
+      setSessions(current =>
+        current.map(session =>
+          session.id === previous.id
+            ? {
+              ...session,
+              date: sessionForm.date,
+              startTime: sessionForm.startTime,
+              endTime: sessionForm.endTime,
+              location: sessionForm.location.trim()
+            }
+            : session
+        )
       )
-    )
 
-    setScheduleLogs(current => [
-      ...current,
-      {
-        id: `SCHLOG-${Date.now()}`,
-        actor: adminActor,
-        description:
-          `${previous.title}: ${formatDate(previous.date)} ${previous.startTime}–${previous.endTime} ` +
-          `menjadi ${formatDate(sessionForm.date)} ${sessionForm.startTime}–${sessionForm.endTime}. ` +
-          `Alasan: ${sessionReason.trim()}`,
-        timestamp: now
-      }
-    ])
+      setScheduleLogs(current => [
+        ...current,
+        {
+          id: `SCHLOG-${Date.now()}`,
+          actor: currentActor,
+          description:
+            `${previous.title}: ${formatDate(previous.date)} ${previous.startTime}–${previous.endTime} ` +
+            `menjadi ${formatDate(sessionForm.date)} ${sessionForm.startTime}–${sessionForm.endTime}. ` +
+            `Alasan: ${sessionReason.trim()}`,
+          timestamp: now
+        }
+      ])
 
-    setSessionDialogOpen(false)
+      setSessionDialogOpen(false)
+    } catch (err) {
+      setSessionError(
+        err instanceof Error ? err.message : 'Gagal menyimpan perubahan jadwal.'
+      )
+    }
   }
 
-  const toggleVerification = (record: AttendanceRecord) => {
+  const toggleVerification = async (record: AttendanceRecord) => {
     if (record.status !== 'excused') return
 
     const now = new Date().toISOString()
@@ -608,15 +464,15 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
     const updated: AttendanceRecord = {
       ...record,
       excuseVerified: verified,
-      excuseVerifiedBy: verified ? adminActor : null,
+      excuseVerifiedBy: verified ? currentActor : null,
       excuseVerifiedAt: verified ? now : null,
-      recordedBy: adminActor,
+      recordedBy: currentActor,
       recordedAt: now,
       auditLogs: [
         ...record.auditLogs,
         {
           id: `LOG-${Date.now()}`,
-          actor: adminActor,
+          actor: currentActor,
           action: verified ? 'Verifikasi izin' : 'Pembatalan verifikasi izin',
           description: verified
             ? 'Admin menyetujui keterangan izin.'
@@ -626,10 +482,16 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
       ]
     }
 
-    setRecords(current =>
-      current.map(item => item.id === updated.id ? updated : item)
-    )
-    setDetailRecord(updated)
+    try {
+      await onToggleExcuseVerification?.({ record: updated })
+
+      setRecords(current =>
+        current.map(item => (item.id === updated.id ? updated : item))
+      )
+      setDetailRecord(updated)
+    } catch {
+      // Biarkan state tidak berubah jika gagal
+    }
   }
 
   const handleAttachment = (file: File | null) => {
@@ -688,7 +550,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
         formatDateTime(record.recordedAt),
         record.excuseReason,
         record.status === 'excused'
-          ? record.excuseVerified ? 'Terverifikasi' : 'Belum diverifikasi'
+          ? record.excuseVerified
+            ? 'Terverifikasi'
+            : 'Belum diverifikasi'
           : '',
         record.attachment?.name ?? '',
         record.notes
@@ -707,7 +571,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
     const anchor = document.createElement('a')
 
     anchor.href = url
-    anchor.download = `absensi-${data.slug || data.id}-${selectedSession}.csv`
+    anchor.download = `absensi-${data.slug || data.id}-${selectedSession || 'all'}.csv`
     anchor.click()
     URL.revokeObjectURL(url)
   }
@@ -743,13 +607,13 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
           variant='outlined'
           startIcon={<i className='tabler-download' />}
           onClick={exportCsv}
-          disabled={!activeSession || filteredRecords.length === 0}
+          disabled={busy || !activeSession || filteredRecords.length === 0}
         >
           Ekspor CSV
         </Button>
       </Box>
 
-      {/* SESSION SELECTOR - NO EXTRA SESSION TABLE */}
+      {/* SESSION SELECTOR */}
 
       <Card>
         <CardContent className='flex flex-col gap-4 p-4 sm:p-5'>
@@ -777,6 +641,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
             fullWidth
             label='Pilih jadwal'
             value={activeSession ? selectedSession : ''}
+            disabled={sessions.length === 0}
             onChange={event => {
               setSelectedSession(event.target.value)
               setPage(0)
@@ -792,7 +657,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
             ))}
           </TextField>
 
-          {activeSession && (
+          {activeSession ? (
             <Box className='rounded-xl border border-divider p-4'>
               <Box className='flex flex-col gap-4 sm:flex-row sm:items-start'>
                 <Avatar
@@ -840,6 +705,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 <Tooltip title='Koreksi jadwal'>
                   <IconButton
                     aria-label='Koreksi jadwal'
+                    disabled={busy}
                     onClick={openSessionEditor}
                   >
                     <i className='tabler-calendar-edit text-lg' />
@@ -854,6 +720,12 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                   </Typography>
                 </Box>
               )}
+            </Box>
+          ) : (
+            <Box className='rounded-xl border border-dashed border-divider p-6 text-center'>
+              <Typography variant='body2' color='text.secondary'>
+                Belum ada sesi jadwal pelatihan yang tersedia.
+              </Typography>
             </Box>
           )}
         </CardContent>
@@ -939,7 +811,8 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
               />
 
               <Typography variant='caption' color='text.secondary'>
-                {stats.present + stats.late} dari {stats.total} peserta tercatat hadir.
+                {stats.present + stats.late} dari {stats.total} peserta tercatat
+                hadir.
               </Typography>
             </CardContent>
           </Card>
@@ -953,7 +826,8 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                   Rekap Kehadiran
                 </Typography>
                 <Typography variant='body2' color='text.secondary'>
-                  Identitas, status, metode, pencatat, dan keterangan dalam satu tampilan.
+                  Identitas, status, metode, pencatat, dan keterangan dalam satu
+                  tampilan.
                 </Typography>
               </Box>
 
@@ -1028,12 +902,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
 
                       return (
                         <TableRow key={record.id} hover>
-                          {/* PARTICIPANT */}
-
                           <TableCell>
                             <Box className='flex items-center gap-3'>
                               <Avatar
-                                src={record.avatar}
+                                src={record.avatar || undefined}
                                 alt={record.name}
                                 className='bs-10 is-10'
                               >
@@ -1041,7 +913,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                               </Avatar>
 
                               <Box className='min-w-0'>
-                                <Typography variant='body2' className='font-medium'>
+                                <Typography
+                                  variant='body2'
+                                  className='font-medium'
+                                >
                                   {record.name}
                                 </Typography>
                                 <Typography
@@ -1062,8 +937,6 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                             </Box>
                           </TableCell>
 
-                          {/* STATUS + CHECK-IN */}
-
                           <TableCell>
                             <Box className='flex flex-col items-start gap-1.5'>
                               <Chip
@@ -1072,18 +945,22 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                                 size='small'
                                 variant='tonal'
                               />
-                              <Typography variant='body2' className='font-medium'>
+                              <Typography
+                                variant='body2'
+                                className='font-medium'
+                              >
                                 <i className='tabler-clock mr-1 align-middle text-base text-textSecondary' />
                                 {record.checkIn ?? 'Belum check-in'}
                               </Typography>
                             </Box>
                           </TableCell>
 
-                          {/* METHOD + RECORDER + TIMESTAMP */}
-
                           <TableCell>
                             <Box className='flex min-w-[190px] flex-col gap-1'>
-                              <Typography variant='body2' className='font-medium'>
+                              <Typography
+                                variant='body2'
+                                className='font-medium'
+                              >
                                 <i
                                   className={`${
                                     record.method === 'face-recognition'
@@ -1100,22 +977,29 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
 
                               <Box className='flex items-center gap-2'>
                                 <Avatar
-                                  src={record.recordedBy.avatar}
+                                  src={record.recordedBy.avatar || undefined}
                                   sx={{ width: 22, height: 22 }}
-                                />
-                                <Typography variant='caption' color='text.secondary'>
-                                  {record.recordedBy.name} · {record.recordedBy.role}
+                                >
+                                  {record.recordedBy.name.charAt(0)}
+                                </Avatar>
+                                <Typography
+                                  variant='caption'
+                                  color='text.secondary'
+                                >
+                                  {record.recordedBy.name} ·{' '}
+                                  {record.recordedBy.role}
                                 </Typography>
                               </Box>
 
-                              <Typography variant='caption' color='text.secondary'>
+                              <Typography
+                                variant='caption'
+                                color='text.secondary'
+                              >
                                 <i className='tabler-clock-hour-4 mr-1 align-middle' />
                                 Dicatat {formatDateTime(record.recordedAt)}
                               </Typography>
                             </Box>
                           </TableCell>
-
-                          {/* EXCUSE + OPTIONAL ATTACHMENT */}
 
                           <TableCell>
                             {record.status === 'excused' ? (
@@ -1134,7 +1018,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                                     />
                                   </Tooltip>
                                 ) : (
-                                  <Typography variant='caption' color='text.secondary'>
+                                  <Typography
+                                    variant='caption'
+                                    color='text.secondary'
+                                  >
                                     Tanpa lampiran
                                   </Typography>
                                 )}
@@ -1142,8 +1029,14 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                                 <Chip
                                   size='small'
                                   variant='tonal'
-                                  color={record.excuseVerified ? 'success' : 'warning'}
-                                  label={record.excuseVerified ? 'Terverifikasi' : 'Belum diverifikasi'}
+                                  color={
+                                    record.excuseVerified ? 'success' : 'warning'
+                                  }
+                                  label={
+                                    record.excuseVerified
+                                      ? 'Terverifikasi'
+                                      : 'Belum diverifikasi'
+                                  }
                                 />
                               </Box>
                             ) : (
@@ -1152,8 +1045,6 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                               </Typography>
                             )}
                           </TableCell>
-
-                          {/* ACTIONS */}
 
                           <TableCell align='right'>
                             <Box className='flex justify-end gap-1'>
@@ -1170,7 +1061,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                                 <IconButton
                                   size='small'
                                   color='primary'
-                                  disabled={activeSession.status === 'cancelled'}
+                                  disabled={
+                                    busy || activeSession.status === 'cancelled'
+                                  }
                                   onClick={() => openEditRecord(record)}
                                 >
                                   <i className='tabler-edit text-lg' />
@@ -1240,7 +1133,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
         maxWidth='sm'
       >
         <DialogTitle className='flex items-start gap-3 pb-3'>
-          <Avatar variant='rounded' className='bs-11 is-11 bg-primaryLight text-primary'>
+          <Avatar
+            variant='rounded'
+            className='bs-11 is-11 bg-primaryLight text-primary'
+          >
             <i className='tabler-calendar-edit text-xl' />
           </Avatar>
 
@@ -1271,7 +1167,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
               type='date'
               value={sessionForm.date}
               onChange={event =>
-                setSessionForm(current => ({ ...current, date: event.target.value }))
+                setSessionForm(current => ({
+                  ...current,
+                  date: event.target.value
+                }))
               }
               slotProps={{ inputLabel: { shrink: true } }}
               fullWidth
@@ -1284,7 +1183,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 type='time'
                 value={sessionForm.startTime}
                 onChange={event =>
-                  setSessionForm(current => ({ ...current, startTime: event.target.value }))
+                  setSessionForm(current => ({
+                    ...current,
+                    startTime: event.target.value
+                  }))
                 }
                 slotProps={{ inputLabel: { shrink: true } }}
                 fullWidth
@@ -1296,7 +1198,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 type='time'
                 value={sessionForm.endTime}
                 onChange={event =>
-                  setSessionForm(current => ({ ...current, endTime: event.target.value }))
+                  setSessionForm(current => ({
+                    ...current,
+                    endTime: event.target.value
+                  }))
                 }
                 slotProps={{ inputLabel: { shrink: true } }}
                 fullWidth
@@ -1308,7 +1213,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
               label='Lokasi'
               value={sessionForm.location}
               onChange={event =>
-                setSessionForm(current => ({ ...current, location: event.target.value }))
+                setSessionForm(current => ({
+                  ...current,
+                  location: event.target.value
+                }))
               }
               fullWidth
             />
@@ -1329,7 +1237,8 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
 
             <Box className='rounded-lg border border-info/30 bg-info/5 p-3'>
               <Typography variant='body2' color='info.main'>
-                ID sesi tidak berubah. Semua catatan absensi tetap terhubung ke sesi ini.
+                ID sesi tidak berubah. Semua catatan absensi tetap terhubung ke sesi
+                ini.
               </Typography>
             </Box>
           </Box>
@@ -1349,6 +1258,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
 
           <Button
             variant='contained'
+            disabled={busy}
             onClick={saveSession}
             startIcon={<i className='tabler-device-floppy' />}
           >
@@ -1384,7 +1294,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
             <DialogContent dividers>
               <Box className='flex flex-col gap-4'>
                 <Box className='flex items-center gap-3'>
-                  <Avatar src={detailRecord.avatar} sx={{ width: 52, height: 52 }}>
+                  <Avatar
+                    src={detailRecord.avatar || undefined}
+                    sx={{ width: 52, height: 52 }}
+                  >
                     {detailRecord.name.charAt(0)}
                   </Avatar>
                   <Box>
@@ -1405,13 +1318,34 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 <InfoGrid
                   items={[
                     ['Status', statusConfig[detailRecord.status].label],
-                    ['Jam check-in', detailRecord.checkIn ?? 'Tidak ada check-in'],
+                    [
+                      'Jam check-in',
+                      detailRecord.checkIn ?? 'Tidak ada check-in'
+                    ],
                     ['Metode', methodLabels[detailRecord.method]],
-                    ['Pencatat terakhir', `${detailRecord.recordedBy.name} · ${detailRecord.recordedBy.role}`],
+                    [
+                      'Pencatat terakhir',
+                      `${detailRecord.recordedBy.name} · ${detailRecord.recordedBy.role}`
+                    ],
                     ['Waktu pencatatan', formatDateTime(detailRecord.recordedAt)],
-                    ['Alasan izin', detailRecord.status === 'excused' ? detailRecord.excuseReason || 'Belum ada alasan' : '—'],
-                    ['Verifikasi izin', detailRecord.status === 'excused' ? detailRecord.excuseVerified ? `Terverifikasi oleh ${detailRecord.excuseVerifiedBy?.name ?? 'Admin'}` : 'Belum diverifikasi' : '—'],
-                    ['Waktu verifikasi', formatDateTime(detailRecord.excuseVerifiedAt)],
+                    [
+                      'Alasan izin',
+                      detailRecord.status === 'excused'
+                        ? detailRecord.excuseReason || 'Belum ada alasan'
+                        : '—'
+                    ],
+                    [
+                      'Verifikasi izin',
+                      detailRecord.status === 'excused'
+                        ? detailRecord.excuseVerified
+                          ? `Terverifikasi oleh ${detailRecord.excuseVerifiedBy?.name ?? 'Admin'}`
+                          : 'Belum diverifikasi'
+                        : '—'
+                    ],
+                    [
+                      'Waktu verifikasi',
+                      formatDateTime(detailRecord.excuseVerifiedAt)
+                    ],
                     ['Catatan', detailRecord.notes || '—']
                   ]}
                 />
@@ -1429,7 +1363,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                       {detailRecord.attachment.url !== '#dummy-attachment' && (
                         <Button
                           size='small'
-                          onClick={() => window.open(detailRecord.attachment!.url, '_blank')}
+                          onClick={() =>
+                            window.open(detailRecord.attachment!.url, '_blank')
+                          }
                         >
                           Lihat
                         </Button>
@@ -1441,13 +1377,22 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 {detailRecord.status === 'excused' && (
                   <Button
                     variant='outlined'
+                    disabled={busy}
                     color={detailRecord.excuseVerified ? 'warning' : 'success'}
                     startIcon={
-                      <i className={detailRecord.excuseVerified ? 'tabler-shield-x' : 'tabler-shield-check'} />
+                      <i
+                        className={
+                          detailRecord.excuseVerified
+                            ? 'tabler-shield-x'
+                            : 'tabler-shield-check'
+                        }
+                      />
                     }
                     onClick={() => toggleVerification(detailRecord)}
                   >
-                    {detailRecord.excuseVerified ? 'Batalkan verifikasi' : 'Verifikasi izin'}
+                    {detailRecord.excuseVerified
+                      ? 'Batalkan verifikasi'
+                      : 'Verifikasi izin'}
                   </Button>
                 )}
               </Box>
@@ -1466,7 +1411,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
               <Button
                 variant='contained'
                 startIcon={<i className='tabler-edit' />}
-                disabled={activeSession?.status === 'cancelled'}
+                disabled={busy || activeSession?.status === 'cancelled'}
                 onClick={() => {
                   openEditRecord(detailRecord)
                   setDetailRecord(null)
@@ -1488,7 +1433,10 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
         maxWidth='sm'
       >
         <DialogTitle className='flex items-start gap-3'>
-          <Avatar variant='rounded' className='bs-11 is-11 bg-primaryLight text-primary'>
+          <Avatar
+            variant='rounded'
+            className='bs-11 is-11 bg-primaryLight text-primary'
+          >
             <i className='tabler-edit text-xl' />
           </Avatar>
           <Box className='flex-1'>
@@ -1529,7 +1477,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
               fullWidth
               label='Metode pencatatan'
               value={editMethod}
-              onChange={event => setEditMethod(event.target.value as AttendanceRecord['method'])}
+              onChange={event =>
+                setEditMethod(event.target.value as AttendanceMethodKey)
+              }
             >
               <MenuItem value='self'>Mandiri oleh peserta</MenuItem>
               <MenuItem value='face-recognition'>Face recognition</MenuItem>
@@ -1577,7 +1527,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                       hidden
                       type='file'
                       accept='.pdf,.jpg,.jpeg,.png,.doc,.docx'
-                      onChange={event => handleAttachment(event.target.files?.[0] ?? null)}
+                      onChange={event =>
+                        handleAttachment(event.target.files?.[0] ?? null)
+                      }
                     />
                   </Button>
 
@@ -1587,13 +1539,22 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                       <Typography variant='body2' className='flex-1 break-all'>
                         {editAttachment.name}
                       </Typography>
-                      <IconButton size='small' color='error' onClick={() => setRemoveAttachment(true)}>
+                      <IconButton
+                        size='small'
+                        color='error'
+                        onClick={() => setRemoveAttachment(true)}
+                      >
                         <i className='tabler-trash' />
                       </IconButton>
                     </Box>
                   )}
 
-                  <Typography variant='caption' color='text.secondary' display='block' className='mt-1'>
+                  <Typography
+                    variant='caption'
+                    color='text.secondary'
+                    display='block'
+                    className='mt-1'
+                  >
                     Surat izin tidak wajib dilampirkan.
                   </Typography>
                 </Box>
@@ -1633,7 +1594,9 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 setEditError('')
               }}
               error={Boolean(editError)}
-              helperText={editError || 'Wajib diisi agar perubahan dapat ditelusuri.'}
+              helperText={
+                editError || 'Wajib diisi agar perubahan dapat ditelusuri.'
+              }
             />
 
             <Box className='rounded-lg border border-divider p-3'>
@@ -1641,10 +1604,15 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
                 Dicatat oleh
               </Typography>
               <Box className='mt-2 flex items-center gap-2'>
-                <Avatar src={adminActor.avatar} sx={{ width: 32, height: 32 }} />
+                <Avatar
+                  src={currentActor.avatar || undefined}
+                  sx={{ width: 32, height: 32 }}
+                >
+                  {currentActor.name.charAt(0)}
+                </Avatar>
                 <Box>
                   <Typography variant='body2' className='font-medium'>
-                    {adminActor.name}
+                    {currentActor.name}
                   </Typography>
                   <Typography variant='caption' color='text.secondary'>
                     Admin · waktu koreksi otomatis
@@ -1663,6 +1631,7 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
           </Button>
           <Button
             variant='contained'
+            disabled={busy}
             startIcon={<i className='tabler-device-floppy' />}
             onClick={saveRecordCorrection}
           >
@@ -1706,28 +1675,44 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
             </Box>
           ) : (
             <Box className='flex flex-col'>
-              {auditRecord.auditLogs.slice().reverse().map((log, index) => (
-                <Box key={log.id}>
-                  <Box className='flex gap-3 py-3'>
-                    <Avatar src={log.actor.avatar} sx={{ width: 36, height: 36 }} />
-                    <Box className='min-w-0 flex-1'>
-                      <Typography variant='body2' className='font-semibold'>
-                        {log.action}
-                      </Typography>
-                      <Typography variant='body2' color='text.secondary' className='mt-1'>
-                        {log.description}
-                      </Typography>
-                      <Typography variant='caption' display='block' className='mt-1'>
-                        {log.actor.name} · {log.actor.role}
-                      </Typography>
-                      <Typography variant='caption' color='text.secondary'>
-                        {formatDateTime(log.timestamp)}
-                      </Typography>
+              {auditRecord.auditLogs
+                .slice()
+                .reverse()
+                .map((log, index) => (
+                  <Box key={log.id}>
+                    <Box className='flex gap-3 py-3'>
+                      <Avatar
+                        src={log.actor.avatar || undefined}
+                        sx={{ width: 36, height: 36 }}
+                      >
+                        {log.actor.name.charAt(0)}
+                      </Avatar>
+                      <Box className='min-w-0 flex-1'>
+                        <Typography variant='body2' className='font-semibold'>
+                          {log.action}
+                        </Typography>
+                        <Typography
+                          variant='body2'
+                          color='text.secondary'
+                          className='mt-1'
+                        >
+                          {log.description}
+                        </Typography>
+                        <Typography
+                          variant='caption'
+                          display='block'
+                          className='mt-1'
+                        >
+                          {log.actor.name} · {log.actor.role}
+                        </Typography>
+                        <Typography variant='caption' color='text.secondary'>
+                          {formatDateTime(log.timestamp)}
+                        </Typography>
+                      </Box>
                     </Box>
+                    {index < auditRecord.auditLogs.length - 1 && <Divider />}
                   </Box>
-                  {index < auditRecord.auditLogs.length - 1 && <Divider />}
-                </Box>
-              ))}
+                ))}
             </Box>
           )}
         </DialogContent>
@@ -1745,39 +1730,33 @@ const AttendanceTab = ({ data }: AttendanceTabProps) => {
             <Typography variant='h6' className='font-semibold'>
               Riwayat Koreksi Jadwal
             </Typography>
-            {scheduleLogs.slice().reverse().map(log => (
-              <Box key={log.id} className='flex items-start gap-3'>
-                <Avatar src={log.actor.avatar} sx={{ width: 32, height: 32 }} />
-                <Box className='min-w-0 flex-1'>
-                  <Typography variant='body2' className='font-medium'>
-                    {log.actor.name} · {log.actor.role}
-                  </Typography>
-                  <Typography variant='body2' color='text.secondary'>
-                    {log.description}
-                  </Typography>
-                  <Typography variant='caption' color='text.secondary'>
-                    {formatDateTime(log.timestamp)}
-                  </Typography>
+            {scheduleLogs
+              .slice()
+              .reverse()
+              .map(log => (
+                <Box key={log.id} className='flex items-start gap-3'>
+                  <Avatar
+                    src={log.actor.avatar || undefined}
+                    sx={{ width: 32, height: 32 }}
+                  >
+                    {log.actor.name.charAt(0)}
+                  </Avatar>
+                  <Box className='min-w-0 flex-1'>
+                    <Typography variant='body2' className='font-medium'>
+                      {log.actor.name} · {log.actor.role}
+                    </Typography>
+                    <Typography variant='body2' color='text.secondary'>
+                      {log.description}
+                    </Typography>
+                    <Typography variant='caption' color='text.secondary'>
+                      {formatDateTime(log.timestamp)}
+                    </Typography>
+                  </Box>
                 </Box>
-              </Box>
-            ))}
+              ))}
           </CardContent>
         </Card>
       )}
-
-      <Box className='flex items-start gap-2 rounded-xl border border-info/20 bg-infoLight p-4'>
-        <i className='tabler-info-circle mt-0.5 text-xl text-info' />
-        <Box>
-          <Typography variant='body2' className='font-medium'>
-            Mode demonstrasi
-          </Typography>
-          <Typography variant='caption' color='text.secondary'>
-            Data absensi, pencatat, dan audit trail masih dummy. Perubahan jadwal
-            dan koreksi hanya tersimpan di state halaman sampai halaman dimuat ulang.
-            Lampiran file juga masih menggunakan URL sementara browser.
-          </Typography>
-        </Box>
-      </Box>
     </Box>
   )
 }
@@ -1807,7 +1786,11 @@ function InfoGrid({ items }: { items: [string, string][] }) {
     <Box className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
       {items.map(([label, value]) => (
         <Box key={label} className='min-w-0'>
-          <Typography variant='caption' color='text.secondary' className='block'>
+          <Typography
+            variant='caption'
+            color='text.secondary'
+            className='block'
+          >
             {label}
           </Typography>
           <Typography variant='body2' className='break-words font-medium'>

@@ -1,23 +1,13 @@
-
-import type { ParticipantsType } from './participantTypes'
-
-// ---------------------------------------------------------
-// Registration Status
-// ---------------------------------------------------------
-
 export type RegistrationStatus =
   | 'pending'
   | 'approved'
   | 'rejected'
-  | 'cancelled'
   | 'waitlisted'
+  | 'cancelled'
 
-export type RegistrationDocumentStatus =
-  | 'pending'
-  | 'approved'
-  | 'rejected'
+export type DocumentVerificationStatus = 'pending' | 'approved' | 'rejected'
 
-export type RegistrationActionType =
+export type RegistrationHistoryAction =
   | 'submitted'
   | 'approved'
   | 'rejected'
@@ -28,142 +18,61 @@ export type RegistrationActionType =
   | 'note_added'
   | 'status_changed'
 
-// ---------------------------------------------------------
-// Registration Document
-// ---------------------------------------------------------
+export type RegistrationParticipantInfo = {
+  id: string
+  publicId: string
+  participantCode: string | null
+  fullName: string
+  email: string | null
+  phone: string | null
+  nik: string | null
+  avatar: string | null
+}
 
 export type RegistrationDocumentType = {
-  id: number
+  id: string
+  registrationId: string
   documentType: string
   documentName: string
   fileName: string
   fileUrl: string
-
-  verificationStatus: RegistrationDocumentStatus
-  verificationNotes?: string
-
+  verificationStatus: DocumentVerificationStatus
+  verificationNotes: string | null
   uploadedAt: string
-  reviewedAt?: string
-  reviewedBy?: number
+  reviewedAt: string | null
+  reviewedById: string | null
 }
 
-// ---------------------------------------------------------
-// Registration History
-// ---------------------------------------------------------
-
 export type RegistrationHistoryType = {
-  id: number
-  action: RegistrationActionType
-
-  previousStatus?: RegistrationStatus
-  newStatus?: RegistrationStatus
-
+  id: string
+  registrationId: string
+  action: RegistrationHistoryAction
+  previousStatus?: RegistrationStatus | null
+  newStatus?: RegistrationStatus | null
   description: string
-  notes?: string
-
-  changedBy: number
+  notes?: string | null
+  changedById?: string | null
   changedByName: string
   changedAt: string
 }
 
-// ---------------------------------------------------------
-// Training Registration
-// ---------------------------------------------------------
-
-export type TrainingRegistrationType = {
-  id: number
+export type TrainingRegistrationTableType = {
+  id: string
   registrationCode: string
-
-  participantId: number
   trainingId: string
-
+  trainingCode: string | null
+  trainingName: string
+  trainingBatch: string | null
+  participant: RegistrationParticipantInfo
   registrationStatus: RegistrationStatus
-
   registeredAt: string
-  reviewedAt?: string
-  reviewedBy?: number
-  reviewedByName?: string
-
-  rejectionReason?: string
-  adminNotes?: string
-
+  reviewedAt: string | null
+  reviewedById: string | null
+  reviewedByName: string | null
+  rejectionReason: string | null
+  adminNotes: string | null
   documents: RegistrationDocumentType[]
   history: RegistrationHistoryType[]
-
   createdAt: string
   updatedAt: string
-}
-
-// ---------------------------------------------------------
-// Registration Form
-// ---------------------------------------------------------
-
-export type TrainingRegistrationFormType = {
-  participantId: number
-  trainingId: string
-  documents: RegistrationDocumentType[]
-  adminNotes?: string
-}
-
-// ---------------------------------------------------------
-// Registration Action Payloads
-// ---------------------------------------------------------
-
-export type RegistrationActor = {
-  id: number
-  name: string
-}
-
-export type RegistrationDecisionPayload = {
-  registrationId: number
-  actor: RegistrationActor
-  notes?: string
-}
-
-export type RegistrationRejectPayload = RegistrationDecisionPayload & {
-  reason: string
-}
-
-export type RegistrationDocumentReviewPayload = {
-  registrationId: number
-  documentId: number
-  actor: RegistrationActor
-  notes?: string
-}
-
-// ---------------------------------------------------------
-// Extended Table Data
-// ---------------------------------------------------------
-
-export type TrainingRegistrationTableType =
-  TrainingRegistrationType & {
-  participant?: ParticipantsType
-  trainingName?: string
-  trainingBatch?: string
-  action?: string
-}
-
-// ---------------------------------------------------------
-// Filter
-// ---------------------------------------------------------
-
-export type RegistrationFilterType = {
-  search: string
-  trainingId: string
-  registrationStatus: RegistrationStatus | ''
-  dateFrom: string
-  dateTo: string
-}
-
-// ---------------------------------------------------------
-// Summary
-// ---------------------------------------------------------
-
-export type RegistrationSummaryType = {
-  total: number
-  pending: number
-  approved: number
-  rejected: number
-  cancelled: number
-  waitlisted: number
 }

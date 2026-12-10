@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 // MUI Imports
 import Drawer from '@mui/material/Drawer'
@@ -25,20 +25,30 @@ type Props = {
   onTerminate: (session: SessionType) => void
 }
 
-const roleLabels = {
+const roleLabels: Record<string, string> = {
   admin: 'Administrator',
+  super_admin: 'Super Administrator',
   pegawai: 'Pegawai',
+  staff: 'Pegawai',
   pelatih: 'Pelatih',
+  trainer: 'Pelatih',
   peserta: 'Peserta',
-  mitra: 'Mitra'
+  participant: 'Peserta',
+  mitra: 'Mitra',
+  vendor: 'Mitra'
 }
 
-const roleIcons = {
+const roleIcons: Record<string, string> = {
   admin: 'tabler-shield',
+  super_admin: 'tabler-shield',
   pegawai: 'tabler-building',
+  staff: 'tabler-building',
   pelatih: 'tabler-presentation',
+  trainer: 'tabler-presentation',
   peserta: 'tabler-users',
-  mitra: 'tabler-building-skyscraper'
+  participant: 'tabler-users',
+  mitra: 'tabler-building-skyscraper',
+  vendor: 'tabler-building-skyscraper'
 }
 
 const SessionDetailsDrawer = ({
@@ -48,6 +58,10 @@ const SessionDetailsDrawer = ({
                                 onTerminate
                               }: Props) => {
   const [showIp, setShowIp] = useState(false)
+
+  useEffect(() => {
+    setShowIp(false)
+  }, [session?.id, open])
 
   if (!session) return null
 
@@ -65,11 +79,18 @@ const SessionDetailsDrawer = ({
       ? 'tabler-device-tablet'
       : 'tabler-device-desktop'
 
+  const rawRole = String(session.user.role || '').toLowerCase()
+  const sessionWithRoleLabel = session.user as SessionType['user'] & {
+    roleLabel?: string | null
+  }
+
   const roleLabel =
-    roleLabels[session.user.role]
+    sessionWithRoleLabel.roleLabel ||
+    roleLabels[rawRole] ||
+    (rawRole ? rawRole.toUpperCase() : 'Pengguna')
 
   const roleIcon =
-    roleIcons[session.user.role]
+    roleIcons[rawRole] || 'tabler-shield-check'
 
   return (
     <Drawer

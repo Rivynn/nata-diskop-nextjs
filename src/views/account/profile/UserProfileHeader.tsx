@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
@@ -9,75 +9,50 @@ import Chip from '@mui/material/Chip'
 import Divider from '@mui/material/Divider'
 import Typography from '@mui/material/Typography'
 
+import { useCurrentUserOverview } from '@/hooks/profile/useCurrentUserOverview'
 import styles from './UserProfileHeader.module.css'
 
 const UserProfileHeader = () => {
+  const { overview, isLoading } = useCurrentUserOverview()
   const [imageError, setImageError] = useState(false)
 
-  const profile = {
-    fullName: 'Muhammad Rizki Firdaus',
-    username: 'rizkifirdaus',
-    role: 'Administrator',
-    location: 'Banjarmasin, Kalimantan Selatan',
-    joinedAt: 'Bergabung Januari 2025',
-    status: 'Akun Aktif',
-    verified: true,
-    avatar: '/images/avatars/tasya-pp.png'
-  }
+  const fullName = overview?.fullName?.trim() || (isLoading ? 'Memuat profil...' : 'Pengguna')
+  const email = overview?.email?.trim() || ''
+  const username = overview?.username && overview.username !== '-' ? overview.username : ''
+  const role = overview?.roleLabel?.trim() || 'Pengguna'
+  const location = overview?.location?.trim() || 'Banjarbaru, Kalimantan Selatan'
+  const joinedAt = overview?.joinedAt?.trim() || 'Bergabung'
+  const statusLabel = overview?.isActive === false ? 'Nonaktif' : 'Akun Aktif'
+  const verified = Boolean(overview?.verified)
+  const avatarSrc = overview?.avatarUrl?.trim() || ''
+
+  useEffect(() => {
+    setImageError(false)
+  }, [avatarSrc])
+
+  const initials = (overview?.fullName?.trim() || 'PG')
+    .split(' ')
+    .filter(Boolean)
+    .map(part => part[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
 
   return (
     <Card className={styles.profileHero}>
-      {/* =========================================================
-          PREMIUM COVER
-      ========================================================== */}
-
+      {/* PREMIUM COVER */}
       <Box className={styles.profileCover}>
-        {/* Ambient glow */}
         <Box className={styles.profileGlowPrimary} />
-
         <Box className={styles.profileGlowSecondary} />
-
-        {/* Fine grid */}
         <Box className={styles.profileCoverGrid} />
 
-        {/* Floating particles */}
         {[
-          {
-            top: '20%',
-            left: '13%',
-            size: 4,
-            delay: '0s'
-          },
-          {
-            top: '34%',
-            left: '27%',
-            size: 2,
-            delay: '1.5s'
-          },
-          {
-            top: '17%',
-            right: '34%',
-            size: 3,
-            delay: '2.5s'
-          },
-          {
-            top: '54%',
-            right: '17%',
-            size: 4,
-            delay: '3.5s'
-          },
-          {
-            top: '70%',
-            right: '39%',
-            size: 2,
-            delay: '1s'
-          },
-          {
-            top: '40%',
-            left: '52%',
-            size: 2,
-            delay: '4s'
-          }
+          { top: '20%', left: '13%', size: 4, delay: '0s' },
+          { top: '34%', left: '27%', size: 2, delay: '1.5s' },
+          { top: '17%', right: '34%', size: 3, delay: '2.5s' },
+          { top: '54%', right: '17%', size: 4, delay: '3.5s' },
+          { top: '70%', right: '39%', size: 2, delay: '1s' },
+          { top: '40%', left: '52%', size: 2, delay: '4s' }
         ].map((particle, index) => (
           <Box
             key={index}
@@ -93,59 +68,36 @@ const UserProfileHeader = () => {
           />
         ))}
 
-        {/* Orbit decoration */}
         <Box className={styles.profileOrbit} />
-
         <Box className={styles.profileOrbitSecondary} />
       </Box>
 
-      {/* =========================================================
-          PROFILE BODY
-      ========================================================== */}
-
+      {/* PROFILE BODY */}
       <Box className={styles.profileBody}>
         <Box className={styles.profileIdentity}>
-          {/* =====================================================
-              AVATAR
-          ====================================================== */}
-
+          {/* AVATAR */}
           <Box className={styles.profileAvatarWrapper}>
-            {/* Outer halo */}
-            <Box className={styles.profileAvatarHalo} />
-
-            {/* Rotating ring */}
-            <Box className={styles.profileAvatarRing} />
-
             <Avatar
-              src={!imageError ? profile.avatar : undefined}
+              src={!imageError && avatarSrc ? avatarSrc : undefined}
+              alt={fullName}
+              imgProps={{ referrerPolicy: 'no-referrer' }}
               onError={() => setImageError(true)}
               className={styles.profileAvatar}
             >
-              {profile.fullName
-                .split(' ')
-                .map(name => name[0])
-                .slice(0, 2)
-                .join('')}
+              {initials}
             </Avatar>
 
-            {/* Active indicator */}
             <Box className={styles.profileAvatarStatus} />
           </Box>
 
-          {/* =====================================================
-              IDENTITY
-          ====================================================== */}
-
+          {/* IDENTITY */}
           <Box className={styles.profileIdentityContent}>
             <Box className={styles.profileNameRow}>
-              <Typography
-                component='h1'
-                className={styles.profileName}
-              >
-                {profile.fullName}
+              <Typography component='h1' className={styles.profileName}>
+                {fullName}
               </Typography>
 
-              {profile.verified && (
+              {verified && (
                 <Box
                   component='i'
                   className={`tabler-circle-check-filled ${styles.profileVerified}`}
@@ -156,77 +108,58 @@ const UserProfileHeader = () => {
             <Typography
               component='span'
               className={styles.profileUsername}
+              sx={{ minHeight: '20px' }}
             >
-              @{profile.username}
+              {email || (isLoading ? 'Memuat email...' : '')}
             </Typography>
 
-            {/* Meta */}
             <Box className={styles.profileMeta}>
-              <ProfileMeta
-                icon='tabler-shield-check'
-                label={profile.role}
-              />
-
-              <ProfileMeta
-                icon='tabler-map-pin'
-                label={profile.location}
-              />
-
-              <ProfileMeta
-                icon='tabler-calendar'
-                label={profile.joinedAt}
-              />
+              <ProfileMeta icon='tabler-shield-check' label={role} />
+              <ProfileMeta icon='tabler-map-pin' label={location} />
+              <ProfileMeta icon='tabler-calendar' label={joinedAt} />
             </Box>
           </Box>
 
-          {/* =====================================================
-              STATUS
-          ====================================================== */}
-
+          {/* STATUS */}
           <Box className={styles.profileStatus}>
             <Chip
               icon={
                 <Box
                   component='i'
                   className='tabler-circle-check-filled'
-                  sx={{
-                    fontSize: '16px !important'
-                  }}
+                  sx={{ fontSize: '16px !important' }}
                 />
               }
-              label={profile.status}
-              color='success'
+              label={statusLabel}
+              color={overview?.isActive === false ? 'warning' : 'success'}
               variant='tonal'
               className={styles.profileStatusChip}
             />
           </Box>
         </Box>
 
-        {/* =======================================================
-            SUMMARY
-        ======================================================== */}
-
         <Divider className={styles.profileDivider} />
 
+        {/* SUMMARY */}
         <Box className={styles.profileSummary}>
           <ProfileSummary
             icon='tabler-user'
             label='Username'
-            value={`@${profile.username}`}
+            value={username ? `@${username}` : '-'}
           />
 
           <ProfileSummary
             icon='tabler-shield-check'
             label='Peran'
-            value={profile.role}
+            value={role}
             bordered
           />
 
           <ProfileSummary
             icon='tabler-circle-check'
             label='Status Akun'
-            value='Terverifikasi'
-            valueColor='success'
+            value={verified ? 'Terverifikasi' : statusLabel}
+            valueColor={verified ? 'success' : 'default'}
             bordered
           />
         </Box>
@@ -235,26 +168,15 @@ const UserProfileHeader = () => {
   )
 }
 
-/* ============================================================
-   PROFILE META
-============================================================ */
-
 type ProfileMetaProps = {
   icon: string
   label: string
 }
 
-const ProfileMeta = ({
-                       icon,
-                       label
-                     }: ProfileMetaProps) => {
+const ProfileMeta = ({ icon, label }: ProfileMetaProps) => {
   return (
     <Box className={styles.profileMetaItem}>
-      <Box
-        component='i'
-        className={`${icon} ${styles.profileMetaIcon}`}
-      />
-
+      <Box component='i' className={`${icon} ${styles.profileMetaIcon}`} />
       <Typography
         component='span'
         sx={{
@@ -269,10 +191,6 @@ const ProfileMeta = ({
     </Box>
   )
 }
-
-/* ============================================================
-   PROFILE SUMMARY
-============================================================ */
 
 type ProfileSummaryProps = {
   icon: string
@@ -293,23 +211,15 @@ const ProfileSummary = ({
     <Box
       className={[
         styles.profileSummaryItem,
-        bordered
-          ? styles.profileSummaryItemBordered
-          : ''
+        bordered ? styles.profileSummaryItemBordered : ''
       ].join(' ')}
     >
       <Box className={styles.profileSummaryIcon}>
-        <Box
-          component='i'
-          className={icon}
-        />
+        <Box component='i' className={icon} />
       </Box>
 
       <Box className={styles.profileSummaryContent}>
-        <Typography
-          component='span'
-          className={styles.profileSummaryLabel}
-        >
+        <Typography component='span' className={styles.profileSummaryLabel}>
           {label}
         </Typography>
 
@@ -317,9 +227,7 @@ const ProfileSummary = ({
           component='span'
           className={[
             styles.profileSummaryValue,
-            valueColor === 'success'
-              ? styles.profileSummaryValueSuccess
-              : ''
+            valueColor === 'success' ? styles.profileSummaryValueSuccess : ''
           ].join(' ')}
         >
           {value}

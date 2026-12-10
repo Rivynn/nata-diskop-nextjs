@@ -1,22 +1,37 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect } from 'react'
 
 import Grid from '@mui/material/Grid2'
 import Typography from '@mui/material/Typography'
+import Skeleton from '@mui/material/Skeleton'
 import Swal from 'sweetalert2'
 
 import SessionCards from './SessionCards'
 import SessionsTable from './SessionsTable'
-import { sessionDb } from './fakeDb'
+import { useSessions } from '@/hooks/account/useSessions'
 
 import type { SessionType } from './types'
 
 const Sessions = () => {
-  const [sessions, setSessions] =
-    useState<SessionType[]>(
-      sessionDb
-    )
+  const {
+    sessions,
+    setSessions,
+    isLoading,
+    errorMessage,
+    terminateSession
+  } = useSessions()
+
+  useEffect(() => {
+    if (!errorMessage) return
+
+    Swal.fire({
+      title: 'Gagal Memproses',
+      text: errorMessage,
+      icon: 'error',
+      confirmButtonText: 'Mengerti'
+    })
+  }, [errorMessage])
 
   const handleTerminate = (
     session: SessionType
@@ -35,15 +50,12 @@ const Sessions = () => {
         'Putuskan Sesi',
       cancelButtonText: 'Batal',
       reverseButtons: true
-    }).then(result => {
+    }).then(async result => {
       if (!result.isConfirmed) return
 
-      setSessions(current =>
-        current.filter(
-          item =>
-            item.id !== session.id
-        )
-      )
+      const ok = await terminateSession(session)
+
+      if (!ok) return
 
       Swal.fire({
         title: 'Sesi Diputuskan',
@@ -77,22 +89,36 @@ const Sessions = () => {
 
       {/* Summary */}
       <Grid size={{ xs: 12 }}>
-        <SessionCards
-          sessions={sessions}
-        />
+        {isLoading && sessions.length === 0 ? (
+          <Grid container spacing={6}>
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={idx}>
+                <Skeleton variant='rounded' height={135} />
+              </Grid>
+            ))}
+          </Grid>
+        ) : (
+          <SessionCards
+            sessions={sessions}
+          />
+        )}
       </Grid>
 
       {/* Table */}
       <Grid size={{ xs: 12 }}>
-        <SessionsTable
-          data={sessions}
-          onDataChange={
-            setSessions
-          }
-          onTerminate={
-            handleTerminate
-          }
-        />
+        {isLoading && sessions.length === 0 ? (
+          <Skeleton variant='rounded' height={380} />
+        ) : (
+          <SessionsTable
+            data={sessions}
+            onDataChange={
+              setSessions
+            }
+            onTerminate={
+              handleTerminate
+            }
+          />
+        )}
       </Grid>
     </Grid>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import Grid from '@mui/material/Grid2'
 import Box from '@mui/material/Box'
@@ -22,22 +22,24 @@ import type { SelectChangeEvent } from '@mui/material/Select'
 import CustomTextField from '@core/components/mui/TextField'
 import DirectionalIcon from '@components/DirectionalIcon'
 import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
+import { useTrainingMutation } from '@/hooks/training/useTrainingMutation'
 
 type InstructorRole = 'head' | 'instructor'
 
-type Instructor = {
-  id: number
+type InstructorOption = {
+  id: string
+  trainerProfileId?: string
   name: string
-  email: string
-  avatar: string
+  email?: string
+  avatar?: string
 }
 
-type SelectedInstructor = Instructor & {
+type SelectedInstructor = InstructorOption & {
   role: InstructorRole
 }
 
-type Partner = {
-  id: number
+type PartnerOption = {
+  id: number | string
   name: string
 }
 
@@ -67,9 +69,12 @@ type WizardStepProps = {
   steps: { title: string; subtitle?: string }[]
   initialData?: Record<string, unknown>
   onDataChange?: (data: Record<string, unknown>) => void
+  instructorOptions?: InstructorOption[]
+  partnerOptions?: PartnerOption[]
+  categoryOptions?: string[]
 }
 
-const categories = [
+const defaultCategories = [
   'Teknologi Informasi',
   'Administrasi Pemerintahan',
   'Kewirausahaan',
@@ -125,34 +130,14 @@ const availableTags = [
   'Gratis'
 ]
 
-const instructors: Instructor[] = [
-  {
-    id: 1,
-    name: 'Andi Pratama',
-    email: 'andi.pratama@example.com',
-    avatar: 'https://i.pravatar.cc/150?img=12'
-  },
-  {
-    id: 2,
-    name: 'Siti Rahmawati',
-    email: 'siti.rahmawati@example.com',
-    avatar: 'https://i.pravatar.cc/150?img=47'
-  },
-  {
-    id: 3,
-    name: 'Budi Santoso',
-    email: 'budi.santoso@example.com',
-    avatar: 'https://i.pravatar.cc/150?img=13'
-  },
-  {
-    id: 4,
-    name: 'Dewi Anggraini',
-    email: 'dewi.anggraini@example.com',
-    avatar: 'https://i.pravatar.cc/150?img=44'
-  }
+const defaultInstructors: InstructorOption[] = [
+  { id: 'instr-1', name: 'Andi Pratama', email: 'andi.pratama@example.com' },
+  { id: 'instr-2', name: 'Siti Rahmawati', email: 'siti.rahmawati@example.com' },
+  { id: 'instr-3', name: 'Budi Santoso', email: 'budi.santoso@example.com' },
+  { id: 'instr-4', name: 'Dewi Anggraini', email: 'dewi.anggraini@example.com' }
 ]
 
-const partners: Partner[] = [
+const defaultPartners: PartnerOption[] = [
   { id: 1, name: 'Diskop UKM Kota Banjarbaru' },
   { id: 2, name: 'Pemerintah Kota Banjarbaru' },
   { id: 3, name: 'Dinas Komunikasi dan Informatika' },
@@ -188,9 +173,7 @@ const slugify = (value: string) =>
 
 const parseDate = (value: unknown): Date | null => {
   if (!value) return null
-
   const date = new Date(String(value))
-
   return Number.isNaN(date.getTime()) ? null : date
 }
 
@@ -201,14 +184,9 @@ const parsePoints = (value: unknown, prefix: string): PointItem[] => {
 
   return value.map((item, index) => {
     if (typeof item === 'string') {
-      return {
-        id: `${prefix}-${index}`,
-        value: item
-      }
+      return { id: `${prefix}-${index}`, value: item }
     }
-
     const record = item as Record<string, unknown>
-
     return {
       id: String(record.id ?? `${prefix}-${index}`),
       value: String(record.value ?? '')
@@ -253,7 +231,6 @@ const SectionHeading = ({
 
     <Box>
       <Typography variant='h6'>{title}</Typography>
-
       {description && (
         <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>
           {description}
@@ -269,8 +246,13 @@ const StepTrainingInfo = ({
                             handlePrev,
                             steps,
                             initialData,
-                            onDataChange
+                            onDataChange,
+                            instructorOptions = defaultInstructors,
+                            partnerOptions = defaultPartners,
+                            categoryOptions = defaultCategories
                           }: WizardStepProps) => {
+  const { submitting } = useTrainingMutation()
+
   const [form, setForm] = useState<TrainingForm>(() => ({
     ...initialForm,
     title: String(initialData?.title ?? ''),
@@ -282,9 +264,7 @@ const StepTrainingInfo = ({
     competencies: Array.isArray(initialData?.competencies)
       ? initialData.competencies.map(String)
       : [],
-    tags: Array.isArray(initialData?.tags)
-      ? initialData.tags.map(String)
-      : [],
+    tags: Array.isArray(initialData?.tags) ? initialData.tags.map(String) : [],
     targetAudience: String(initialData?.targetAudience ?? ''),
     benefits: parsePoints(initialData?.benefits, 'benefit'),
     requirements: parsePoints(initialData?.requirements, 'requirement')
@@ -295,45 +275,114 @@ const StepTrainingInfo = ({
 
     return initialData.instructors.flatMap(item => {
       const record = item as Record<string, unknown>
-      const instructor = instructors.find(option => option.id === Number(record.id))
-
-      if (!instructor) return []
-
-      return [{
-        ...instructor,
-        role: record.role === 'head' ? 'head' as const : 'instructor' as const
-      }]
+      const id = String(record.id ?? '')
+      if (!id) return []
+      const matched = instructorOptions.find(opt => String(opt.id) === id)
+      return [
+        {
+          id,
+          trainerProfileId: record.trainerProfileId
+            ? String(record.trainerProfileId)
+            : matched?.trainerProfileId,
+          name: String(record.name ?? matched?.name ?? 'Instruktur'),
+          email: record.email ? String(record.email) : matched?.email,
+          avatar: record.avatar ? String(record.avatar) : matched?.avatar,
+          role: record.role === 'head' ? ('head' as const) : ('instructor' as const)
+        }
+      ]
     })
   })
 
-  const [selectedPartner, setSelectedPartner] = useState<Partner | null>(() => {
-    const partnerId = Number(initialData?.partnerId)
-
-    return partners.find(partner => partner.id === partnerId) ?? null
+  const [selectedPartner, setSelectedPartner] = useState<PartnerOption | null>(() => {
+    const rawPartnerId = initialData?.partnerId
+    if (rawPartnerId === null || rawPartnerId === undefined || rawPartnerId === '') {
+      return null
+    }
+    return partnerOptions.find(p => String(p.id) === String(rawPartnerId)) ?? null
   })
 
-  const [startDate, setStartDate] = useState<Date | null>(() =>
-    parseDate(initialData?.startDate)
-  )
-
-  const [endDate, setEndDate] = useState<Date | null>(() =>
-    parseDate(initialData?.endDate)
-  )
-
-  const [slugManuallyEdited, setSlugManuallyEdited] = useState(
-    Boolean(initialData?.slug)
-  )
-
+  const [startDate, setStartDate] = useState<Date | null>(() => parseDate(initialData?.startDate))
+  const [endDate, setEndDate] = useState<Date | null>(() => parseDate(initialData?.endDate))
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(initialData?.slug))
   const [submitted, setSubmitted] = useState(false)
 
-  const updateField = <K extends keyof TrainingForm>(
-    field: K,
-    value: TrainingForm[K]
-  ) => {
-    setForm(previous => ({
-      ...previous,
-      [field]: value
-    }))
+  useEffect(() => {
+    if (!initialData || Object.keys(initialData).length === 0) return
+
+    setForm({
+      ...initialForm,
+      title: String(initialData.title ?? ''),
+      slug: String(initialData.slug ?? ''),
+      category: String(initialData.category ?? ''),
+      level: String(initialData.level ?? ''),
+      method: String(initialData.method ?? ''),
+      shortDescription: String(initialData.shortDescription ?? ''),
+      competencies: Array.isArray(initialData.competencies)
+        ? initialData.competencies.map(String)
+        : [],
+      tags: Array.isArray(initialData.tags) ? initialData.tags.map(String) : [],
+      targetAudience: String(initialData.targetAudience ?? ''),
+      benefits: parsePoints(initialData.benefits, 'benefit'),
+      requirements: parsePoints(initialData.requirements, 'requirement')
+    })
+
+    if (Array.isArray(initialData.instructors)) {
+      setSelectedInstructors(
+        initialData.instructors.flatMap(item => {
+          const record = item as Record<string, unknown>
+          const id = String(record.id ?? '')
+          if (!id) return []
+          const matched = instructorOptions.find(opt => String(opt.id) === id)
+          return [
+            {
+              id,
+              trainerProfileId: record.trainerProfileId
+                ? String(record.trainerProfileId)
+                : matched?.trainerProfileId,
+              name: String(record.name ?? matched?.name ?? 'Instruktur'),
+              email: record.email ? String(record.email) : matched?.email,
+              avatar: record.avatar ? String(record.avatar) : matched?.avatar,
+              role: record.role === 'head' ? ('head' as const) : ('instructor' as const)
+            }
+          ]
+        })
+      )
+    }
+
+    const rawPartnerId = initialData.partnerId
+    if (rawPartnerId !== null && rawPartnerId !== undefined && rawPartnerId !== '') {
+      setSelectedPartner(
+        partnerOptions.find(p => String(p.id) === String(rawPartnerId)) ?? null
+      )
+    }
+
+    setStartDate(parseDate(initialData.startDate))
+    setEndDate(parseDate(initialData.endDate))
+    if (initialData.slug) setSlugManuallyEdited(true)
+  }, [initialData, instructorOptions, partnerOptions])
+
+  const buildPayload = useCallback((): Record<string, unknown> => {
+    return {
+      ...form,
+      benefits: form.benefits.map(item => item.value.trim()).filter(Boolean),
+      requirements: form.requirements.map(item => item.value.trim()).filter(Boolean),
+      startDate: startDate ? startDate.toISOString() : '',
+      endDate: endDate ? endDate.toISOString() : '',
+      instructors: selectedInstructors.map(item => ({
+        id: item.id,
+        trainerProfileId: item.trainerProfileId ?? item.id,
+        name: item.name,
+        email: item.email ?? '',
+        avatar: item.avatar ?? '',
+        role: item.role
+      })),
+      partnerId: selectedPartner?.id ?? null,
+      partnerName: selectedPartner?.name ?? ''
+    }
+  }, [form, selectedInstructors, selectedPartner, startDate, endDate])
+
+  const updateField = <K extends keyof TrainingForm>(field: K, value: TrainingForm[K]) => {
+    setForm(previous => ({ ...previous, [field]: value }))
   }
 
   const handleTitleChange = (value: string) => {
@@ -349,17 +398,12 @@ const StepTrainingInfo = ({
     updateField('slug', slugify(value))
   }
 
-  const handleInstructorSelection = (_: unknown, values: Instructor[]) => {
+  const handleInstructorSelection = (_: unknown, values: InstructorOption[]) => {
     setSelectedInstructors(previous => {
       const previousHead = previous.find(item => item.role === 'head')
-
       const next: SelectedInstructor[] = values.map(instructor => {
         const existing = previous.find(item => item.id === instructor.id)
-
-        return {
-          ...instructor,
-          role: existing?.role ?? 'instructor'
-        }
+        return { ...instructor, role: existing?.role ?? 'instructor' }
       })
 
       if (previousHead && next.some(item => item.id === previousHead.id)) {
@@ -377,12 +421,8 @@ const StepTrainingInfo = ({
     })
   }
 
-  const handleInstructorRoleChange = (
-    id: number,
-    event: SelectChangeEvent<InstructorRole>
-  ) => {
+  const handleInstructorRoleChange = (id: string, event: SelectChangeEvent<InstructorRole>) => {
     const role = event.target.value as InstructorRole
-
     setSelectedInstructors(previous =>
       previous.map(item => ({
         ...item,
@@ -398,16 +438,10 @@ const StepTrainingInfo = ({
     )
   }
 
-  const updatePoint = (
-    field: 'benefits' | 'requirements',
-    id: string,
-    value: string
-  ) => {
+  const updatePoint = (field: 'benefits' | 'requirements', id: string, value: string) => {
     setForm(previous => ({
       ...previous,
-      [field]: previous[field].map(item =>
-        item.id === id ? { ...item, value } : item
-      )
+      [field]: previous[field].map(item => (item.id === id ? { ...item, value } : item))
     }))
   }
 
@@ -421,7 +455,6 @@ const StepTrainingInfo = ({
   const removePoint = (field: 'benefits' | 'requirements', id: string) => {
     setForm(previous => {
       const remaining = previous[field].filter(item => item.id !== id)
-
       return {
         ...previous,
         [field]: remaining.length > 0 ? remaining : [createPoint()]
@@ -449,62 +482,13 @@ const StepTrainingInfo = ({
 
   const hasErrors = Object.values(errors).some(Boolean)
 
-  /*
-   * Sinkronisasi data ke parent setiap kali form berubah.
-   * Data ini akan tersedia di wizardData.trainingInfo pada StepReview.
-   */
-  useEffect(() => {
-    const payload: Record<string, unknown> = {
-      ...form,
-      benefits: form.benefits.map(item => item.value.trim()).filter(Boolean),
-      requirements: form.requirements.map(item => item.value.trim()).filter(Boolean),
-      startDate: startDate?.toISOString() ?? '',
-      endDate: endDate?.toISOString() ?? '',
-      instructors: selectedInstructors.map(item => ({
-        id: item.id,
-        name: item.name,
-        email: item.email,
-        avatar: item.avatar,
-        role: item.role
-      })),
-      partnerId: selectedPartner?.id ?? null,
-      partnerName: selectedPartner?.name ?? ''
-    }
-
-    onDataChange?.(payload)
-  }, [
-    form,
-    selectedInstructors,
-    selectedPartner,
-    startDate,
-    endDate,
-    onDataChange
-  ])
-
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setSubmitted(true)
 
     if (hasErrors) return
 
-    const payload: Record<string, unknown> = {
-      ...form,
-      benefits: form.benefits.map(item => item.value.trim()).filter(Boolean),
-      requirements: form.requirements.map(item => item.value.trim()).filter(Boolean),
-      startDate: startDate?.toISOString() ?? '',
-      endDate: endDate?.toISOString() ?? '',
-      instructors: selectedInstructors.map(item => ({
-        id: item.id,
-        name: item.name,
-        email: item.email,
-        avatar: item.avatar,
-        role: item.role
-      })),
-      partnerId: selectedPartner?.id ?? null,
-      partnerName: selectedPartner?.name ?? ''
-    }
-
-    onDataChange?.(payload)
+    onDataChange?.(buildPayload())
     handleNext()
   }
 
@@ -517,7 +501,6 @@ const StepTrainingInfo = ({
           </Alert>
         )}
 
-        {/* Informasi dasar */}
         <Box>
           <SectionHeading
             icon='tabler-file-description'
@@ -557,16 +540,14 @@ const StepTrainingInfo = ({
                     ? 'Slug wajib diisi.'
                     : 'Terisi otomatis dari nama pelatihan dan tetap dapat diedit.'
                 }
-                InputProps={{
-                  startAdornment: (
-                    <Typography
-                      variant='body2'
-                      color='text.disabled'
-                      sx={{ mr: 1, whiteSpace: 'nowrap' }}
-                    >
-                      /training/
-                    </Typography>
-                  )
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <Typography variant='body2' color='text.disabled' sx={{ mr: 1, whiteSpace: 'nowrap' }}>
+                        /training/
+                      </Typography>
+                    )
+                  }
                 }}
               />
             </Grid>
@@ -582,7 +563,7 @@ const StepTrainingInfo = ({
                 error={submitted && errors.category}
                 helperText={submitted && errors.category ? 'Pilih kategori pelatihan.' : ''}
               >
-                {categories.map(category => (
+                {categoryOptions.map(category => (
                   <MenuItem key={category} value={category}>
                     {category}
                   </MenuItem>
@@ -654,7 +635,6 @@ const StepTrainingInfo = ({
 
         <Divider />
 
-        {/* Kompetensi */}
         <Box>
           <SectionHeading
             icon='tabler-target-arrow'
@@ -668,10 +648,7 @@ const StepTrainingInfo = ({
             options={competencyOptions}
             value={form.competencies}
             onChange={(_, values) =>
-              updateField(
-                'competencies',
-                values.map(value => value.trim()).filter(Boolean)
-              )
+              updateField('competencies', values.map(value => value.trim()).filter(Boolean))
             }
             renderInput={params => (
               <CustomTextField
@@ -705,7 +682,6 @@ const StepTrainingInfo = ({
 
         <Divider />
 
-        {/* Periode pelatihan */}
         <Box>
           <SectionHeading
             icon='tabler-calendar-event'
@@ -730,8 +706,10 @@ const StepTrainingInfo = ({
                     label={<RequiredLabel>Tanggal Mulai Pelatihan</RequiredLabel>}
                     error={submitted && errors.startDate}
                     helperText={submitted && errors.startDate ? 'Tanggal mulai wajib diisi.' : ''}
-                    InputProps={{
-                      endAdornment: <i className='tabler-calendar-event' style={{ fontSize: 20 }} />
+                    slotProps={{
+                      input: {
+                        endAdornment: <i className='tabler-calendar-event' style={{ fontSize: 20 }} />
+                      }
                     }}
                   />
                 }
@@ -761,39 +739,20 @@ const StepTrainingInfo = ({
                           ? 'Tanggal selesai tidak boleh sebelum tanggal mulai.'
                           : ''
                     }
-                    InputProps={{
-                      endAdornment: <i className='tabler-calendar-check' style={{ fontSize: 20 }} />
+                    slotProps={{
+                      input: {
+                        endAdornment: <i className='tabler-calendar-check' style={{ fontSize: 20 }} />
+                      }
                     }}
                   />
                 }
               />
             </Grid>
-
-            {startDate && endDate && endDate >= startDate && (
-              <Grid size={{ xs: 12 }}>
-                <Alert severity='info' icon={<i className='tabler-calendar-stats' />}>
-                  <Typography variant='body2'>
-                    Rentang pelatihan:{' '}
-                    <strong>
-                      {Math.floor(
-                        (
-                          new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime() -
-                          new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()).getTime()
-                        ) / 86400000
-                      ) + 1}{' '}
-                      hari kalender
-                    </strong>
-                    . Total jam pembelajaran akan dihitung dari jadwal sesi pada langkah berikutnya.
-                  </Typography>
-                </Alert>
-              </Grid>
-            )}
           </Grid>
         </Box>
 
         <Divider />
 
-        {/* Target peserta */}
         <Box>
           <SectionHeading
             icon='tabler-users'
@@ -820,47 +779,23 @@ const StepTrainingInfo = ({
                 <RequiredLabel>Persyaratan Peserta</RequiredLabel>
               </Typography>
 
-              <Typography variant='body2' color='text.secondary' sx={{ mb: 3 }}>
-                Tambahkan persyaratan satu per satu agar mudah dibaca calon peserta.
-              </Typography>
-
               <Stack spacing={2}>
                 {form.requirements.map((item, index) => (
                   <Stack key={item.id} direction='row' spacing={2} alignItems='flex-start'>
-                    <Box
-                      sx={{
-                        width: 38,
-                        height: 38,
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        borderRadius: 1.5,
-                        bgcolor: 'action.hover',
-                        mt: 1
-                      }}
-                    >
-                      <Typography variant='body2' fontWeight={600}>
-                        {index + 1}
-                      </Typography>
-                    </Box>
-
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <CustomTextField
                         fullWidth
-                        placeholder='Contoh: Terdaftar sebagai ASN aktif...'
+                        placeholder={`Persyaratan ke-${index + 1}`}
                         value={item.value}
                         onChange={event => updatePoint('requirements', item.id, event.target.value)}
                         error={submitted && errors.requirements && !item.value.trim()}
                       />
                     </Box>
-
                     <IconButton
                       aria-label='Hapus persyaratan'
                       color='error'
                       onClick={() => removePoint('requirements', item.id)}
                       disabled={form.requirements.length === 1}
-                      sx={{ mt: 0.5 }}
                     >
                       <i className='tabler-trash' />
                     </IconButton>
@@ -877,12 +812,6 @@ const StepTrainingInfo = ({
                     Tambah Persyaratan
                   </Button>
                 </Box>
-
-                {submitted && errors.requirements && (
-                  <Typography variant='caption' color='error'>
-                    Isi minimal satu persyaratan peserta.
-                  </Typography>
-                )}
               </Stack>
             </Box>
           </Stack>
@@ -890,7 +819,6 @@ const StepTrainingInfo = ({
 
         <Divider />
 
-        {/* Manfaat */}
         <Box>
           <SectionHeading
             icon='tabler-rosette'
@@ -901,39 +829,20 @@ const StepTrainingInfo = ({
           <Stack spacing={2}>
             {form.benefits.map((item, index) => (
               <Stack key={item.id} direction='row' spacing={2} alignItems='flex-start'>
-                <Box
-                  sx={{
-                    width: 38,
-                    height: 38,
-                    flexShrink: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: 1.5,
-                    bgcolor: 'action.hover',
-                    color: 'primary.main',
-                    mt: 1
-                  }}
-                >
-                  <i className='tabler-check' style={{ fontSize: 20 }} />
-                </Box>
-
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <CustomTextField
                     fullWidth
-                    placeholder={`Contoh manfaat ${index + 1}: Meningkatkan kemampuan kerja...`}
+                    placeholder={`Manfaat ke-${index + 1}`}
                     value={item.value}
                     onChange={event => updatePoint('benefits', item.id, event.target.value)}
                     error={submitted && errors.benefits && !item.value.trim()}
                   />
                 </Box>
-
                 <IconButton
                   aria-label='Hapus manfaat'
                   color='error'
                   onClick={() => removePoint('benefits', item.id)}
                   disabled={form.benefits.length === 1}
-                  sx={{ mt: 0.5 }}
                 >
                   <i className='tabler-trash' />
                 </IconButton>
@@ -950,18 +859,11 @@ const StepTrainingInfo = ({
                 Tambah Manfaat
               </Button>
             </Box>
-
-            {submitted && errors.benefits && (
-              <Typography variant='caption' color='error'>
-                Isi minimal satu manfaat pelatihan.
-              </Typography>
-            )}
           </Stack>
         </Box>
 
         <Divider />
 
-        {/* Instruktur */}
         <Box>
           <SectionHeading
             icon='tabler-user-star'
@@ -972,7 +874,7 @@ const StepTrainingInfo = ({
           <Stack spacing={3}>
             <Autocomplete
               multiple
-              options={instructors}
+              options={instructorOptions}
               value={selectedInstructors}
               onChange={handleInstructorSelection}
               getOptionLabel={option => option.name}
@@ -981,15 +883,15 @@ const StepTrainingInfo = ({
                 <Box component='li' {...props} key={option.id}>
                   <Stack direction='row' spacing={2} alignItems='center'>
                     <Avatar src={option.avatar} alt={option.name} />
-
                     <Box>
                       <Typography variant='body2' fontWeight={600}>
                         {option.name}
                       </Typography>
-
-                      <Typography variant='caption' color='text.secondary'>
-                        {option.email}
-                      </Typography>
+                      {option.email && (
+                        <Typography variant='caption' color='text.secondary'>
+                          {option.email}
+                        </Typography>
+                      )}
                     </Box>
                   </Stack>
                 </Box>
@@ -1000,116 +902,82 @@ const StepTrainingInfo = ({
                   fullWidth
                   label={<RequiredLabel>Pilih Instruktur</RequiredLabel>}
                   placeholder={selectedInstructors.length ? '' : 'Cari nama instruktur...'}
-                  error={submitted && errors.instructors}
+                  error={submitted && (errors.instructors || errors.headInstructor)}
                   helperText={
                     submitted && errors.instructors
                       ? 'Pilih minimal satu instruktur.'
-                      : 'Cari instruktur berdasarkan nama.'
+                      : submitted && errors.headInstructor
+                        ? 'Harus ada tepat satu Head Instructor.'
+                        : 'Cari instruktur berdasarkan nama.'
                   }
                 />
               )}
-              renderTags={() => null}
             />
 
-            {selectedInstructors.length > 0 && (
-              <Stack spacing={2}>
-                {selectedInstructors.map(instructor => (
-                  <Box
-                    key={instructor.id}
-                    sx={{
-                      p: 3,
-                      border: theme => `1px solid ${theme.palette.divider}`,
-                      borderRadius: 2
+            {selectedInstructors.map(instructor => (
+              <Box
+                key={instructor.id}
+                sx={{
+                  p: 3,
+                  border: theme => `1px solid ${theme.palette.divider}`,
+                  borderRadius: 2
+                }}
+              >
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={3}
+                  alignItems={{ xs: 'stretch', sm: 'center' }}
+                >
+                  <Stack direction='row' spacing={2} alignItems='center' sx={{ flex: 1 }}>
+                    <Avatar src={instructor.avatar} alt={instructor.name} />
+                    <Box>
+                      <Typography variant='subtitle2'>{instructor.name}</Typography>
+                      {instructor.email && (
+                        <Typography variant='body2' color='text.secondary'>
+                          {instructor.email}
+                        </Typography>
+                      )}
+                    </Box>
+                  </Stack>
+
+                  <FormControl size='small' sx={{ minWidth: { xs: '100%', sm: 190 } }}>
+                    <InputLabel id={`instructor-role-${instructor.id}`}>
+                      Peran Instruktur
+                    </InputLabel>
+                    <Select
+                      labelId={`instructor-role-${instructor.id}`}
+                      label='Peran Instruktur'
+                      value={instructor.role}
+                      onChange={event => handleInstructorRoleChange(instructor.id, event)}
+                    >
+                      <MenuItem value='head'>Head Instructor</MenuItem>
+                      <MenuItem value='instructor'>Instruktur</MenuItem>
+                    </Select>
+                  </FormControl>
+
+                  <IconButton
+                    aria-label='Hapus instruktur'
+                    color='error'
+                    onClick={() => {
+                      setSelectedInstructors(previous => {
+                        const remaining = previous.filter(item => item.id !== instructor.id)
+                        if (remaining.length > 0 && !remaining.some(item => item.role === 'head')) {
+                          remaining[0].role = 'head'
+                        }
+                        return [...remaining]
+                      })
                     }}
                   >
-                    <Stack
-                      direction={{ xs: 'column', sm: 'row' }}
-                      spacing={3}
-                      alignItems={{ xs: 'stretch', sm: 'center' }}
-                    >
-                      <Stack direction='row' spacing={2} alignItems='center' sx={{ flex: 1 }}>
-                        <Avatar
-                          src={instructor.avatar}
-                          alt={instructor.name}
-                          sx={{ width: 48, height: 48 }}
-                        />
-
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant='subtitle2'>
-                            {instructor.name}
-                          </Typography>
-
-                          <Typography variant='body2' color='text.secondary'>
-                            {instructor.email}
-                          </Typography>
-
-                          {instructor.role === 'head' && (
-                            <Chip
-                              size='small'
-                              color='primary'
-                              variant='tonal'
-                              label='Head Instructor'
-                              sx={{ mt: 1 }}
-                            />
-                          )}
-                        </Box>
-                      </Stack>
-
-                      <FormControl size='small' sx={{ minWidth: { xs: '100%', sm: 190 } }}>
-                        <InputLabel id={`instructor-role-${instructor.id}`}>
-                          Peran Instruktur
-                        </InputLabel>
-
-                        <Select
-                          labelId={`instructor-role-${instructor.id}`}
-                          label='Peran Instruktur'
-                          value={instructor.role}
-                          onChange={event => handleInstructorRoleChange(instructor.id, event)}
-                        >
-                          <MenuItem value='head'>Head Instructor</MenuItem>
-                          <MenuItem value='instructor'>Instruktur</MenuItem>
-                        </Select>
-                      </FormControl>
-
-                      <IconButton
-                        aria-label='Hapus instruktur'
-                        color='error'
-                        onClick={() => {
-                          setSelectedInstructors(previous => {
-                            const remaining = previous.filter(
-                              item => item.id !== instructor.id
-                            )
-
-                            if (
-                              remaining.length > 0 &&
-                              !remaining.some(item => item.role === 'head')
-                            ) {
-                              remaining[0].role = 'head'
-                            }
-
-                            return [...remaining]
-                          })
-                        }}
-                      >
-                        <i className='tabler-x' />
-                      </IconButton>
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-            )}
-
-            {submitted && errors.headInstructor && (
-              <Alert severity='warning'>
-                Harus ada tepat satu Head Instructor. Jika perannya diubah, Head Instructor sebelumnya otomatis menjadi instruktur biasa.
-              </Alert>
-            )}
+                    <i className='tabler-x' />
+                  </IconButton>
+                </Stack>
+              </Box>
+            ))}
           </Stack>
         </Box>
 
         <Divider />
 
-        {/* Mitra */}
         <Box>
           <SectionHeading
             icon='tabler-building-community'
@@ -1118,18 +986,17 @@ const StepTrainingInfo = ({
           />
 
           <Autocomplete
-            options={partners}
+            options={partnerOptions}
             value={selectedPartner}
             onChange={(_, value) => setSelectedPartner(value)}
             getOptionLabel={option => option.name}
-            isOptionEqualToValue={(option, value) => option.id === value.id}
+            isOptionEqualToValue={(option, value) => String(option.id) === String(value.id)}
             renderInput={params => (
               <CustomTextField
                 {...params}
                 fullWidth
                 label='Mitra Kerja Sama'
                 placeholder='Pilih mitra (opsional)'
-                helperText='Daftar ini masih menggunakan data contoh dan nantinya diambil dari database.'
               />
             )}
           />
@@ -1137,7 +1004,6 @@ const StepTrainingInfo = ({
 
         <Divider />
 
-        {/* Tag */}
         <Box>
           <SectionHeading
             icon='tabler-tags'
@@ -1162,7 +1028,6 @@ const StepTrainingInfo = ({
                 fullWidth
                 label='Tag'
                 placeholder={form.tags.length ? '' : 'Pilih atau ketik tag...'}
-                helperText='Contoh: ASN, Pemula, Digital. Tekan Enter untuk menambahkan tag baru.'
               />
             )}
             renderTags={(values, getTagProps) =>
@@ -1181,7 +1046,6 @@ const StepTrainingInfo = ({
 
         <Divider />
 
-        {/* Navigasi */}
         <Stack
           direction={{ xs: 'column-reverse', sm: 'row' }}
           justifyContent='space-between'
@@ -1191,7 +1055,7 @@ const StepTrainingInfo = ({
             variant='tonal'
             color='secondary'
             onClick={handlePrev}
-            disabled={activeStep === 0}
+            disabled={activeStep === 0 || submitting}
             startIcon={
               <DirectionalIcon
                 ltrIconClass='tabler-arrow-left'
@@ -1205,6 +1069,7 @@ const StepTrainingInfo = ({
           <Button
             type='submit'
             variant='contained'
+            disabled={submitting}
             endIcon={
               <DirectionalIcon
                 ltrIconClass='tabler-arrow-right'

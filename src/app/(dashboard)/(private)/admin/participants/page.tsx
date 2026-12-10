@@ -1,15 +1,8 @@
-
 // Component Imports
-import RegistrationListTable from '@/views/admin/registrations'
+import ParticipantList from '@/views/admin/participants'
 
-// Data Imports
-import { getRegistrationData } from '@/app/server/actions'
-
-const RegistrationListApp = async () => {
-  // Vars
-  const data = await getRegistrationData()
-
-  return <RegistrationListTable registrationData={data} />
+const ParticipantListApp = () => {
+  return <ParticipantList />
 }
 
-export default RegistrationListApp
+export default ParticipantListApp

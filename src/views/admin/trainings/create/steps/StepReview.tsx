@@ -1,4 +1,3 @@
-
 'use client'
 
 import { useState, type ReactNode } from 'react'
@@ -19,6 +18,7 @@ import Typography from '@mui/material/Typography'
 import { useTheme } from '@mui/material/styles'
 
 import DirectionalIcon from '@components/DirectionalIcon'
+import { useTrainingMutation } from '@/hooks/training/useTrainingMutation'
 
 type StepData = Record<string, unknown>
 
@@ -36,6 +36,8 @@ type Props = {
   handleGoToStep?: (step: number) => void
   steps: { title: string; subtitle: string }[]
   data?: TrainingData
+  submitting?: boolean
+  isEditMode?: boolean
 }
 
 const labels: Record<string, string> = {
@@ -104,7 +106,12 @@ const hiddenKeys = new Set([
   'preview',
   'url',
   'order',
-  'avatar'
+  'avatar',
+  'assessmentEnabled',
+  'coverUrl',
+  'bannerUrl',
+  'bannerDescription',
+  'trainerProfileId'
 ])
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -233,13 +240,13 @@ const SectionHeader = ({
   onEdit?: () => void
 }) => (
   <Stack
-    direction="row"
-    alignItems="flex-start"
-    justifyContent="space-between"
+    direction='row'
+    alignItems='flex-start'
+    justifyContent='space-between'
     spacing={2}
     sx={{ mb: 3 }}
   >
-    <Stack direction="row" spacing={1.5} sx={{ minWidth: 0 }}>
+    <Stack direction='row' spacing={1.5} sx={{ minWidth: 0 }}>
       <Box
         sx={{
           width: 42,
@@ -256,11 +263,11 @@ const SectionHeader = ({
       </Box>
 
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant='h6' fontWeight={700}>
           {title}
         </Typography>
 
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant='body2' color='text.secondary'>
           {subtitle}
         </Typography>
       </Box>
@@ -268,9 +275,9 @@ const SectionHeader = ({
 
     {onEdit && (
       <Button
-        size="small"
-        variant="tonal"
-        startIcon={<i className="tabler-edit" />}
+        size='small'
+        variant='tonal'
+        startIcon={<i className='tabler-edit' />}
         onClick={onEdit}
         sx={{ flexShrink: 0 }}
       >
@@ -296,14 +303,14 @@ const InfoField = ({
   if (typeof value === 'boolean') {
     return (
       <Stack spacing={1} sx={{ minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant='caption' color='text.secondary'>
           {label}
         </Typography>
 
         <Box>
           <Chip
-            size="small"
-            variant="tonal"
+            size='small'
+            variant='tonal'
             color={value ? 'success' : 'default'}
             label={value ? 'Ya' : 'Tidak'}
           />
@@ -322,17 +329,17 @@ const InfoField = ({
 
     return (
       <Stack spacing={1} sx={{ minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant='caption' color='text.secondary'>
           {label}
         </Typography>
 
         {primitiveItems ? (
-          <Stack direction="row" flexWrap="wrap" gap={1}>
+          <Stack direction='row' flexWrap='wrap' gap={1}>
             {value.map((item, index) => (
               <Chip
                 key={`${String(item)}-${index}`}
-                size="small"
-                variant="outlined"
+                size='small'
+                variant='outlined'
                 label={valueOf(item)}
               />
             ))}
@@ -342,7 +349,7 @@ const InfoField = ({
             {value.map((item, index) => (
               <Paper
                 key={index}
-                variant="outlined"
+                variant='outlined'
                 sx={{ p: 2, borderRadius: 2 }}
               >
                 {isObject(item) ? (
@@ -361,7 +368,7 @@ const InfoField = ({
                       ))}
                   </Stack>
                 ) : (
-                  <Typography variant="body2">{valueOf(item)}</Typography>
+                  <Typography variant='body2'>{valueOf(item)}</Typography>
                 )}
               </Paper>
             ))}
@@ -377,12 +384,12 @@ const InfoField = ({
     if (imageUrl) {
       return (
         <Stack spacing={1}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant='caption' color='text.secondary'>
             {label}
           </Typography>
 
           <Box
-            component="img"
+            component='img'
             src={imageUrl}
             alt={label}
             sx={{
@@ -396,7 +403,7 @@ const InfoField = ({
           />
 
           {getFileName(value) && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant='caption' color='text.secondary'>
               {getFileName(value)}
             </Typography>
           )}
@@ -413,10 +420,10 @@ const InfoField = ({
 
       return fileName ? (
         <Stack spacing={0.75}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant='caption' color='text.secondary'>
             {label}
           </Typography>
-          <Typography variant="body2">{fileName}</Typography>
+          <Typography variant='body2'>{fileName}</Typography>
         </Stack>
       ) : null
     }
@@ -432,12 +439,12 @@ const InfoField = ({
 
   return (
     <Stack spacing={0.75} sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant='caption' color='text.secondary'>
         {label}
       </Typography>
 
       <Typography
-        variant="body2"
+        variant='body2'
         fontWeight={500}
         sx={{
           overflowWrap: 'anywhere',
@@ -458,7 +465,7 @@ const GenericInfoGrid = ({ data }: { data: StepData }) => {
 
   if (!entries.length) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant='body2' color='text.secondary'>
         Belum ada data pada bagian ini.
       </Typography>
     )
@@ -526,8 +533,8 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
   }) => (
     <Box sx={{ minWidth: 0 }}>
       <Typography
-        variant="caption"
-        color="text.secondary"
+        variant='caption'
+        color='text.secondary'
         sx={{ display: 'block', mb: 1 }}
       >
         {label}
@@ -546,7 +553,7 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
     icon: string
   }) => (
     <Paper
-      variant="outlined"
+      variant='outlined'
       sx={{
         p: 2,
         borderRadius: 2,
@@ -573,11 +580,11 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
       </Box>
 
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant='caption' color='text.secondary'>
           {label}
         </Typography>
 
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant='body2' fontWeight={600}>
           {formatDate(value)}
         </Typography>
       </Box>
@@ -609,7 +616,7 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
 
   if (!hasIdentity) {
     return (
-      <Alert severity="info">
+      <Alert severity='info'>
         Belum ada identitas pelatihan. Silakan lengkapi langkah Informasi Program.
       </Alert>
     )
@@ -617,50 +624,49 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
 
   return (
     <Stack spacing={3}>
-      {/* Judul program */}
       <Box>
         <Typography
-          variant="h5"
+          variant='h5'
           fontWeight={700}
           sx={{ overflowWrap: 'anywhere', lineHeight: 1.4, mb: 2 }}
         >
           {valueOf(data.title ?? data.name) || 'Nama pelatihan belum diisi'}
         </Typography>
 
-        <Stack direction="row" flexWrap="wrap" gap={1}>
+        <Stack direction='row' flexWrap='wrap' gap={1}>
           {!isEmpty(data.category) && (
             <Chip
-              icon={<i className="tabler-category" />}
+              icon={<i className='tabler-category' />}
               label={valueOf(data.category)}
-              color="primary"
-              variant="tonal"
-              size="small"
+              color='primary'
+              variant='tonal'
+              size='small'
             />
           )}
 
           {!isEmpty(data.level) && (
             <Chip
-              icon={<i className="tabler-signal" />}
+              icon={<i className='tabler-signal' />}
               label={levelLabels[valueOf(data.level)] ?? valueOf(data.level)}
-              variant="outlined"
-              size="small"
+              variant='outlined'
+              size='small'
             />
           )}
 
           {!isEmpty(data.method) && (
             <Chip
-              icon={<i className="tabler-devices" />}
+              icon={<i className='tabler-devices' />}
               label={methodLabels[valueOf(data.method)] ?? valueOf(data.method)}
-              variant="outlined"
-              size="small"
+              variant='outlined'
+              size='small'
             />
           )}
         </Stack>
 
         {!isEmpty(data.slug) && (
           <Typography
-            variant="caption"
-            color="text.secondary"
+            variant='caption'
+            color='text.secondary'
             sx={{ display: 'block', mt: 1.5, overflowWrap: 'anywhere' }}
           >
             URL: /training/{valueOf(data.slug)}
@@ -668,7 +674,6 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
         )}
       </Box>
 
-      {/* Deskripsi */}
       {!isEmpty(data.shortDescription ?? data.description) && (
         <Box
           sx={{
@@ -678,13 +683,13 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
             borderLeft: theme => `3px solid ${theme.palette.primary.main}`
           }}
         >
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          <Typography variant='subtitle2' sx={{ mb: 1 }}>
             Deskripsi Pelatihan
           </Typography>
 
           <Typography
-            variant="body2"
-            color="text.secondary"
+            variant='body2'
+            color='text.secondary'
             sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}
           >
             {valueOf(data.shortDescription ?? data.description)}
@@ -692,64 +697,60 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
         </Box>
       )}
 
-      {/* Kompetensi */}
       {competencies.length > 0 && (
-        <FieldBlock label="Kompetensi yang Dipelajari">
-          <Stack direction="row" flexWrap="wrap" gap={1}>
+        <FieldBlock label='Kompetensi yang Dipelajari'>
+          <Stack direction='row' flexWrap='wrap' gap={1}>
             {competencies.map((item, index) => (
               <Chip
                 key={`${String(item)}-${index}`}
                 label={valueOf(item)}
-                size="small"
-                variant="outlined"
+                size='small'
+                variant='outlined'
               />
             ))}
           </Stack>
         </FieldBlock>
       )}
 
-      {/* Tag */}
       {tags.length > 0 && (
-        <FieldBlock label="Tag Pelatihan">
-          <Stack direction="row" flexWrap="wrap" gap={1}>
+        <FieldBlock label='Tag Pelatihan'>
+          <Stack direction='row' flexWrap='wrap' gap={1}>
             {tags.map((item, index) => (
               <Chip
                 key={`${String(item)}-${index}`}
                 label={valueOf(item)}
-                size="small"
-                color="primary"
-                variant="tonal"
+                size='small'
+                color='primary'
+                variant='tonal'
               />
             ))}
           </Stack>
         </FieldBlock>
       )}
 
-      {/* Target peserta */}
       {!isEmpty(data.targetAudience) && (
-        <FieldBlock label="Target Peserta">
-          <Typography variant="body2" sx={{ lineHeight: 1.8 }}>
+        <FieldBlock label='Target Peserta'>
+          <Typography variant='body2' sx={{ lineHeight: 1.8 }}>
             {valueOf(data.targetAudience)}
           </Typography>
         </FieldBlock>
       )}
 
-      {/* Manfaat */}
       {benefits.length > 0 && (
-        <FieldBlock label="Manfaat Pelatihan">
+        <FieldBlock label='Manfaat Pelatihan'>
           <Stack spacing={1.5}>
             {benefits.map((item, index) => (
               <Stack
                 key={index}
-                direction="row"
+                direction='row'
                 spacing={1.5}
-                alignItems="flex-start"
+                alignItems='flex-start'
               >
                 <Box sx={{ color: 'success.main', mt: 0.25 }}>
-                  <i className="tabler-circle-check" />
+                  <i className='tabler-circle-check' />
                 </Box>
 
-                <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+                <Typography variant='body2' sx={{ lineHeight: 1.7 }}>
                   {valueOf(item)}
                 </Typography>
               </Stack>
@@ -758,26 +759,25 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
         </FieldBlock>
       )}
 
-      {/* Persyaratan */}
       {requirements.length > 0 && (
-        <FieldBlock label="Persyaratan Peserta">
+        <FieldBlock label='Persyaratan Peserta'>
           <Stack spacing={1.5}>
             {requirements.map((item, index) => (
               <Stack
                 key={index}
-                direction="row"
+                direction='row'
                 spacing={1.5}
-                alignItems="flex-start"
+                alignItems='flex-start'
               >
                 <Typography
-                  variant="body2"
-                  color="text.secondary"
+                  variant='body2'
+                  color='text.secondary'
                   sx={{ minWidth: 22 }}
                 >
                   {index + 1}.
                 </Typography>
 
-                <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+                <Typography variant='body2' sx={{ lineHeight: 1.7 }}>
                   {valueOf(item)}
                 </Typography>
               </Stack>
@@ -786,37 +786,35 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
         </FieldBlock>
       )}
 
-      {/* Periode */}
       {(!isEmpty(data.startDate) || !isEmpty(data.endDate)) && (
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+          <Typography variant='subtitle2' sx={{ mb: 1.5 }}>
             Periode Pelatihan
           </Typography>
 
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 6 }}>
               <DateCard
-                label="Tanggal Mulai"
+                label='Tanggal Mulai'
                 value={data.startDate}
-                icon="tabler-calendar-event"
+                icon='tabler-calendar-event'
               />
             </Grid>
 
             <Grid size={{ xs: 12, sm: 6 }}>
               <DateCard
-                label="Tanggal Selesai"
+                label='Tanggal Selesai'
                 value={data.endDate}
-                icon="tabler-calendar-check"
+                icon='tabler-calendar-check'
               />
             </Grid>
           </Grid>
         </Box>
       )}
 
-      {/* Instruktur */}
       {instructors.length > 0 && (
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+          <Typography variant='subtitle2' sx={{ mb: 1.5 }}>
             Tim Instruktur
           </Typography>
 
@@ -827,7 +825,7 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
               return (
                 <Paper
                   key={String(instructor.id ?? index)}
-                  variant="outlined"
+                  variant='outlined'
                   sx={{
                     p: 2,
                     borderRadius: 2,
@@ -842,18 +840,18 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
                     alt={valueOf(instructor.name) || 'Instruktur'}
                     sx={{ width: 48, height: 48, flexShrink: 0 }}
                   >
-                    <i className="tabler-user" />
+                    <i className='tabler-user' />
                   </Avatar>
 
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="subtitle2" fontWeight={600}>
+                    <Typography variant='subtitle2' fontWeight={600}>
                       {valueOf(instructor.name) || 'Instruktur'}
                     </Typography>
 
                     {!isEmpty(instructor.email) && (
                       <Typography
-                        variant="body2"
-                        color="text.secondary"
+                        variant='body2'
+                        color='text.secondary'
                         sx={{ overflowWrap: 'anywhere', mt: 0.25 }}
                       >
                         {valueOf(instructor.email)}
@@ -862,8 +860,8 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
                   </Box>
 
                   <Chip
-                    size="small"
-                    variant="tonal"
+                    size='small'
+                    variant='tonal'
                     color={isHead ? 'primary' : 'default'}
                     label={isHead ? 'Head Instructor' : 'Instruktur'}
                     sx={{ flexShrink: 0 }}
@@ -875,10 +873,9 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
         </Box>
       )}
 
-      {/* Mitra */}
       {!isEmpty(data.partnerName) && (
-        <FieldBlock label="Mitra Kerja Sama">
-          <Stack direction="row" spacing={1.5} alignItems="center">
+        <FieldBlock label='Mitra Kerja Sama'>
+          <Stack direction='row' spacing={1.5} alignItems='center'>
             <Box
               sx={{
                 width: 40,
@@ -890,10 +887,10 @@ const TrainingInfoSummary = ({ data }: { data: StepData }) => {
                 borderRadius: 1.5
               }}
             >
-              <i className="tabler-building-community" />
+              <i className='tabler-building-community' />
             </Box>
 
-            <Typography variant="body2" fontWeight={500}>
+            <Typography variant='body2' fontWeight={500}>
               {valueOf(data.partnerName)}
             </Typography>
           </Stack>
@@ -952,13 +949,13 @@ const MediaSummary = ({ data }: { data: StepData }) => {
     name: string
   }) => (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+      <Typography variant='subtitle2' sx={{ mb: 1.5 }}>
         {title}
       </Typography>
 
       {url ? (
         <Box
-          component="img"
+          component='img'
           src={url}
           alt={title}
           sx={{
@@ -986,8 +983,8 @@ const MediaSummary = ({ data }: { data: StepData }) => {
             color: 'text.secondary'
           }}
         >
-          <i className="tabler-photo-off" style={{ fontSize: 30 }} />
-          <Typography variant="body2">
+          <i className='tabler-photo-off' style={{ fontSize: 30 }} />
+          <Typography variant='body2'>
             {name || 'Belum ada gambar'}
           </Typography>
         </Box>
@@ -995,8 +992,8 @@ const MediaSummary = ({ data }: { data: StepData }) => {
 
       {name && url && (
         <Typography
-          variant="caption"
-          color="text.secondary"
+          variant='caption'
+          color='text.secondary'
           sx={{ display: 'block', mt: 1, overflowWrap: 'anywhere' }}
         >
           {name}
@@ -1009,11 +1006,11 @@ const MediaSummary = ({ data }: { data: StepData }) => {
     <Stack spacing={3}>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, md: 6 }}>
-          <ImagePanel title="Cover pelatihan" url={coverUrl} name={coverName} />
+          <ImagePanel title='Cover pelatihan' url={coverUrl} name={coverName} />
         </Grid>
 
         <Grid size={{ xs: 12, md: 6 }}>
-          <ImagePanel title="Banner promosi" url={bannerUrl} name={bannerName} />
+          <ImagePanel title='Banner promosi' url={bannerUrl} name={bannerName} />
         </Grid>
       </Grid>
 
@@ -1022,25 +1019,25 @@ const MediaSummary = ({ data }: { data: StepData }) => {
       <Grid container spacing={3}>
         {!isEmpty(description) && (
           <Grid size={{ xs: 12, md: 6 }}>
-            <InfoField label="Deskripsi singkat banner" value={description} />
+            <InfoField label='Deskripsi singkat banner' value={description} />
           </Grid>
         )}
 
         {!isEmpty(promotionDescription) && (
           <Grid size={{ xs: 12, md: 6 }}>
-            <InfoField label="Deskripsi promosi" value={promotionDescription} />
+            <InfoField label='Deskripsi promosi' value={promotionDescription} />
           </Grid>
         )}
 
         {typeof published === 'boolean' && (
           <Grid size={{ xs: 12, sm: 6 }}>
-            <InfoField label="Status publikasi" value={published} />
+            <InfoField label='Status publikasi' value={published} />
           </Grid>
         )}
 
         {typeof featured === 'boolean' && (
           <Grid size={{ xs: 12, sm: 6 }}>
-            <InfoField label="Pelatihan unggulan" value={featured} />
+            <InfoField label='Pelatihan unggulan' value={featured} />
           </Grid>
         )}
       </Grid>
@@ -1093,7 +1090,7 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
         ].map(item => (
           <Grid key={item.label} size={{ xs: 12, sm: 6 }}>
             <Paper
-              variant="outlined"
+              variant='outlined'
               sx={{
                 p: 2,
                 borderRadius: 2,
@@ -1119,11 +1116,11 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
               </Box>
 
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant='caption' color='text.secondary'>
                   {item.label}
                 </Typography>
 
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant='body2' fontWeight={600}>
                   {item.value}
                 </Typography>
               </Box>
@@ -1134,21 +1131,21 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
 
       {!isEmpty(data.requirements) && (
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          <Typography variant='subtitle2' sx={{ mb: 1 }}>
             Persyaratan peserta
           </Typography>
 
-          <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+          <Paper variant='outlined' sx={{ p: 2, borderRadius: 2 }}>
             {Array.isArray(data.requirements) ? (
               <Stack spacing={1}>
                 {data.requirements.map((item, index) => (
-                  <Typography key={index} variant="body2">
+                  <Typography key={index} variant='body2'>
                     {index + 1}. {valueOf(item)}
                   </Typography>
                 ))}
               </Stack>
             ) : (
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+              <Typography variant='body2' sx={{ whiteSpace: 'pre-wrap' }}>
                 {valueOf(data.requirements)}
               </Typography>
             )}
@@ -1160,30 +1157,30 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
 
       <Box>
         <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="center"
+          direction='row'
+          justifyContent='space-between'
+          alignItems='center'
           sx={{ mb: 2 }}
         >
-          <Typography variant="subtitle1" fontWeight={700}>
+          <Typography variant='subtitle1' fontWeight={700}>
             Sesi pelatihan
           </Typography>
 
           <Chip
-            size="small"
-            variant="tonal"
+            size='small'
+            variant='tonal'
             label={`${sessions?.length ?? 0} sesi`}
           />
         </Stack>
 
         {!sessions?.length ? (
           <Paper
-            variant="outlined"
+            variant='outlined'
             sx={{ p: 3, borderRadius: 2, textAlign: 'center' }}
           >
-            <i className="tabler-calendar-off" style={{ fontSize: 28 }} />
+            <i className='tabler-calendar-off' style={{ fontSize: 28 }} />
 
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>
               Belum ada sesi pelatihan.
             </Typography>
           </Paper>
@@ -1199,7 +1196,7 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
               return (
                 <Paper
                   key={String(session.id ?? index)}
-                  variant="outlined"
+                  variant='outlined'
                   sx={{ borderRadius: 2, overflow: 'hidden' }}
                 >
                   <Box
@@ -1213,23 +1210,28 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
                     }}
                   >
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="subtitle1" fontWeight={700}>
+                      <Typography variant='subtitle1' fontWeight={700}>
                         {String(sessionTitle)}
                       </Typography>
 
-                      <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+                      <Stack
+                        direction='row'
+                        flexWrap='wrap'
+                        gap={1}
+                        sx={{ mt: 1 }}
+                      >
                         <Chip
-                          size="small"
-                          variant="outlined"
-                          icon={<i className="tabler-calendar-event" />}
+                          size='small'
+                          variant='outlined'
+                          icon={<i className='tabler-calendar-event' />}
                           label={formatDate(session.date ?? session.startDate)}
                         />
 
                         {!isEmpty(session.location) && (
                           <Chip
-                            size="small"
-                            variant="outlined"
-                            icon={<i className="tabler-map-pin" />}
+                            size='small'
+                            variant='outlined'
+                            icon={<i className='tabler-map-pin' />}
                             label={valueOf(session.location)}
                           />
                         )}
@@ -1237,15 +1239,15 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
                     </Box>
 
                     <Chip
-                      size="small"
-                      variant="tonal"
+                      size='small'
+                      variant='tonal'
                       label={`${materials.length} materi`}
                     />
                   </Box>
 
                   {!isEmpty(session.description) && (
                     <Box sx={{ px: 2, pt: 2 }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant='body2' color='text.secondary'>
                         {valueOf(session.description)}
                       </Typography>
                     </Box>
@@ -1253,7 +1255,7 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
 
                   {materials.length > 0 && (
                     <Box sx={{ p: 2, minWidth: 0 }}>
-                      <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+                      <Typography variant='subtitle2' sx={{ mb: 1.5 }}>
                         Rincian materi
                       </Typography>
 
@@ -1266,7 +1268,7 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
                         }}
                       >
                         <Box
-                          component="table"
+                          component='table'
                           sx={{
                             width: '100%',
                             minWidth: 420,
@@ -1290,10 +1292,10 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
                         >
                           <thead>
                           <tr>
-                            <Box component="th">Materi</Box>
-                            <Box component="th">Mulai</Box>
-                            <Box component="th">Selesai</Box>
-                            <Box component="th">Durasi</Box>
+                            <Box component='th'>Materi</Box>
+                            <Box component='th'>Mulai</Box>
+                            <Box component='th'>Selesai</Box>
+                            <Box component='th'>Durasi</Box>
                           </tr>
                           </thead>
 
@@ -1339,35 +1341,41 @@ const ScheduleSummary = ({ data }: { data: StepData }) => {
 
                             return (
                               <tr key={String(material.id ?? materialIndex)}>
-                                <Box component="td" sx={{ minWidth: 150 }}>
-                                  <Typography variant="body2" fontWeight={500}>
+                                <Box component='td' sx={{ minWidth: 150 }}>
+                                  <Typography
+                                    variant='body2'
+                                    fontWeight={500}
+                                  >
                                     {String(title)}
                                   </Typography>
 
                                   {!isEmpty(material.description) && (
                                     <Typography
-                                      variant="caption"
-                                      color="text.secondary"
+                                      variant='caption'
+                                      color='text.secondary'
                                     >
                                       {valueOf(material.description)}
                                     </Typography>
                                   )}
                                 </Box>
 
-                                <Box component="td">
-                                  <Typography variant="body2">
+                                <Box component='td'>
+                                  <Typography variant='body2'>
                                     {isEmpty(start) ? '-' : valueOf(start)}
                                   </Typography>
                                 </Box>
 
-                                <Box component="td">
-                                  <Typography variant="body2">
+                                <Box component='td'>
+                                  <Typography variant='body2'>
                                     {isEmpty(end) ? '-' : valueOf(end)}
                                   </Typography>
                                 </Box>
 
-                                <Box component="td">
-                                  <Typography variant="body2" fontWeight={500}>
+                                <Box component='td'>
+                                  <Typography
+                                    variant='body2'
+                                    fontWeight={500}
+                                  >
                                     {formatDuration(duration)}
                                   </Typography>
                                 </Box>
@@ -1409,7 +1417,7 @@ const AssessmentSummary = ({ data }: { data: StepData }) => {
 
       {Array.isArray(gradeRanges) && gradeRanges.length > 0 && (
         <Box>
-          <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
+          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 1.5 }}>
             Rentang nilai
           </Typography>
 
@@ -1422,7 +1430,7 @@ const AssessmentSummary = ({ data }: { data: StepData }) => {
             }}
           >
             <Box
-              component="table"
+              component='table'
               sx={{
                 width: '100%',
                 minWidth: 360,
@@ -1445,9 +1453,9 @@ const AssessmentSummary = ({ data }: { data: StepData }) => {
             >
               <thead>
               <tr>
-                <Box component="th">Predikat</Box>
-                <Box component="th">Nilai minimum</Box>
-                <Box component="th">Nilai maksimum</Box>
+                <Box component='th'>Predikat</Box>
+                <Box component='th'>Nilai minimum</Box>
+                <Box component='th'>Nilai maksimum</Box>
               </tr>
               </thead>
 
@@ -1457,23 +1465,23 @@ const AssessmentSummary = ({ data }: { data: StepData }) => {
                 .sort((a, b) => Number(b.min ?? 0) - Number(a.min ?? 0))
                 .map((range, index) => (
                   <tr key={String(range.id ?? `${range.label}-${index}`)}>
-                    <Box component="td">
+                    <Box component='td'>
                       <Chip
-                        size="small"
-                        variant="tonal"
+                        size='small'
+                        variant='tonal'
                         color={index === 0 ? 'success' : 'default'}
                         label={String(range.label ?? '-')}
                       />
                     </Box>
 
-                    <Box component="td">
-                      <Typography variant="body2">
+                    <Box component='td'>
+                      <Typography variant='body2'>
                         {String(range.min ?? '-')}
                       </Typography>
                     </Box>
 
-                    <Box component="td">
-                      <Typography variant="body2">
+                    <Box component='td'>
+                      <Typography variant='body2'>
                         {String(range.max ?? '-')}
                       </Typography>
                     </Box>
@@ -1485,11 +1493,12 @@ const AssessmentSummary = ({ data }: { data: StepData }) => {
         </Box>
       )}
 
-      {!entries.length && (!Array.isArray(gradeRanges) || !gradeRanges.length) && (
-        <Typography variant="body2" color="text.secondary">
-          Belum ada data penilaian dan sertifikat.
-        </Typography>
-      )}
+      {!entries.length &&
+        (!Array.isArray(gradeRanges) || !gradeRanges.length) && (
+          <Typography variant='body2' color='text.secondary'>
+            Belum ada data penilaian dan sertifikat.
+          </Typography>
+        )}
     </Stack>
   )
 }
@@ -1504,10 +1513,15 @@ const StepReview = ({
                       handlePrev,
                       handleGoToStep,
                       steps,
-                      data
+                      data,
+                      submitting: submittingProp,
+                      isEditMode = false
                     }: Props) => {
   const theme = useTheme()
+  const { submitting: hookSubmitting } = useTrainingMutation()
   const [confirmed, setConfirmed] = useState(false)
+
+  const isBusy = Boolean(submittingProp ?? hookSubmitting)
 
   const trainingInfo = data?.trainingInfo ?? {}
   const media = data?.media ?? {}
@@ -1553,17 +1567,18 @@ const StepReview = ({
     <Grid container spacing={{ xs: 3, lg: 4 }}>
       {/* Main content */}
       <Grid size={{ xs: 12, lg: 8 }}>
-        <Typography variant="h4" sx={{ mb: 1 }}>
+        <Typography variant='h4' sx={{ mb: 1 }}>
           Periksa Kembali
         </Typography>
 
-        <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-          Pastikan seluruh informasi program pelatihan sudah benar sebelum melanjutkan.
+        <Typography variant='body1' color='text.secondary' sx={{ mb: 3 }}>
+          Pastikan seluruh informasi program pelatihan sudah benar sebelum
+          melanjutkan.
         </Typography>
 
         <Alert
-          severity="info"
-          icon={<i className="tabler-info-circle" />}
+          severity='info'
+          icon={<i className='tabler-info-circle' />}
           sx={{ mb: 3 }}
         >
           Kamu masih bisa mengubah bagian mana pun sebelum program dikonfirmasi.
@@ -1573,7 +1588,7 @@ const StepReview = ({
           {sections.map(section => (
             <Paper
               key={section.title}
-              variant="outlined"
+              variant='outlined'
               sx={{
                 p: { xs: 2, sm: 3 },
                 borderRadius: 2.5,
@@ -1600,7 +1615,7 @@ const StepReview = ({
         </Stack>
 
         <Paper
-          variant="outlined"
+          variant='outlined'
           sx={{ mt: 3, p: { xs: 2, sm: 3 }, borderRadius: 2.5 }}
         >
           <FormControlLabel
@@ -1608,18 +1623,24 @@ const StepReview = ({
             control={
               <Switch
                 checked={confirmed}
+                disabled={isBusy}
                 onChange={event => setConfirmed(event.target.checked)}
                 sx={{ mr: 1 }}
               />
             }
             label={
               <Box sx={{ pt: 0.5 }}>
-                <Typography variant="subtitle2" fontWeight={700}>
+                <Typography variant='subtitle2' fontWeight={700}>
                   Saya telah memeriksa informasi pelatihan.
                 </Typography>
 
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  Pastikan informasi, jadwal, rentang nilai, dan pengaturan sertifikat sudah sesuai.
+                <Typography
+                  variant='body2'
+                  color='text.secondary'
+                  sx={{ mt: 0.5 }}
+                >
+                  Pastikan informasi, jadwal, rentang nilai, dan pengaturan
+                  sertifikat sudah sesuai.
                 </Typography>
               </Box>
             }
@@ -1631,7 +1652,7 @@ const StepReview = ({
       <Grid size={{ xs: 12, lg: 4 }}>
         <Box sx={{ position: { lg: 'sticky' }, top: 24 }}>
           <Paper
-            variant="outlined"
+            variant='outlined'
             sx={{
               p: { xs: 3, md: 4 },
               borderRadius: 2.5,
@@ -1640,9 +1661,9 @@ const StepReview = ({
             }}
           >
             <Box
-              component="img"
-              src="/images/illustrations/characters/6.png"
-              alt="Ilustrasi pemeriksaan program pelatihan"
+              component='img'
+              src='/images/illustrations/characters/6.png'
+              alt='Ilustrasi pemeriksaan program pelatihan'
               sx={{
                 display: 'block',
                 width: '100%',
@@ -1654,13 +1675,13 @@ const StepReview = ({
               }}
             />
 
-            <Typography variant="h6" fontWeight={700} sx={{ mt: 1 }}>
+            <Typography variant='h6' fontWeight={700} sx={{ mt: 1 }}>
               Satu Langkah Lagi!
             </Typography>
 
             <Typography
-              variant="body2"
-              color="text.secondary"
+              variant='body2'
+              color='text.secondary'
               sx={{ mt: 1, mb: 3 }}
             >
               Periksa setiap bagian sebelum program siap dipublikasikan.
@@ -1677,8 +1698,8 @@ const StepReview = ({
                 return (
                   <Stack
                     key={section.title}
-                    direction="row"
-                    alignItems="center"
+                    direction='row'
+                    alignItems='center'
                     spacing={1.5}
                   >
                     <Box
@@ -1690,8 +1711,7 @@ const StepReview = ({
                         flexShrink: 0,
                         borderRadius: 1.5,
                         bgcolor: 'background.paper',
-                        border: theme =>
-                          `1px solid ${theme.palette.divider}`,
+                        border: theme => `1px solid ${theme.palette.divider}`,
                         color: filled ? 'success.main' : 'text.secondary'
                       }}
                     >
@@ -1702,18 +1722,18 @@ const StepReview = ({
                     </Box>
 
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant='body2' fontWeight={600}>
                         {section.title}
                       </Typography>
 
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant='caption' color='text.secondary'>
                         {filled ? 'Data telah diisi' : 'Belum ada data'}
                       </Typography>
                     </Box>
 
                     <Chip
-                      size="small"
-                      variant="tonal"
+                      size='small'
+                      variant='tonal'
                       color={filled ? 'success' : 'default'}
                       label={filled ? 'Terisi' : 'Kosong'}
                     />
@@ -1730,20 +1750,20 @@ const StepReview = ({
         <Divider sx={{ mb: 3 }} />
 
         <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="center"
+          direction='row'
+          justifyContent='space-between'
+          alignItems='center'
           spacing={2}
         >
           <Button
-            variant="tonal"
-            color="secondary"
-            disabled={activeStep === 0}
+            variant='tonal'
+            color='secondary'
+            disabled={activeStep === 0 || isBusy}
             onClick={handlePrev}
             startIcon={
               <DirectionalIcon
-                ltrIconClass="tabler-arrow-left"
-                rtlIconClass="tabler-arrow-right"
+                ltrIconClass='tabler-arrow-left'
+                rtlIconClass='tabler-arrow-right'
               />
             }
           >
@@ -1751,22 +1771,28 @@ const StepReview = ({
           </Button>
 
           <Button
-            variant="contained"
+            variant='contained'
             color={activeStep === steps.length - 1 ? 'success' : 'primary'}
             onClick={handleNext}
-            disabled={!confirmed}
+            disabled={!confirmed || isBusy}
             endIcon={
               activeStep === steps.length - 1 ? (
-                <i className="tabler-check" />
+                <i className='tabler-check' />
               ) : (
                 <DirectionalIcon
-                  ltrIconClass="tabler-arrow-right"
-                  rtlIconClass="tabler-arrow-left"
+                  ltrIconClass='tabler-arrow-right'
+                  rtlIconClass='tabler-arrow-left'
                 />
               )
             }
           >
-            {activeStep === steps.length - 1 ? 'Konfirmasi' : 'Selanjutnya'}
+            {isBusy
+              ? 'Menyimpan...'
+              : activeStep === steps.length - 1
+                ? isEditMode
+                  ? 'Simpan Perubahan'
+                  : 'Konfirmasi'
+                : 'Selanjutnya'}
           </Button>
         </Stack>
       </Grid>

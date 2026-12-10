@@ -1,7 +1,6 @@
 // React Imports
 import { useMemo } from 'react'
 
-// Third-party imports
 import { useColorScheme } from '@mui/material'
 
 // Type imports
@@ -16,12 +15,13 @@ export const useImageVariant = (
   imgDark: string,
   imgLightBordered?: string,
   imgDarkBordered?: string
-): string => {
+) : string => {
   // Hooks
   const { settings } = useSettings()
   const { mode: muiMode, systemMode: muiSystemMode } = useColorScheme()
 
   return useMemo(() => {
+
     const currentMode = muiMode === 'system' ? muiSystemMode : muiMode || mode
 
     const isBordered = settings?.skin === 'bordered'
@@ -33,5 +33,6 @@ export const useImageVariant = (
 
     return isDarkMode ? imgDark : imgLight
     // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [mode, muiMode, muiSystemMode])
 }

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 
 // Next Imports
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
 // MUI Imports
 import IconButton from '@mui/material/IconButton'
@@ -32,6 +33,10 @@ import themeConfig from '@configs/themeConfig'
 
 // Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
+import {
+  SHORTCUTS_BY_PANEL,
+  detectNavPanelFromPathname
+} from '@/data/navbarNavigation'
 
 export type ShortcutsType = {
   url: string
@@ -71,8 +76,13 @@ const ScrollWrapper = ({
 const ShortcutsDropdown = ({
                              shortcuts
                            }: {
-  shortcuts: ShortcutsType[]
+  shortcuts?: ShortcutsType[]
 }) => {
+  const pathname = usePathname()
+  const resolvedPanel = detectNavPanelFromPathname(pathname)
+  const effectiveShortcuts =
+    shortcuts && shortcuts.length > 0 ? shortcuts : SHORTCUTS_BY_PANEL[resolvedPanel]
+
   // States
   const [open, setOpen] = useState(false)
 
@@ -198,7 +208,7 @@ const ShortcutsDropdown = ({
                     </Typography>
 
                     <Tooltip
-                      title='Tambah Pintasan'
+                      title='Cari Pelatihan / Profil (⌘K)'
                       placement={
                         placement === 'bottom-end'
                           ? 'left'
@@ -218,8 +228,16 @@ const ShortcutsDropdown = ({
                       <IconButton
                         size='small'
                         className='text-textPrimary'
+                        onClick={() => {
+                          handleClose()
+                          window.dispatchEvent(
+                            new CustomEvent('nata:open-navbar-search', {
+                              detail: { kind: 'trainings' }
+                            })
+                          )
+                        }}
                       >
-                        <i className='tabler-plus' />
+                        <i className='tabler-search' />
                       </IconButton>
                     </Tooltip>
                   </div>
@@ -228,7 +246,7 @@ const ShortcutsDropdown = ({
 
                   <ScrollWrapper hidden={hidden}>
                     <Grid container>
-                      {shortcuts.map(
+                      {effectiveShortcuts.map(
                         (shortcut, index) => (
                           <Grid
                             size={{ xs: 6 }}

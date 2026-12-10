@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -11,44 +12,25 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import Divider from '@mui/material/Divider'
-import Paper from '@mui/material/Paper'
-
-import Link from 'next/link'
 
 import ConfirmationDialog from '@components/dialogs/confirmation-dialog'
 import OpenDialogOnElementClick from '@components/dialogs/OpenDialogOnElementClick'
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
 
 type Props = {
   instructorId: string
+  detailsState: UseInstructorDetailsReturn
 }
 
-const InstructorDetailsHeader = ({
-                                   instructorId
-                                 }: Props) => {
-  /*
-   * Prototype data.
-   *
-   * Nanti status dan nama diambil dari
-   * server / Prisma berdasarkan instructorId.
-   */
-  const instructor = {
-    id: instructorId,
-    name: 'Ahmad Fauzan',
-    status: 'active' as const
-  }
+const InstructorDetailsHeader = ({ instructorId, detailsState }: Props) => {
+  const { detail, updatingStatus, deleting, toggleStatus, deleteInstructor } = detailsState
 
-  const isActive =
-    instructor.status === 'active'
+  const isActive = detail?.isActive ?? true
 
-  const [menuAnchorEl, setMenuAnchorEl] =
-    useState<null | HTMLElement>(null)
+  const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null)
+  const menuOpen = Boolean(menuAnchorEl)
 
-  const menuOpen =
-    Boolean(menuAnchorEl)
-
-  const handleMenuOpen = (
-    event: React.MouseEvent<HTMLElement>
-  ) => {
+  const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
     setMenuAnchorEl(event.currentTarget)
   }
 
@@ -58,15 +40,8 @@ const InstructorDetailsHeader = ({
 
   return (
     <div className='flex flex-wrap items-center justify-between gap-4'>
-
-      {/* =====================================================
-          LEFT
-      ====================================================== */}
-
+      {/* LEFT */}
       <div className='flex min-w-0 items-center gap-3'>
-
-        {/* Back */}
-
         <Tooltip title='Kembali ke SDM Pelatih'>
           <IconButton
             component={Link}
@@ -78,113 +53,72 @@ const InstructorDetailsHeader = ({
           </IconButton>
         </Tooltip>
 
-        {/* Context */}
-
         <div className='flex min-w-0 flex-col gap-0.5'>
-
           <div className='flex flex-wrap items-center gap-2'>
-            <Typography
-              variant='h5'
-              className='font-semibold'
-            >
-              Profil Pelatih
+            <Typography variant='h5' className='font-semibold'>
+              {detail?.fullName ? `Profil Pelatih · ${detail.fullName}` : 'Profil Pelatih'}
             </Typography>
 
             <Chip
               size='small'
               variant='tonal'
-              color={
-                isActive
-                  ? 'success'
-                  : 'secondary'
-              }
+              color={isActive ? 'success' : 'secondary'}
               icon={
-                <i
-                  className={
-                    isActive
-                      ? 'tabler-circle-check'
-                      : 'tabler-circle-off'
-                  }
-                />
+                <i className={isActive ? 'tabler-circle-check' : 'tabler-circle-off'} />
               }
-              label={
-                isActive
-                  ? 'Aktif'
-                  : 'Tidak Aktif'
-              }
+              label={isActive ? 'Aktif' : 'Tidak Aktif'}
             />
+
+            {detail?.trainerCode && (
+              <Chip
+                size='small'
+                variant='outlined'
+                color='primary'
+                label={detail.trainerCode}
+              />
+            )}
           </div>
 
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
+          <Typography variant='body2' color='text.secondary'>
             Kelola informasi, kompetensi, dan aktivitas pelatih
           </Typography>
         </div>
       </div>
 
-      {/* =====================================================
-          RIGHT ACTIONS
-      ====================================================== */}
-
+      {/* RIGHT ACTIONS */}
       <div className='flex items-center gap-2'>
-
-        {/* =================================================
-            KARTU PELATIH
-        ================================================== */}
-
         <Tooltip title='Lihat kartu pelatih'>
           <Button
             component={Link}
             href={`/admin/instructors/${instructorId}/card`}
             variant='tonal'
             color='secondary'
-            startIcon={
-              <i className='tabler-id-badge-2' />
-            }
+            startIcon={<i className='tabler-id-badge-2' />}
           >
             Kartu Pelatih
           </Button>
         </Tooltip>
-
-        {/* =================================================
-            EDIT
-        ================================================== */}
 
         <Button
           component={Link}
           href={`/admin/instructors/${instructorId}/edit`}
           variant='contained'
           color='primary'
-          startIcon={
-            <i className='tabler-edit' />
-          }
+          startIcon={<i className='tabler-edit' />}
         >
           Edit Pelatih
         </Button>
-
-        {/* =================================================
-            MORE
-        ================================================== */}
 
         <Tooltip title='Lainnya'>
           <IconButton
             size='small'
             onClick={handleMenuOpen}
+            disabled={updatingStatus || deleting}
             className='border border-divider'
             aria-label='Aksi lainnya'
-            aria-controls={
-              menuOpen
-                ? 'instructor-actions-menu'
-                : undefined
-            }
+            aria-controls={menuOpen ? 'instructor-actions-menu' : undefined}
             aria-haspopup='true'
-            aria-expanded={
-              menuOpen
-                ? 'true'
-                : undefined
-            }
+            aria-expanded={menuOpen ? 'true' : undefined}
           >
             <i className='tabler-dots-vertical' />
           </IconButton>
@@ -195,98 +129,59 @@ const InstructorDetailsHeader = ({
           anchorEl={menuAnchorEl}
           open={menuOpen}
           onClose={handleMenuClose}
-          anchorOrigin={{
-            vertical: 'bottom',
-            horizontal: 'right'
-          }}
-          transformOrigin={{
-            vertical: 'top',
-            horizontal: 'right'
-          }}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
           slotProps={{
             paper: {
               elevation: 0,
               sx: {
                 minWidth: 220,
                 mt: 1,
-                border: theme =>
-                  `1px solid ${theme.palette.divider}`,
-                boxShadow:
-                  '0 12px 30px rgba(0,0,0,0.10)'
+                border: theme => `1px solid ${theme.palette.divider}`,
+                boxShadow: '0 12px 30px rgba(0,0,0,0.10)'
               }
             }
           }}
         >
-
-          {/* ===============================================
-              STATUS
-          ================================================ */}
-
           <OpenDialogOnElementClick
             element={MenuItem}
             elementProps={{
-              onClick: () =>
-                setMenuAnchorEl(null),
+              onClick: () => setMenuAnchorEl(null),
               children: (
                 <>
                   <ListItemIcon>
-                    <i
-                      className={
-                        isActive
-                          ? 'tabler-user-off'
-                          : 'tabler-user-check'
-                      }
-                    />
+                    <i className={isActive ? 'tabler-user-off' : 'tabler-user-check'} />
                   </ListItemIcon>
 
                   <Typography
                     variant='body2'
-                    color={
-                      isActive
-                        ? 'warning.main'
-                        : 'success.main'
-                    }
+                    color={isActive ? 'warning.main' : 'success.main'}
                   >
-                    {isActive
-                      ? 'Nonaktifkan Pelatih'
-                      : 'Aktifkan Pelatih'}
+                    {isActive ? 'Nonaktifkan Pelatih' : 'Aktifkan Pelatih'}
                   </Typography>
                 </>
               )
             }}
             dialog={ConfirmationDialog}
             dialogProps={{
-              type: isActive
-                ? 'deactivate-instructor'
-                : 'activate-instructor'
+              type: isActive ? 'deactivate-instructor' : 'activate-instructor',
+              onConfirm: () => void toggleStatus()
             }}
           />
 
-          {/* ===============================================
-              DIVIDER
-          ================================================ */}
-
           <Divider className='my-1' />
-
-          {/* ===============================================
-              DELETE
-          ================================================ */}
 
           <OpenDialogOnElementClick
             element={MenuItem}
             elementProps={{
-              onClick: () =>
-                setMenuAnchorEl(null),
+              onClick: () => setMenuAnchorEl(null),
               children: (
                 <>
                   <ListItemIcon>
                     <i className='tabler-trash text-error' />
                   </ListItemIcon>
 
-                  <Typography
-                    variant='body2'
-                    color='error.main'
-                  >
+                  <Typography variant='body2' color='error.main'>
                     Hapus Pelatih
                   </Typography>
                 </>
@@ -294,10 +189,10 @@ const InstructorDetailsHeader = ({
             }}
             dialog={ConfirmationDialog}
             dialogProps={{
-              type: 'delete-instructor'
+              type: 'delete-instructor',
+              onConfirm: () => void deleteInstructor()
             }}
           />
-
         </Menu>
       </div>
     </div>

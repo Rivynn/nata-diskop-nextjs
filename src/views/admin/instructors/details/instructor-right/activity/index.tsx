@@ -1,14 +1,24 @@
-// MUI Imports
+'use client'
+
 import Grid from '@mui/material/Grid2'
 
-// Component Imports
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
+
 import ActivityTimeline from './ActivityTimeline'
 
-const Activity = () => {
+type Props = {
+  instructorId: string
+  detailsState?: UseInstructorDetailsReturn
+}
+
+const Activity = ({ instructorId, detailsState }: Props) => {
   return (
     <Grid container spacing={6}>
       <Grid size={{ xs: 12 }}>
-        <ActivityTimeline />
+        <ActivityTimeline
+          instructorId={instructorId}
+          detailsState={detailsState}
+        />
       </Grid>
     </Grid>
   )

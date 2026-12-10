@@ -1,11 +1,24 @@
-import * as faceapi from 'face-api.js'
+export function euclideanDistance(
+  a: ArrayLike<number>,
+  b: ArrayLike<number>
+): number {
+  if (!a.length || a.length !== b.length) return Infinity
+
+  let sumSq = 0
+  for (let i = 0; i < a.length; i++) {
+    const diff = (Number(a[i]) || 0) - (Number(b[i]) || 0)
+    sumSq += diff * diff
+  }
+
+  return Math.sqrt(sumSq)
+}
 
 export function findBestMatch(
-  queryDescriptor: Float32Array,
+  queryDescriptor: ArrayLike<number>,
   registeredDescriptors: number[][],
-  threshold = 0.5
+  threshold = 0.48
 ) {
-  if (!registeredDescriptors.length) {
+  if (!registeredDescriptors.length || !queryDescriptor.length) {
     return {
       matched: false,
       distance: Infinity,
@@ -17,40 +30,22 @@ export function findBestMatch(
   let bestDistance = Infinity
   let bestIndex = -1
 
-  registeredDescriptors.forEach(
-    (descriptor, index) => {
-      const distance =
-        faceapi.euclideanDistance(
-          queryDescriptor,
-          new Float32Array(descriptor)
-        )
-
-      if (distance < bestDistance) {
-        bestDistance = distance
-        bestIndex = index
-      }
+  for (let index = 0; index < registeredDescriptors.length; index++) {
+    const descriptor = registeredDescriptors[index]
+    const distance = euclideanDistance(queryDescriptor, descriptor)
+    if (distance < bestDistance) {
+      bestDistance = distance
+      bestIndex = index
     }
-  )
+  }
 
-  /*
-   * Convert distance menjadi nilai
-   * confidence untuk UI.
-   *
-   * Ini hanya confidence visual POC,
-   * bukan probabilitas statistik.
-   */
-  const confidence = Math.max(
-    0,
-    Math.min(
-      100,
-      (1 - bestDistance) * 100
-    )
+  const confidence = Number(
+    Math.max(0, Math.min(100, (1 - bestDistance) * 100)).toFixed(1)
   )
 
   return {
-    matched:
-      bestDistance <= threshold,
-    distance: bestDistance,
+    matched: bestDistance <= threshold,
+    distance: Number.isFinite(bestDistance) ? Number(bestDistance.toFixed(4)) : Infinity,
     index: bestIndex,
     confidence
   }

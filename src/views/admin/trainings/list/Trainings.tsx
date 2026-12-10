@@ -1,9 +1,14 @@
+'use client'
+
 // React Imports
-import { useEffect, useMemo, useState } from 'react'
-import type { MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent, MouseEvent } from 'react'
 
 // Next Imports
 import Link from 'next/link'
+
+// Third-party Imports
+import Swal from 'sweetalert2'
 
 // MUI Imports
 import Grid from '@mui/material/Grid2'
@@ -27,20 +32,60 @@ import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import Tooltip from '@mui/material/Tooltip'
 import Divider from '@mui/material/Divider'
+import Alert from '@mui/material/Alert'
+import Dialog from '@mui/material/Dialog'
+import DialogTitle from '@mui/material/DialogTitle'
+import DialogContent from '@mui/material/DialogContent'
+import DialogActions from '@mui/material/DialogActions'
+import TextField from '@mui/material/TextField'
+
+// Component Imports
+import ParticipantsProgressModal from './ParticipantsProgressModal'
 
 // Type Imports
-import type { TrainingRecord, TrainingStatus } from '@/app/server/actions'
+import type { TrainingListStatus } from '@/services/training.service'
+import type { TrainingRecord } from '@/types/admin/trainingTypes'
 import type { ThemeColor } from '@core/types'
 
 type Props = {
   trainingData?: TrainingRecord[]
   searchValue: string
+  loading?: boolean
+  error?: string | null
+  readOnly?: boolean
+  basePath?: string
+  onRetry?: () => void
+  onDeleteTraining?: (id: string) => Promise<void>
+  onToggleFeatured?: (id: string, featured: boolean) => Promise<unknown>
+  onTogglePublish?: (id: string, isPublished: boolean) => Promise<unknown>
+}
+
+type ManualParticipantForm = {
+  fullName: string
+  email: string
+  phone: string
+  nik: string
+  occupation: string
+  organization: string
+  attendanceStatus: 'REGISTERED' | 'ATTENDED' | 'ABSENT'
+  notes: string
 }
 
 const PAGE_SIZE = 6
 
+const initialParticipantForm: ManualParticipantForm = {
+  fullName: '',
+  email: '',
+  phone: '',
+  nik: '',
+  occupation: '',
+  organization: '',
+  attendanceStatus: 'REGISTERED',
+  notes: ''
+}
+
 const statusConfig: Record<
-  TrainingStatus,
+  TrainingListStatus,
   { label: string; color: ThemeColor }
 > = {
   draft: { label: 'Draft', color: 'secondary' },
@@ -85,7 +130,293 @@ const getInitials = (name?: string | null) => {
     .toUpperCase()
 }
 
-const Trainings = ({ trainingData = [], searchValue }: Props) => {
+/* ============================================================================
+   HOOK AKSI BACKEND (GABUNG DALAM FILE)
+============================================================================ */
+
+function useTrainingCardActions(params: {
+  initialData: TrainingRecord[]
+  onRetry?: () => void
+  onDeleteTraining?: (id: string) => Promise<void>
+  onToggleFeatured?: (id: string, featured: boolean) => Promise<unknown>
+  onTogglePublish?: (id: string, isPublished: boolean) => Promise<unknown>
+}) {
+  const {
+    initialData,
+    onRetry,
+    onDeleteTraining,
+    onToggleFeatured,
+    onTogglePublish
+  } = params
+
+  const [items, setItems] = useState<TrainingRecord[]>(initialData)
+  const [actionLoading, setActionLoading] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setItems(initialData)
+  }, [initialData])
+
+  const removeTraining = useCallback(
+    async (target: TrainingRecord) => {
+      const confirmResult = await Swal.fire({
+        title: 'Hapus Program Pelatihan?',
+        html: `Program <b>${target.title || target.code}</b> akan dihapus dari daftar aktif.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#6c757d',
+        reverseButtons: true
+      })
+
+      if (!confirmResult.isConfirmed) return
+
+      setActionLoading(true)
+      setActionError(null)
+
+      try {
+        if (onDeleteTraining) {
+          await onDeleteTraining(target.id)
+        } else {
+          const res = await fetch(`/api/admin/trainings/${target.id}`, {
+            method: 'DELETE'
+          })
+          const json = await res.json().catch(() => ({}))
+          if (!res.ok || json?.success === false) {
+            throw new Error(json?.message || 'Gagal menghapus program pelatihan.')
+          }
+        }
+
+        setItems(prev => prev.filter(row => row.id !== target.id))
+        await Swal.fire({
+          title: 'Terhapus!',
+          text: 'Program pelatihan berhasil dihapus.',
+          icon: 'success',
+          timer: 1500,
+          showConfirmButton: false
+        })
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Terjadi kesalahan saat menghapus program pelatihan.'
+        setActionError(message)
+        await Swal.fire({
+          title: 'Gagal Menghapus',
+          text: message,
+          icon: 'error'
+        })
+      } finally {
+        setActionLoading(false)
+      }
+    },
+    [onDeleteTraining]
+  )
+
+  const toggleFeatured = useCallback(
+    async (target: TrainingRecord) => {
+      const nextFeatured = !Boolean(target.featured)
+      setActionLoading(true)
+      setActionError(null)
+
+      try {
+        if (onToggleFeatured) {
+          await onToggleFeatured(target.id, nextFeatured)
+        } else {
+          const res = await fetch(`/api/admin/trainings/${target.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'toggle_featured',
+              featured: nextFeatured
+            })
+          })
+          const json = await res.json().catch(() => ({}))
+          if (!res.ok || json?.success === false) {
+            throw new Error(json?.message || 'Gagal memperbarui status unggulan.')
+          }
+        }
+
+        setItems(prev =>
+          prev.map(row =>
+            row.id === target.id ? { ...row, featured: nextFeatured } : row
+          )
+        )
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Gagal memperbarui status unggulan.'
+        setActionError(message)
+      } finally {
+        setActionLoading(false)
+      }
+    },
+    [onToggleFeatured]
+  )
+
+  const togglePublish = useCallback(
+    async (target: TrainingRecord) => {
+      const isCurrentlyPublished = target.status !== 'draft'
+      const nextPublished = !isCurrentlyPublished
+      setActionLoading(true)
+      setActionError(null)
+
+      try {
+        let nextStatus: TrainingListStatus = nextPublished ? 'published' : 'draft'
+
+        if (onTogglePublish) {
+          await onTogglePublish(target.id, nextPublished)
+        } else {
+          const res = await fetch(`/api/admin/trainings/${target.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'toggle_publish',
+              isPublished: nextPublished
+            })
+          })
+          const json = await res.json().catch(() => ({}))
+          if (!res.ok || json?.success === false) {
+            throw new Error(json?.message || 'Gagal memperbarui status publikasi.')
+          }
+          if (json?.data?.status) {
+            nextStatus = json.data.status as TrainingListStatus
+          }
+        }
+
+        setItems(prev =>
+          prev.map(row =>
+            row.id === target.id ? { ...row, status: nextStatus } : row
+          )
+        )
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Gagal memperbarui status publikasi.'
+        setActionError(message)
+      } finally {
+        setActionLoading(false)
+      }
+    },
+    [onTogglePublish]
+  )
+
+  const addManualParticipant = useCallback(
+    async (training: TrainingRecord, form: ManualParticipantForm) => {
+      setActionLoading(true)
+      setActionError(null)
+
+      try {
+        const res = await fetch(
+          `/api/admin/trainings/${training.id}/participants`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              trainingId: training.id,
+              fullName: form.fullName.trim(),
+              email: form.email.trim(),
+              phone: form.phone.trim(),
+              nik: form.nik.trim() || undefined,
+              occupation: form.occupation.trim() || undefined,
+              organization: form.organization.trim() || undefined,
+              attendanceStatus: form.attendanceStatus,
+              notes: form.notes.trim() || undefined
+            })
+          }
+        )
+        const json = await res.json().catch(() => ({}))
+
+        if (!res.ok || json?.success === false) {
+          throw new Error(json?.message || 'Gagal menambahkan peserta manual.')
+        }
+
+        setItems(prev =>
+          prev.map(row =>
+            row.id === training.id
+              ? {
+                ...row,
+                registration: {
+                  ...row.registration,
+                  registered: (row.registration?.registered ?? 0) + 1
+                }
+              }
+              : row
+          )
+        )
+
+        if (onRetry) {
+          await onRetry()
+        }
+
+        await Swal.fire({
+          title: 'Berhasil!',
+          text: 'Peserta manual berhasil ditambahkan.',
+          icon: 'success',
+          timer: 1500,
+          showConfirmButton: false
+        })
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Gagal menambahkan peserta manual.'
+        setActionError(message)
+        throw err
+      } finally {
+        setActionLoading(false)
+      }
+    },
+    [onRetry]
+  )
+
+  return {
+    items,
+    actionLoading,
+    actionError,
+    removeTraining,
+    toggleFeatured,
+    togglePublish,
+    addManualParticipant
+  }
+}
+
+/* ============================================================================
+   MAIN COMPONENT
+============================================================================ */
+
+const Trainings = ({
+                     trainingData = [],
+                     searchValue,
+                     loading = false,
+                     error = null,
+                     readOnly = false,
+                     basePath = '/admin/trainings',
+                     onRetry,
+                     onDeleteTraining,
+                     onToggleFeatured,
+                     onTogglePublish
+                   }: Props) => {
+  const {
+    items,
+    actionLoading,
+    actionError,
+    removeTraining,
+    toggleFeatured,
+    togglePublish,
+    addManualParticipant
+  } = useTrainingCardActions({
+    initialData: trainingData,
+    onRetry,
+    onDeleteTraining,
+    onToggleFeatured,
+    onTogglePublish
+  })
+
   const [category, setCategory] = useState('All')
   const [status, setStatus] = useState('All')
   const [registrationFilter, setRegistrationFilter] = useState('All')
@@ -97,15 +428,34 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
   const [selectedTraining, setSelectedTraining] =
     useState<TrainingRecord | null>(null)
 
+  // Modal tambah peserta manual state
+  const [modalOpen, setModalOpen] = useState(false)
+  const [modalTraining, setModalTraining] = useState<TrainingRecord | null>(null)
+  const [participantForm, setParticipantForm] = useState<ManualParticipantForm>(
+    initialParticipantForm
+  )
+  const [modalError, setModalError] = useState<string | null>(null)
+
+  // Modal kelola peserta, absensi, progres & sertifikat state
+  const [progressModalOpen, setProgressModalOpen] = useState(false)
+  const [progressModalTab, setProgressModalTab] = useState<
+    'attendance' | 'progress'
+  >('attendance')
+  const [progressModalTraining, setProgressModalTraining] =
+    useState<TrainingRecord | null>(null)
+
+  const isBusy = loading || actionLoading
+  const displayError = error || actionError
+
   const categories = useMemo(
     () => [
       ...new Set(
-        trainingData
+        items
           .map(item => item.category)
           .filter((value): value is string => Boolean(value))
       )
     ],
-    [trainingData]
+    [items]
   )
 
   const getRegistrationStatus = (item: TrainingRecord) => {
@@ -158,7 +508,7 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
   const filteredTrainings = useMemo(() => {
     const query = searchValue.trim().toLowerCase()
 
-    return trainingData.filter(item => {
+    return items.filter(item => {
       const speakers = item.speakers ?? []
       const skills = item.skills ?? []
 
@@ -209,7 +559,7 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
       )
     })
   }, [
-    trainingData,
+    items,
     searchValue,
     category,
     status,
@@ -258,6 +608,94 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
     setSelectedTraining(null)
   }
 
+  const openParticipantModal = () => {
+    if (!selectedTraining) {
+      closeActionMenu()
+      return
+    }
+    setModalTraining(selectedTraining)
+    setParticipantForm(initialParticipantForm)
+    setModalError(null)
+    setModalOpen(true)
+    closeActionMenu()
+  }
+
+  const closeParticipantModal = () => {
+    if (isBusy) return
+    setModalOpen(false)
+    setModalTraining(null)
+    setModalError(null)
+  }
+
+  const openProgressModal = (tab: 'attendance' | 'progress') => {
+    if (!selectedTraining) {
+      closeActionMenu()
+      return
+    }
+    setProgressModalTraining(selectedTraining)
+    setProgressModalTab(tab)
+    setProgressModalOpen(true)
+    closeActionMenu()
+  }
+
+  const closeProgressModal = () => {
+    setProgressModalOpen(false)
+    setProgressModalTraining(null)
+  }
+
+  const handleParticipantSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!modalTraining) return
+
+    if (!participantForm.fullName.trim() || !participantForm.email.trim()) {
+      setModalError('Nama lengkap dan email peserta wajib diisi.')
+      return
+    }
+
+    setModalError(null)
+    try {
+      await addManualParticipant(modalTraining, participantForm)
+      setModalOpen(false)
+      setModalTraining(null)
+    } catch (err) {
+      setModalError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menambahkan peserta manual.'
+      )
+    }
+  }
+
+  const handleDeleteClick = async () => {
+    if (!selectedTraining) {
+      closeActionMenu()
+      return
+    }
+    const target = selectedTraining
+    closeActionMenu()
+    await removeTraining(target)
+  }
+
+  const handleToggleFeaturedClick = async () => {
+    if (!selectedTraining) {
+      closeActionMenu()
+      return
+    }
+    const target = selectedTraining
+    closeActionMenu()
+    await toggleFeatured(target)
+  }
+
+  const handleTogglePublishClick = async () => {
+    if (!selectedTraining) {
+      closeActionMenu()
+      return
+    }
+    const target = selectedTraining
+    closeActionMenu()
+    await togglePublish(target)
+  }
+
   const markCoverFailed = (id: string) => {
     setFailedCovers(previous =>
       previous.includes(id) ? previous : [...previous, id]
@@ -274,6 +712,23 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
 
   return (
     <div className='flex flex-col gap-5'>
+      {isBusy && <LinearProgress />}
+
+      {displayError && (
+        <Alert
+          severity='error'
+          action={
+            onRetry ? (
+              <Button color='inherit' size='small' onClick={onRetry}>
+                Muat ulang
+              </Button>
+            ) : undefined
+          }
+        >
+          {displayError}
+        </Alert>
+      )}
+
       {/* Filters */}
       <Card>
         <CardContent className='flex flex-col gap-4'>
@@ -379,7 +834,8 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
         <Grid container spacing={4}>
           {paginatedTrainings.map(item => {
             const registration = getRegistrationStatus(item)
-            const statusInfo = statusConfig[item.status]
+            const statusKey = (item.status as TrainingListStatus) || 'draft'
+            const statusInfo = statusConfig[statusKey]
             const categoryColor = categoryColors[item.category] ?? 'primary'
             const quota = item.registration?.quota ?? 0
             const registered = item.registration?.registered ?? 0
@@ -407,7 +863,7 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                 <Card className='flex h-full flex-col overflow-hidden transition-shadow duration-200 hover:shadow-lg'>
                   <div className='relative aspect-[16/9] overflow-hidden'>
                     <Link
-                      href={`/admin/trainings/${item.id}`}
+                      href={`${basePath}/${item.id}`}
                       className='absolute inset-0 block'
                     >
                       {hasCover ? (
@@ -467,29 +923,35 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                       )}
                     </div>
 
-                    <div className='absolute end-3 top-3'>
-                      <Tooltip title='Aksi admin'>
-                        <IconButton
-                          size='small'
-                          aria-label={`Aksi ${item.title}`}
-                          onClick={event => openActionMenu(event, item)}
-                          sx={{
-                            bgcolor: 'rgba(255,255,255,0.95)',
-                            color: '#374151',
-                            boxShadow: 1,
-                            '&:hover': { bgcolor: '#fff' }
-                          }}
-                        >
-                          <i className='tabler-dots-vertical' />
-                        </IconButton>
-                      </Tooltip>
-                    </div>
+                    {!readOnly && (
+                      <div className='absolute end-3 top-3'>
+                        <Tooltip title='Aksi admin'>
+                          <IconButton
+                            size='small'
+                            aria-label={`Aksi ${item.title}`}
+                            onClick={event => openActionMenu(event, item)}
+                            sx={{
+                              bgcolor: 'rgba(255,255,255,0.95)',
+                              color: '#374151',
+                              boxShadow: 1,
+                              '&:hover': { bgcolor: '#fff' }
+                            }}
+                          >
+                            <i className='tabler-dots-vertical' />
+                          </IconButton>
+                        </Tooltip>
+                      </div>
+                    )}
 
                     <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 pt-10'>
                       <Typography variant='caption' sx={{ color: '#fff' }}>
                         {item.code || 'Kode belum ditentukan'}
                       </Typography>
-                      <Typography variant='body2' fontWeight={700} sx={{ color: '#fff' }}>
+                      <Typography
+                        variant='body2'
+                        fontWeight={700}
+                        sx={{ color: '#fff' }}
+                      >
                         {item.schedule?.format === 'online'
                           ? 'Online'
                           : item.schedule?.format === 'hybrid'
@@ -516,7 +978,7 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                       <Typography
                         variant='h6'
                         component={Link}
-                        href={`/admin/trainings/${item.id}`}
+                        href={`${basePath}/${item.id}`}
                         className='line-clamp-2 hover:text-primary'
                       >
                         {item.title || 'Pelatihan tanpa judul'}
@@ -618,7 +1080,10 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                                   </Typography>
                                   {typeof speakerReviewCount === 'number' &&
                                     speakerReviewCount > 0 && (
-                                      <Typography variant='caption' color='text.secondary'>
+                                      <Typography
+                                        variant='caption'
+                                        color='text.secondary'
+                                      >
                                         ({speakerReviewCount} ulasan)
                                       </Typography>
                                     )}
@@ -635,7 +1100,10 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                             <Typography variant='body2' fontWeight={600}>
                               Pelatih belum ditentukan
                             </Typography>
-                            <Typography variant='caption' color='text.secondary'>
+                            <Typography
+                              variant='caption'
+                              color='text.secondary'
+                            >
                               Tambahkan pemateri melalui Edit Program
                             </Typography>
                           </div>
@@ -654,7 +1122,10 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                             <Typography variant='body2' fontWeight={600}>
                               Pendaftaran Peserta
                             </Typography>
-                            <Typography variant='caption' color='text.secondary'>
+                            <Typography
+                              variant='caption'
+                              color='text.secondary'
+                            >
                               {item.registration?.openAt
                                 ? `${formatDate(item.registration.openAt)} – ${formatDate(item.registration.closeAt)}`
                                 : 'Jadwal belum dilengkapi'}
@@ -721,7 +1192,9 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                         <Chip
                           size='small'
                           variant='tonal'
-                          color={requirements.length > 0 ? 'success' : 'warning'}
+                          color={
+                            requirements.length > 0 ? 'success' : 'warning'
+                          }
                           label={
                             requirements.length > 0
                               ? `${requirements.length} syarat`
@@ -738,13 +1211,19 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                               className='flex items-start gap-2'
                             >
                               <i className='tabler-circle-check mt-0.5 text-sm text-success' />
-                              <Typography variant='caption' color='text.secondary'>
+                              <Typography
+                                variant='caption'
+                                color='text.secondary'
+                              >
                                 {requirement}
                               </Typography>
                             </div>
                           ))}
                           {requirements.length > 2 && (
-                            <Typography variant='caption' color='text.secondary'>
+                            <Typography
+                              variant='caption'
+                              color='text.secondary'
+                            >
                               +{requirements.length - 2} persyaratan lainnya
                             </Typography>
                           )}
@@ -761,14 +1240,19 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                       <div className='rounded-lg border p-3'>
                         <div className='mb-2 flex items-center gap-2'>
                           <i className='tabler-certificate text-lg text-textSecondary' />
-                          <Typography variant='caption' color='text.secondary'>
+                          <Typography
+                            variant='caption'
+                            color='text.secondary'
+                          >
                             Sertifikat
                           </Typography>
                         </div>
                         <Chip
                           size='small'
                           variant='tonal'
-                          color={item.certificate?.available ? 'success' : 'warning'}
+                          color={
+                            item.certificate?.available ? 'success' : 'warning'
+                          }
                           label={
                             item.certificate?.available
                               ? 'Disediakan'
@@ -780,7 +1264,10 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                       <div className='rounded-lg border p-3'>
                         <div className='mb-2 flex items-center gap-2'>
                           <i className='tabler-building-community text-lg text-textSecondary' />
-                          <Typography variant='caption' color='text.secondary'>
+                          <Typography
+                            variant='caption'
+                            color='text.secondary'
+                          >
                             Mitra
                           </Typography>
                         </div>
@@ -823,7 +1310,7 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                     <div className='mt-auto flex flex-col gap-2 pt-2'>
                       <Button
                         component={Link}
-                        href={`/admin/trainings/${item.id}`}
+                        href={`${basePath}/${item.id}`}
                         fullWidth
                         variant='contained'
                         size='small'
@@ -833,16 +1320,18 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
                         Detail Pelatihan
                       </Button>
 
-                      <Button
-                        component={Link}
-                        href={`/admin/trainings/${item.id}/edit`}
-                        fullWidth
-                        variant='tonal'
-                        size='small'
-                        startIcon={<i className='tabler-edit' />}
-                      >
-                        Edit Program
-                      </Button>
+                      {!readOnly && (
+                        <Button
+                          component={Link}
+                          href={`${basePath}/${item.id}/edit`}
+                          fullWidth
+                          variant='tonal'
+                          size='small'
+                          startIcon={<i className='tabler-edit' />}
+                        >
+                          Edit Program
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -865,18 +1354,18 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
             </Avatar>
 
             <Typography variant='h6'>
-              {trainingData.length === 0
+              {items.length === 0
                 ? 'Belum Ada Program Pelatihan'
                 : 'Program Tidak Ditemukan'}
             </Typography>
 
             <Typography variant='body2' color='text.secondary'>
-              {trainingData.length === 0
+              {items.length === 0
                 ? 'Program yang ditambahkan akan muncul di sini.'
                 : 'Coba ubah filter atau reset untuk menampilkan seluruh program.'}
             </Typography>
 
-            {trainingData.length > 0 && (
+            {items.length > 0 && (
               <Button
                 variant='tonal'
                 size='small'
@@ -940,32 +1429,19 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
           <ListItemText primary='Edit program' />
         </MenuItem>
 
-        <MenuItem
-          component={Link}
-          href={
-            selectedTraining
-              ? `/admin/trainings/${selectedTraining.id}/participants/create`
-              : '/admin/trainings'
-          }
-          onClick={closeActionMenu}
-        >
+        <MenuItem onClick={openParticipantModal} disabled={isBusy}>
           <ListItemIcon>
             <i className='tabler-user-plus text-lg' />
           </ListItemIcon>
           <ListItemText
             primary='Tambah peserta manual'
-            secondary='Daftarkan peserta melalui admin'
+            secondary='Daftarkan peserta melalui modal'
           />
         </MenuItem>
 
         <MenuItem
-          component={Link}
-          href={
-            selectedTraining
-              ? `/admin/trainings/${selectedTraining.id}`
-              : '/admin/trainings'
-          }
-          onClick={closeActionMenu}
+          onClick={() => openProgressModal('attendance')}
+          disabled={isBusy}
         >
           <ListItemIcon>
             <i className='tabler-users text-lg' />
@@ -974,13 +1450,8 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
         </MenuItem>
 
         <MenuItem
-          component={Link}
-          href={
-            selectedTraining
-              ? `/admin/trainings/${selectedTraining.id}`
-              : '/admin/trainings'
-          }
-          onClick={closeActionMenu}
+          onClick={() => openProgressModal('progress')}
+          disabled={isBusy}
         >
           <ListItemIcon>
             <i className='tabler-certificate text-lg' />
@@ -990,24 +1461,253 @@ const Trainings = ({ trainingData = [], searchValue }: Props) => {
 
         <Divider />
 
-        <MenuItem
-          component={Link}
-          href={
-            selectedTraining
-              ? `/admin/trainings/${selectedTraining.id}/edit`
-              : '/admin/trainings'
-          }
-          onClick={closeActionMenu}
-        >
+        <MenuItem onClick={handleToggleFeaturedClick} disabled={isBusy}>
           <ListItemIcon>
-            <i className='tabler-settings text-lg' />
+            <i
+              className={
+                selectedTraining?.featured
+                  ? 'tabler-star-off text-lg'
+                  : 'tabler-star text-lg'
+              }
+            />
           </ListItemIcon>
           <ListItemText
-            primary='Pengaturan publikasi'
-            secondary='Status, unggulan, dan pendaftaran'
+            primary={
+              selectedTraining?.featured
+                ? 'Hapus dari unggulan'
+                : 'Jadikan unggulan'
+            }
+          />
+        </MenuItem>
+
+        <MenuItem onClick={handleTogglePublishClick} disabled={isBusy}>
+          <ListItemIcon>
+            <i
+              className={
+                selectedTraining?.status !== 'draft'
+                  ? 'tabler-eye-off text-lg'
+                  : 'tabler-world-upload text-lg'
+              }
+            />
+          </ListItemIcon>
+          <ListItemText
+            primary={
+              selectedTraining?.status !== 'draft'
+                ? 'Tarik publikasi (Draft)'
+                : 'Publikasikan program'
+            }
+          />
+        </MenuItem>
+
+        <Divider />
+
+        <MenuItem onClick={handleDeleteClick} disabled={isBusy}>
+          <ListItemIcon>
+            <i className='tabler-trash text-lg text-error' />
+          </ListItemIcon>
+          <ListItemText
+            primary='Hapus program'
+            primaryTypographyProps={{ color: 'error.main' }}
           />
         </MenuItem>
       </Menu>
+
+      {/* Modal Tambah Peserta Manual */}
+      <Dialog
+        open={modalOpen}
+        onClose={closeParticipantModal}
+        maxWidth='sm'
+        fullWidth
+      >
+        <form onSubmit={handleParticipantSubmit}>
+          <DialogTitle className='flex items-center justify-between gap-2'>
+            <div>
+              <Typography variant='h6'>Tambah Peserta Manual</Typography>
+              {modalTraining && (
+                <Typography variant='caption' color='text.secondary'>
+                  {modalTraining.code} – {modalTraining.title}
+                </Typography>
+              )}
+            </div>
+            <IconButton
+              size='small'
+              onClick={closeParticipantModal}
+              disabled={isBusy}
+            >
+              <i className='tabler-x' />
+            </IconButton>
+          </DialogTitle>
+
+          <DialogContent dividers className='flex flex-col gap-4'>
+            {modalError && <Alert severity='error'>{modalError}</Alert>}
+
+            <Grid container spacing={3}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label='Nama Lengkap'
+                  required
+                  fullWidth
+                  size='small'
+                  value={participantForm.fullName}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      fullName: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label='Email'
+                  type='email'
+                  required
+                  fullWidth
+                  size='small'
+                  value={participantForm.email}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      email: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label='No. HP / WhatsApp'
+                  fullWidth
+                  size='small'
+                  value={participantForm.phone}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      phone: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label='NIK (Opsional)'
+                  fullWidth
+                  size='small'
+                  value={participantForm.nik}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      nik: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label='Pekerjaan / Jabatan'
+                  fullWidth
+                  size='small'
+                  value={participantForm.occupation}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      occupation: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  label='Usaha / Instansi'
+                  fullWidth
+                  size='small'
+                  value={participantForm.organization}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      organization: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  select
+                  label='Status Kehadiran Awal'
+                  fullWidth
+                  size='small'
+                  value={participantForm.attendanceStatus}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      attendanceStatus: e.target.value as
+                        | 'REGISTERED'
+                        | 'ATTENDED'
+                        | 'ABSENT'
+                    }))
+                  }
+                  disabled={isBusy}
+                >
+                  <MenuItem value='REGISTERED'>Terdaftar</MenuItem>
+                  <MenuItem value='ATTENDED'>Hadir</MenuItem>
+                  <MenuItem value='ABSENT'>Tidak Hadir</MenuItem>
+                </TextField>
+              </Grid>
+
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  label='Catatan Admin (Opsional)'
+                  multiline
+                  rows={2}
+                  fullWidth
+                  size='small'
+                  value={participantForm.notes}
+                  onChange={e =>
+                    setParticipantForm(prev => ({
+                      ...prev,
+                      notes: e.target.value
+                    }))
+                  }
+                  disabled={isBusy}
+                />
+              </Grid>
+            </Grid>
+          </DialogContent>
+
+          <DialogActions>
+            <Button
+              onClick={closeParticipantModal}
+              color='secondary'
+              disabled={isBusy}
+            >
+              Batal
+            </Button>
+            <Button type='submit' variant='contained' disabled={isBusy}>
+              {isBusy ? 'Menyimpan...' : 'Simpan Peserta'}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
+
+      {/* Modal Kelola Peserta, Absensi, Progres & Sertifikat */}
+      <ParticipantsProgressModal
+        open={progressModalOpen}
+        training={progressModalTraining}
+        initialTab={progressModalTab}
+        onClose={closeProgressModal}
+        onUpdated={onRetry}
+      />
     </div>
   )
 }

@@ -10,44 +10,42 @@ import CustomAvatar from '@core/components/mui/Avatar'
 // Style Imports
 import styles from './EmployeeListCards.module.css'
 
-type EmployeeListCardsProps = {
-  data?: Array<{
-    id: number
-    name: string
-    username: string
-    email: string
-    phone: string
-    avatar: string
-    nik?: string
-    nip?: string
-    position?: string
-    education?: string
-    institution?: string
-    employeeType?: 'internal' | 'contract' | 'internship'
-    status: 'Aktif' | 'Nonaktif'
-  }>
+export type EmployeeCardRecord = {
+  id: number | string
+  name?: string | null
+  username?: string | null
+  email?: string | null
+  phone?: string | null
+  avatar?: string | null
+  nik?: string | null
+  nip?: string | null
+  position?: string | null
+  education?: string | null
+  institution?: string | null
+  employeeType?: 'internal' | 'contract' | 'internship' | null
+  status?: 'Aktif' | 'Nonaktif' | 'Menunggu Aktivasi' | null
 }
 
-const EmployeeListCards = ({
-                             data = []
-                           }: EmployeeListCardsProps) => {
-  const total = data.length
+type EmployeeListCardsProps = {
+  data?: EmployeeCardRecord[] | null
+}
 
-  const active = data.filter(
-    employee => employee.status === 'Aktif'
-  ).length
+const EmployeeListCards = ({ data = [] }: EmployeeListCardsProps) => {
+  const list = data ?? []
+  const total = list.length
 
-  const registeredNip = data.filter(
-    employee =>
-      Boolean(employee.nip) &&
-      employee.nip !== '-'
-  ).length
+  const active = list.filter(employee => employee.status === 'Aktif').length
 
-  const activeAccounts = data.filter(
+  const registeredNip = list.filter(employee => {
+    const nip = employee.nip?.trim()
+    return Boolean(nip) && nip !== '-' && nip !== '—'
+  }).length
+
+  const activeAccounts = list.filter(
     employee =>
       employee.status === 'Aktif' &&
-      Boolean(employee.username) &&
-      Boolean(employee.email)
+      Boolean(employee.username?.trim()) &&
+      Boolean(employee.email?.trim())
   ).length
 
   const cards = [
@@ -55,28 +53,28 @@ const EmployeeListCards = ({
       title: 'Total Pegawai',
       value: total,
       icon: 'tabler-users',
-      color: 'primary',
+      color: 'primary' as const,
       description: 'Seluruh pegawai terdaftar'
     },
     {
       title: 'Pegawai Aktif',
       value: active,
       icon: 'tabler-user-check',
-      color: 'success',
+      color: 'success' as const,
       description: 'Pegawai yang masih aktif'
     },
     {
       title: 'NIP Terdaftar',
       value: registeredNip,
       icon: 'tabler-id-badge',
-      color: 'info',
+      color: 'info' as const,
       description: 'Pegawai dengan NIP tersedia'
     },
     {
       title: 'Akun Aktif',
       value: activeAccounts,
       icon: 'tabler-shield-check',
-      color: 'warning',
+      color: 'warning' as const,
       description: 'Memiliki akses ke sistem'
     }
   ]
@@ -84,24 +82,17 @@ const EmployeeListCards = ({
   return (
     <Grid container spacing={6}>
       {cards.map(card => (
-        <Grid
-          size={{ xs: 12, sm: 6, lg: 3 }}
-          key={card.title}
-        >
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={card.title}>
           <Card className={styles.card}>
-            <span
-              className={`${styles.accent} ${styles[`accent-${card.color}`]}`}
-            />
+            <span className={`${styles.accent} ${styles[`accent-${card.color}`]}`} />
 
             <CardContent className={styles.content}>
               <div className={styles.header}>
-                <div
-                  className={`${styles.iconWrapper} ${styles[`icon-${card.color}`]}`}
-                >
+                <div className={`${styles.iconWrapper} ${styles[`icon-${card.color}`]}`}>
                   <CustomAvatar
                     variant='rounded'
                     skin='light'
-                    color={card.color as any}
+                    color={card.color}
                     size={46}
                     className={styles.avatar}
                   >
@@ -109,47 +100,29 @@ const EmployeeListCards = ({
                   </CustomAvatar>
                 </div>
 
-                <span
-                  className={`${styles.iconArrow} ${styles[`arrow-${card.color}`]}`}
-                >
+                <span className={`${styles.iconArrow} ${styles[`arrow-${card.color}`]}`}>
                   <i className='tabler-arrow-up-right' />
                 </span>
               </div>
 
               <div className={styles.body}>
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                  className={styles.title}
-                >
+                <Typography variant='body2' color='text.secondary' className={styles.title}>
                   {card.title}
                 </Typography>
 
-                <Typography
-                  variant='h4'
-                  className={styles.value}
-                >
+                <Typography variant='h4' className={styles.value}>
                   {card.value}
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                  className={styles.description}
-                >
+                <Typography variant='caption' color='text.secondary' className={styles.description}>
                   {card.description}
                 </Typography>
               </div>
 
               <div className={styles.footer}>
-                <span
-                  className={`${styles.dot} ${styles[`dot-${card.color}`]}`}
-                />
+                <span className={`${styles.dot} ${styles[`dot-${card.color}`]}`} />
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Data pegawai
                 </Typography>
               </div>

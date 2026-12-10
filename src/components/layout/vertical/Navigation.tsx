@@ -20,6 +20,7 @@ import Logo from '@components/layout/shared/Logo'
 // Hook Imports
 import useVerticalNav from '@menu/hooks/useVerticalNav'
 import { useSettings } from '@core/hooks/useSettings'
+import { useMenuBadges } from '@/hooks/layout/useMenuBadges'
 
 // Style Imports
 import navigationCustomStyles from '@core/styles/vertical/navigationCustomStyles'
@@ -57,6 +58,7 @@ const Navigation = (props: Props) => {
   const { updateSettings, settings } = useSettings()
   const { muiMode, muiSystemMode } = useColorScheme()
   const theme = useTheme()
+  const { badges } = useMenuBadges()
 
   // Refs
   const shadowRef = useRef<HTMLDivElement>(null)
@@ -150,6 +152,7 @@ const Navigation = (props: Props) => {
       <VerticalMenu
         scrollMenu={scrollMenu}
         menuData={menuData}
+        badges={badges}
       />
     </VerticalNav>
   )

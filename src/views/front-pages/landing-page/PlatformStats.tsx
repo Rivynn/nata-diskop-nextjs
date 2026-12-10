@@ -1,9 +1,16 @@
-// React Imports
-import type { ReactNode } from 'react'
+'use client'
 
 // MUI Imports
 import Typography from '@mui/material/Typography'
 import Grid from '@mui/material/Grid2'
+
+// Hook Imports
+import { useLandingPageCms } from '@/hooks/useLandingPageCms'
+import {
+  AnimatedStatValue,
+  MotionStagger,
+  MotionStaggerItem
+} from './MotionPrimitives'
 
 // SVG Imports
 import Check from '@assets/svg/front-pages/landing-page/Check'
@@ -13,76 +20,84 @@ import Certificate from '@assets/svg/front-pages/landing-page/Certificate'
 
 // Styles Imports
 import frontCommonStyles from '@views/front-pages/styles.module.css'
+import type { PlatformStatItemCms } from './defaultLandingData'
 
-// Type
-type StatData = {
-  title: string
-  value: string
-  svg: ReactNode
-  color: string
-  isHover: boolean
+const getStatVisuals = (iconKey: PlatformStatItemCms['iconKey'], tone: PlatformStatItemCms['tone']) => {
+  const paletteMap: Record<PlatformStatItemCms['tone'], { main: string; border: string }> = {
+    primary: {
+      main: 'var(--mui-palette-primary-main)',
+      border: 'var(--mui-palette-primary-darkerOpacity)'
+    },
+    success: {
+      main: 'var(--mui-palette-success-main)',
+      border: 'var(--mui-palette-success-darkerOpacity)'
+    },
+    info: {
+      main: 'var(--mui-palette-info-main)',
+      border: 'var(--mui-palette-info-darkerOpacity)'
+    },
+    warning: {
+      main: 'var(--mui-palette-warning-main)',
+      border: 'var(--mui-palette-warning-darkerOpacity)'
+    }
+  }
+
+  const chosen = paletteMap[tone] ?? paletteMap.primary
+
+  const icon = (() => {
+    switch (iconKey) {
+      case 'laptop':
+        return <LaptopCharging color={chosen.main} />
+      case 'certificate':
+        return <Certificate color={chosen.main} />
+      case 'check':
+        return <Check color={chosen.main} />
+      case 'user':
+      default:
+        return <User color={chosen.main} />
+    }
+  })()
+
+  return { icon, borderColor: chosen.border }
 }
 
-// Data
-const statData: StatData[] = [
-  {
-    title: 'Peserta Terdaftar',
-    value: '2.5K+',
-    svg: <User color='var(--mui-palette-primary-main)' />,
-    color: 'var(--mui-palette-primary-darkerOpacity)',
-    isHover: false
-  },
-  {
-    title: 'Program Pelatihan',
-    value: '120+',
-    svg: <LaptopCharging color='var(--mui-palette-success-main)' />,
-    color: 'var(--mui-palette-success-darkerOpacity)',
-    isHover: false
-  },
-  {
-    title: 'Sertifikat Diterbitkan',
-    value: '1.8K+',
-    svg: <Certificate color='var(--mui-palette-info-main)' />,
-    color: 'var(--mui-palette-info-darkerOpacity)',
-    isHover: false
-  },
-  {
-    title: 'Pelatihan Diselesaikan',
-    value: '95%',
-    svg: <Check color='var(--mui-palette-warning-main)' />,
-    color: 'var(--mui-palette-warning-darkerOpacity)',
-    isHover: false
-  }
-]
-
 const PlatformStats = () => {
+  const { data } = useLandingPageCms()
+  const stats = data.platformStats.items
+
   return (
     <section className='plb-[84px] bg-backgroundPaper'>
       <div className={frontCommonStyles.layoutSpacing}>
-        <Grid container spacing={6}>
-          {statData.map((stat, index) => (
-            <Grid key={index} size={{ xs: 12, sm: 6, md: 3 }}>
-              <div
-                className='flex flex-col items-center justify-center gap-y-4 border p-6 rounded'
-                style={{
-                  borderColor: stat.color
-                }}
-              >
-                {stat.svg}
+        <MotionStagger stagger={0.1}>
+          <Grid container spacing={6}>
+            {stats.map((stat, index) => {
+              const { icon, borderColor } = getStatVisuals(stat.iconKey, stat.tone)
 
-                <div className='text-center'>
-                  <Typography variant='h3' className='font-medium'>
-                    {stat.value}
-                  </Typography>
+              return (
+                <Grid key={`${stat.title}-${index}`} size={{ xs: 12, sm: 6, md: 3 }}>
+                  <MotionStaggerItem>
+                    <div
+                      className='flex flex-col items-center justify-center gap-y-4 border p-6 rounded-xl shadow-xs transition-shadow hover:shadow-md'
+                      style={{ borderColor }}
+                    >
+                      {icon}
 
-                  <Typography className='font-medium'>
-                    {stat.title}
-                  </Typography>
-                </div>
-              </div>
-            </Grid>
-          ))}
-        </Grid>
+                      <div className='text-center'>
+                        <Typography variant='h3' className='font-bold'>
+                          <AnimatedStatValue value={stat.value} />
+                        </Typography>
+
+                        <Typography className='font-medium'>
+                          {stat.title}
+                        </Typography>
+                      </div>
+                    </div>
+                  </MotionStaggerItem>
+                </Grid>
+              )
+            })}
+          </Grid>
+        </MotionStagger>
       </div>
     </section>
   )

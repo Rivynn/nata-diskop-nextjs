@@ -1,24 +1,17 @@
-// 'use client'
-
 'use client'
 
-// React Imports
 import { useState } from 'react'
 import type { SyntheticEvent } from 'react'
-
-// Next Imports
 import dynamic from 'next/dynamic'
 
-// MUI Imports
 import Tab from '@mui/material/Tab'
 import TabContext from '@mui/lab/TabContext'
 import TabPanel from '@mui/lab/TabPanel'
 import Grid from '@mui/material/Grid2'
 
-// Component Imports
 import CustomTabList from '@core/components/mui/TabList'
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
 
-// Dynamic Imports
 const OverviewTab = dynamic(() => import('./overview'))
 const PersonalTab = dynamic(() => import('./personal'))
 const DocumentsTab = dynamic(() => import('./documents'))
@@ -27,16 +20,13 @@ const ActivityTab = dynamic(() => import('./activity'))
 
 type Props = {
   instructorId: string
+  detailsState?: UseInstructorDetailsReturn
 }
 
-const InstructorRight = ({ instructorId }: Props) => {
-  // States
+const InstructorRight = ({ instructorId, detailsState }: Props) => {
   const [activeTab, setActiveTab] = useState('overview')
 
-  const handleChange = (
-    event: SyntheticEvent,
-    value: string
-  ) => {
+  const handleChange = (_event: SyntheticEvent, value: string) => {
     setActiveTab(value)
   }
 
@@ -45,11 +35,7 @@ const InstructorRight = ({ instructorId }: Props) => {
       <Grid container spacing={6}>
         {/* Tabs */}
         <Grid size={{ xs: 12 }}>
-          <CustomTabList
-            onChange={handleChange}
-            variant='scrollable'
-            pill='true'
-          >
+          <CustomTabList onChange={handleChange} variant='scrollable' pill='true'>
             <Tab
               icon={<i className='tabler-layout-dashboard' />}
               value='overview'
@@ -89,21 +75,26 @@ const InstructorRight = ({ instructorId }: Props) => {
 
         {/* Tab Content */}
         <Grid size={{ xs: 12 }}>
-          <TabPanel
-            value={activeTab}
-            className='p-0'
-          >
-            {activeTab === 'overview' && <OverviewTab />}
-
-            {activeTab === 'personal' && <PersonalTab />}
-
-            {activeTab === 'documents' && <DocumentsTab />}
-
-            {activeTab === 'certifications' && (
-              <CertificationsTab />
+          <TabPanel value={activeTab} className='p-0'>
+            {activeTab === 'overview' && (
+              <OverviewTab instructorId={instructorId} detailsState={detailsState} />
             )}
 
-            {activeTab === 'activity' && <ActivityTab />}
+            {activeTab === 'personal' && (
+              <PersonalTab instructorId={instructorId} detailsState={detailsState} />
+            )}
+
+            {activeTab === 'documents' && (
+              <DocumentsTab instructorId={instructorId} detailsState={detailsState} />
+            )}
+
+            {activeTab === 'certifications' && (
+              <CertificationsTab instructorId={instructorId} detailsState={detailsState} />
+            )}
+
+            {activeTab === 'activity' && (
+              <ActivityTab instructorId={instructorId} detailsState={detailsState} />
+            )}
           </TabPanel>
         </Grid>
       </Grid>

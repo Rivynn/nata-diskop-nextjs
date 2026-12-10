@@ -1,150 +1,60 @@
 'use client'
 
-// React Imports
 import { useEffect, useRef, useState } from 'react'
 
-// MUI Imports
+import Alert from '@mui/material/Alert'
 import Backdrop from '@mui/material/Backdrop'
+import LinearProgress from '@mui/material/LinearProgress'
+import Snackbar from '@mui/material/Snackbar'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import type { Theme } from '@mui/material/styles'
 
-// Third-party Imports
 import classNames from 'classnames'
-import { useDispatch, useSelector } from 'react-redux'
 
-// Type Imports
-import type { RootState } from '@/redux-store'
-
-// Slice Imports
-import { getActiveUserData } from '@/redux-store/slices/chat'
-
-// Component Imports
-import SidebarLeft from './SidebarLeft'
-import ChatContent from './ChatContent'
-
-// Hook Imports
 import { useSettings } from '@core/hooks/useSettings'
-
-// Util Imports
+import { useChatWorkspace } from '@/hooks/chat/useChatWorkspace'
 import { commonLayoutClasses } from '@layouts/utils/layoutClasses'
-
-type ConversationType = 'direct' | 'group'
-
-export type ActiveConversation = {
-  chatId: number
-  type: ConversationType
-}
+import ChatContent from './ChatContent'
+import SidebarLeft from './SidebarLeft'
 
 const ChatWrapper = () => {
-  // States
   const [backdropOpen, setBackdropOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
-
-  const [activeConversation, setActiveConversation] =
-    useState<ActiveConversation | null>(null)
-
-  // Refs
   const messageInputRef = useRef<HTMLDivElement>(null)
 
-  // Hooks
   const { settings } = useSettings()
-  const dispatch = useDispatch()
-  const chatStore = useSelector((state: RootState) => state.chatReducer)
+  const {
+    workspace,
+    activeRoomId,
+    activeRoom,
+    messages,
+    hasMoreMessages,
+    loadingOlder,
+    contacts,
+    loadingContacts,
+    roomMembers,
+    loadingMembers,
+    loadingWorkspace,
+    loadingMessages,
+    sending,
+    uploading,
+    error,
+    setError,
+    refreshWorkspace,
+    selectRoom,
+    loadOlderMessages,
+    searchContacts,
+    fetchRoomMembers,
+    openDirectChat,
+    openTrainingGroup,
+    uploadAttachment,
+    sendMessage,
+    deleteMessage
+  } = useChatWorkspace()
 
-  const isBelowLgScreen = useMediaQuery((theme: Theme) =>
-    theme.breakpoints.down('lg')
-  )
+  const isBelowMdScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'))
+  const isBelowSmScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
 
-  const isBelowMdScreen = useMediaQuery((theme: Theme) =>
-    theme.breakpoints.down('md')
-  )
-
-  const isBelowSmScreen = useMediaQuery((theme: Theme) =>
-    theme.breakpoints.down('sm')
-  )
-
-  // Compatibility with Vuexy direct-chat flow
-  const activeUser = (id: number) => {
-    dispatch(getActiveUserData(id))
-
-    const directChat = chatStore.chats.find(
-      chat => chat.type !== 'group' && chat.userId === id
-    )
-
-    if (directChat) {
-      setActiveConversation({
-        chatId: directChat.id,
-        type: 'direct'
-      })
-    }
-  }
-
-  // Handle selection from the unified sidebar
-  const handleSelectConversation = (
-    chatId: number,
-    type: ConversationType
-  ) => {
-    const selectedChat = chatStore.chats.find(
-      chat => chat.id === chatId
-    )
-
-    if (!selectedChat) return
-
-    setActiveConversation({ chatId, type })
-
-    if (type === 'direct') {
-      dispatch(getActiveUserData(selectedChat.userId))
-    }
-
-    if (isBelowMdScreen) {
-      setSidebarOpen(false)
-      setBackdropOpen(false)
-    }
-
-    requestAnimationFrame(() => {
-      messageInputRef.current?.focus()
-    })
-  }
-
-  // Keep the selected conversation valid when data changes
-  useEffect(() => {
-    if (activeConversation) {
-      const exists = chatStore.chats.some(
-        chat => chat.id === activeConversation.chatId
-      )
-
-      if (!exists) {
-        setActiveConversation(null)
-      }
-
-      return
-    }
-
-    // Initialize from Vuexy's existing active user
-    if (chatStore.activeUser?.id != null) {
-      const directChat = chatStore.chats.find(
-        chat =>
-          chat.type !== 'group' &&
-          chat.userId === chatStore.activeUser?.id
-      )
-
-      if (directChat) {
-        setActiveConversation({
-          chatId: directChat.id,
-          type: 'direct'
-        })
-      }
-    }
-  }, [activeConversation, chatStore.activeUser, chatStore.chats])
-
-  // Focus input when the selected conversation changes
-  useEffect(() => {
-    if (activeConversation && messageInputRef.current) {
-      messageInputRef.current.focus()
-    }
-  }, [activeConversation])
-
-  // Close backdrop when leaving mobile layout
   useEffect(() => {
     if (!isBelowMdScreen && backdropOpen && sidebarOpen) {
       setBackdropOpen(false)
@@ -152,7 +62,6 @@ const ChatWrapper = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBelowMdScreen])
 
-  // Open backdrop on small screens
   useEffect(() => {
     if (!isBelowSmScreen && sidebarOpen) {
       setBackdropOpen(true)
@@ -160,7 +69,6 @@ const ChatWrapper = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBelowSmScreen])
 
-  // Close sidebar when backdrop closes
   useEffect(() => {
     if (!backdropOpen && sidebarOpen) {
       setSidebarOpen(false)
@@ -172,39 +80,68 @@ const ChatWrapper = () => {
     <div
       className={classNames(
         commonLayoutClasses.contentHeightFixed,
-        'flex is-full overflow-hidden rounded relative',
+        'flex is-full overflow-hidden rounded-xl relative bg-backgroundPaper',
         {
           border: settings.skin === 'bordered',
           'shadow-md': settings.skin !== 'bordered'
         }
       )}
     >
+      {loadingWorkspace && (
+        <LinearProgress
+          sx={{
+            position: 'absolute',
+            top: 0,
+            insetInline: 0,
+            zIndex: 30,
+            height: 2
+          }}
+        />
+      )}
+
       <SidebarLeft
-        chatStore={chatStore}
-        getActiveUserData={activeUser}
-        dispatch={dispatch}
+        workspace={workspace}
+        loadingWorkspace={loadingWorkspace}
+        activeRoomId={activeRoomId}
+        contacts={contacts}
+        loadingContacts={loadingContacts}
         backdropOpen={backdropOpen}
         setBackdropOpen={setBackdropOpen}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
-        isBelowLgScreen={isBelowLgScreen}
         isBelowMdScreen={isBelowMdScreen}
         isBelowSmScreen={isBelowSmScreen}
         messageInputRef={messageInputRef}
-        onSelectConversation={handleSelectConversation}
+        onSelectRoom={selectRoom}
+        onSearchContacts={searchContacts}
+        onOpenDirectChat={openDirectChat}
+        onOpenTrainingGroup={openTrainingGroup}
+        onRefresh={() => void refreshWorkspace()}
       />
 
       <ChatContent
-        chatStore={chatStore}
-        dispatch={dispatch}
+        room={activeRoom}
+        currentUserId={workspace?.currentUser.id ?? ''}
+        messages={messages}
+        hasMoreMessages={hasMoreMessages}
+        loadingOlder={loadingOlder}
+        roomMembers={roomMembers}
+        loadingMembers={loadingMembers}
+        loadingMessages={loadingMessages}
+        sending={sending}
+        uploading={uploading}
         backdropOpen={backdropOpen}
         setBackdropOpen={setBackdropOpen}
         setSidebarOpen={setSidebarOpen}
         isBelowMdScreen={isBelowMdScreen}
-        isBelowLgScreen={isBelowLgScreen}
         isBelowSmScreen={isBelowSmScreen}
         messageInputRef={messageInputRef}
-        activeConversation={activeConversation}
+        onLoadOlderMessages={loadOlderMessages}
+        onFetchRoomMembers={fetchRoomMembers}
+        onOpenDirectChat={openDirectChat}
+        onUploadAttachment={uploadAttachment}
+        onSendMessage={sendMessage}
+        onDeleteMessage={id => void deleteMessage(id)}
       />
 
       <Backdrop
@@ -212,6 +149,17 @@ const ChatWrapper = () => {
         onClick={() => setBackdropOpen(false)}
         className='absolute z-10'
       />
+
+      <Snackbar
+        open={Boolean(error)}
+        autoHideDuration={4500}
+        onClose={() => setError(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert severity='error' onClose={() => setError(null)} variant='filled'>
+          {error}
+        </Alert>
+      </Snackbar>
     </div>
   )
 }

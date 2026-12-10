@@ -1,16 +1,20 @@
+'use client'
+
 import Grid from '@mui/material/Grid2'
-import type { InstructorCardType } from '../../types'
+
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
+
 import InstructorDetails from './InstructorDetails'
 
 type Props = {
-  instructorData?: InstructorCardType
+  detailsState?: UseInstructorDetailsReturn
 }
 
-const InstructorLeftOverview = ({ instructorData }: Props) => {
+const InstructorLeftOverview = ({ detailsState }: Props) => {
   return (
     <Grid container spacing={6}>
       <Grid size={{ xs: 12 }}>
-        <InstructorDetails instructorData={instructorData} />
+        <InstructorDetails detailsState={detailsState} />
       </Grid>
     </Grid>
   )

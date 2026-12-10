@@ -6,75 +6,49 @@ import Typography from '@mui/material/Typography'
 
 import './print.css'
 
-type PreviewCardProps = {
-  participantId?: string
+export type PreviewCardParticipant = {
+  id: string
+  name: string
+  avatar: string
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED'
+  training: string
+  trainingType: string
+  trainingCode: string
+  schedule: string
+  location: string
+  organizer: string
+  department: string
+  verificationCode: string
+  qrDataUrl?: string
 }
 
-const PreviewCard = ({ participantId }: PreviewCardProps) => {
-  const participant = {
-    // ============================================================
-    // IDENTITAS PESERTA
-    // ============================================================
+type PreviewCardProps = {
+  participant: PreviewCardParticipant
+}
 
-    id: participantId || 'PST-2026-001284',
+const verificationStatusLabelMap: Record<
+  'PENDING' | 'VERIFIED' | 'REJECTED',
+  string
+> = {
+  VERIFIED: 'TERVERIFIKASI',
+  PENDING: 'MENUNGGU VERIFIKASI',
+  REJECTED: 'DITOLAK'
+}
 
-    name: 'Natasya Deviana',
-
-    avatar: '/images/avatars/tasya-pp.png',
-
-    // ============================================================
-    // IDENTITAS PROGRAM
-    // ============================================================
-
-    training: 'Web Development',
-
-    trainingType: 'Pelatihan Kompetensi Digital',
-
-    trainingCode: 'TRN-WEB-2026-03',
-
-    // ============================================================
-    // INFORMASI PELAKSANAAN
-    // ============================================================
-
-    schedule: '12 — 28 Oktober 2026',
-
-    location: 'Balai Latihan Kerja Banjarbaru',
-
-    // ============================================================
-    // PENYELENGGARA
-    // ============================================================
-
-    organizer: 'Pemerintah Kota Banjarbaru',
-
-    department: 'Dinas Koperasi dan Usaha Mikro',
-
-    // ============================================================
-    // VERIFIKASI
-    // ============================================================
-
-    verificationCode: 'DSKP-7F4K-92XM'
-  }
+const PreviewCard = ({ participant }: PreviewCardProps) => {
+  const statusLabel = verificationStatusLabelMap[participant.verificationStatus]
 
   return (
     <Card className='participantCardPreview'>
       <CardContent className='!p-0'>
         <div className='participantCard'>
-          {/* =====================================================
-              HEADER
-          ====================================================== */}
-
+          {/* HEADER */}
           <header className='participantCardHeader'>
             <div className='participantHeaderGrid' />
-
             <div className='participantHeaderGlow participantHeaderGlowOne' />
-
             <div className='participantHeaderGlow participantHeaderGlowTwo' />
 
-            {/* Header top */}
-
             <div className='participantHeaderTop'>
-              {/* Institution */}
-
               <div className='participantInstitution'>
                 <div className='participantInstitutionLogo'>
                   <img
@@ -94,15 +68,12 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
                 </div>
               </div>
 
-              {/* DISKOP */}
-
               <div className='participantBrand'>
                 <img
                   src='/images/logos/logo-diskop.png'
                   alt='DISKOP'
                   className='participantBrandLogo'
                 />
-
                 <span className='participantBrandCaption'>
                   TRAINING PLATFORM
                 </span>
@@ -110,8 +81,6 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
             </div>
 
             <div className='participantHeaderLine' />
-
-            {/* Header bottom */}
 
             <div className='participantHeaderBottom'>
               <div>
@@ -124,42 +93,29 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
                 </Typography>
               </div>
 
-              {/* ID Peserta */}
-
               <div className='participantCardId'>
                 <span>ID PESERTA</span>
-
-                <strong>
-                  {participant.id}
-                </strong>
+                <strong>{participant.id}</strong>
               </div>
             </div>
           </header>
 
-          {/* =====================================================
-              BODY
-          ====================================================== */}
-
+          {/* BODY */}
           <main className='participantCardBody'>
-            {/* ===================================================
-                MAIN INFORMATION
-            ==================================================== */}
-
             <section className='participantMain'>
-              {/* Identity */}
-
               <div className='participantIdentity'>
                 <div className='participantAvatar'>
                   <img
                     src={participant.avatar}
                     alt={participant.name}
+                    onError={e => {
+                      e.currentTarget.src = '/images/avatars/default.png'
+                    }}
                   />
                 </div>
 
                 <div className='participantIdentityInfo'>
-                  <span className='participantLabel'>
-                    NAMA PESERTA
-                  </span>
+                  <span className='participantLabel'>NAMA PESERTA</span>
 
                   <Typography className='participantName'>
                     {participant.name}
@@ -167,15 +123,10 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
 
                   <div className='participantActive'>
                     <span />
-
-                    PESERTA TERDAFTAR
+                    {statusLabel}
                   </div>
                 </div>
               </div>
-
-              {/* =================================================
-                  TRAINING
-              ================================================== */}
 
               <div className='participantTraining'>
                 <div className='participantTrainingIcon'>
@@ -183,9 +134,7 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
                 </div>
 
                 <div className='participantTrainingInfo'>
-                  <span className='participantLabel'>
-                    PROGRAM PELATIHAN
-                  </span>
+                  <span className='participantLabel'>PROGRAM PELATIHAN</span>
 
                   <Typography className='participantTrainingName'>
                     {participant.training}
@@ -197,44 +146,35 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
                 </div>
               </div>
 
-              {/* =================================================
-                  PROGRAM INFORMATION
-              ================================================== */}
-
               <div className='participantMeta'>
                 <div className='participantMetaItem'>
-                  <span>
-                    JADWAL PELATIHAN
-                  </span>
-
-                  <strong>
-                    {participant.schedule}
-                  </strong>
+                  <span>JADWAL PELATIHAN</span>
+                  <strong>{participant.schedule}</strong>
                 </div>
 
                 <div className='participantMetaItem'>
-                  <span>
-                    LOKASI PELATIHAN
-                  </span>
-
-                  <strong>
-                    {participant.location}
-                  </strong>
+                  <span>LOKASI PELATIHAN</span>
+                  <strong>{participant.location}</strong>
                 </div>
               </div>
             </section>
 
-            {/* ===================================================
-                VERIFICATION
-            ==================================================== */}
-
+            {/* VERIFICATION */}
             <aside className='participantVerification'>
               <span className='participantVerificationTitle'>
                 VERIFIKASI PESERTA
               </span>
 
               <div className='participantQrWrapper'>
-                <DummyQRCode />
+                {participant.qrDataUrl ? (
+                  <img
+                    src={participant.qrDataUrl}
+                    alt={`QR Verifikasi ${participant.verificationCode}`}
+                    className='is-full bs-full object-contain'
+                  />
+                ) : (
+                  <DummyQRCode />
+                )}
               </div>
 
               <span className='participantVerificationText'>
@@ -245,54 +185,27 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
 
               <div className='participantVerificationCode'>
                 <span>KODE VERIFIKASI</span>
-
-                <strong>
-                  {participant.verificationCode}
-                </strong>
+                <strong>{participant.verificationCode}</strong>
               </div>
             </aside>
           </main>
 
-          {/* =====================================================
-              FOOTER
-          ====================================================== */}
-
+          {/* FOOTER */}
           <footer className='participantCardFooter'>
-            {/* Organizer */}
-
             <div className='participantOrganizer'>
-              <span>
-                PENYELENGGARA
-              </span>
-
-              <strong>
-                {participant.organizer}
-              </strong>
+              <span>PENYELENGGARA</span>
+              <strong>{participant.organizer}</strong>
             </div>
-
-            {/* Training code */}
 
             <div className='participantTrainingCode'>
-              <span>
-                KODE PROGRAM
-              </span>
-
-              <strong>
-                {participant.trainingCode}
-              </strong>
+              <span>KODE PROGRAM</span>
+              <strong>{participant.trainingCode}</strong>
             </div>
-
-            {/* Status */}
 
             <div className='participantFooterStatus'>
               <span className='participantStatusDot' />
-
-              <span>
-                TERDAFTAR
-              </span>
+              <span>{statusLabel}</span>
             </div>
-
-            {/* Verification seal */}
 
             <div className='participantSeal'>
               <i className='tabler-shield-check' />
@@ -303,10 +216,6 @@ const PreviewCard = ({ participantId }: PreviewCardProps) => {
     </Card>
   )
 }
-
-/* ================================================================
-   DUMMY QR
-================================================================ */
 
 const DummyQRCode = () => {
   const rows = [

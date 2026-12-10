@@ -12,6 +12,7 @@ import DirectionalIcon from '@components/DirectionalIcon'
 import CustomTextField from '@core/components/mui/TextField'
 
 import type { RegisterFormData } from '@/types/register'
+import type { RegisterFieldErrors } from '@/hooks/useParticipantRegister'
 
 import styles from './styles.module.css'
 
@@ -25,7 +26,10 @@ type StepPurposeProps = {
   value: PurposeFormData
   onChange: (data: Partial<PurposeFormData>) => void
   handlePrev: () => void
-  handleNext?: () => void
+  onSubmit?: () => Promise<void> | void
+  isSubmitting?: boolean
+  externalErrors?: RegisterFieldErrors
+  clearExternalError?: (field: keyof RegisterFieldErrors) => void
 }
 
 type PurposeErrors = {
@@ -42,27 +46,25 @@ const StepPurpose = ({
                        value,
                        onChange,
                        handlePrev,
-                       handleNext
+                       onSubmit,
+                       isSubmitting = false,
+                       externalErrors,
+                       clearExternalError
                      }: StepPurposeProps) => {
   /* =======================================================
      LOCAL UI STATE
      ======================================================= */
 
-  /**
-   * Data form tidak disimpan di sini.
-   *
-   * value.interest
-   * value.purpose
-   * value.motivation
-   *
-   * semuanya berasal dari RegisterMultiSteps.
-   */
+  const [errors, setErrors] = useState<PurposeErrors>({})
+  const [localSubmitting, setLocalSubmitting] = useState(false)
 
-  const [errors, setErrors] =
-    useState<PurposeErrors>({})
+  const submitting = isSubmitting || localSubmitting
 
-  const [isSubmitting, setIsSubmitting] =
-    useState(false)
+  const displayedErrors: PurposeErrors = {
+    interest: errors.interest ?? externalErrors?.interest,
+    purpose: errors.purpose ?? externalErrors?.purpose,
+    motivation: errors.motivation ?? externalErrors?.motivation
+  }
 
   /* =======================================================
      CONSTANTS
@@ -74,9 +76,7 @@ const StepPurpose = ({
      ERROR
      ======================================================= */
 
-  const clearError = (
-    field: keyof PurposeErrors
-  ) => {
+  const clearError = (field: keyof PurposeErrors) => {
     setErrors(prev => {
       if (!prev[field]) {
         return prev
@@ -88,6 +88,8 @@ const StepPurpose = ({
 
       return next
     })
+
+    clearExternalError?.(field)
   }
 
   /* =======================================================
@@ -98,29 +100,19 @@ const StepPurpose = ({
     const newErrors: PurposeErrors = {}
 
     if (!value.interest) {
-      newErrors.interest =
-        'Bidang yang diminati wajib dipilih.'
+      newErrors.interest = 'Bidang yang diminati wajib dipilih.'
     }
 
     if (!value.purpose) {
-      newErrors.purpose =
-        'Tujuan mengikuti pelatihan wajib dipilih.'
+      newErrors.purpose = 'Tujuan mengikuti pelatihan wajib dipilih.'
     }
 
     if (!value.motivation.trim()) {
-      newErrors.motivation =
-        'Motivasi mengikuti pelatihan wajib diisi.'
-    } else if (
-      value.motivation.trim().length < 20
-    ) {
-      newErrors.motivation =
-        'Motivasi minimal terdiri dari 20 karakter.'
-    } else if (
-      value.motivation.length >
-      MAX_MOTIVATION_LENGTH
-    ) {
-      newErrors.motivation =
-        'Motivasi tidak boleh lebih dari 500 karakter.'
+      newErrors.motivation = 'Motivasi mengikuti pelatihan wajib diisi.'
+    } else if (value.motivation.trim().length < 20) {
+      newErrors.motivation = 'Motivasi minimal terdiri dari 20 karakter.'
+    } else if (value.motivation.length > MAX_MOTIVATION_LENGTH) {
+      newErrors.motivation = 'Motivasi tidak boleh lebih dari 500 karakter.'
     }
 
     setErrors(newErrors)
@@ -132,8 +124,8 @@ const StepPurpose = ({
      SUBMIT
      ======================================================= */
 
-  const handleSubmit = () => {
-    if (isSubmitting) {
+  const handleSubmit = async () => {
+    if (submitting) {
       return
     }
 
@@ -143,46 +135,21 @@ const StepPurpose = ({
       return
     }
 
-    setIsSubmitting(true)
+    setLocalSubmitting(true)
 
-    /*
-     * Untuk sementara:
-     * lanjut ke handler parent apabila tersedia.
-     *
-     * Nanti bagian ini bisa diganti dengan:
-     * - API registration
-     * - server action
-     * - submit registration
-     * - redirect ke success page
-     */
-
-    if (handleNext) {
-      handleNext()
-
-      setTimeout(() => {
-        setIsSubmitting(false)
-      }, 500)
-
-      return
+    try {
+      await onSubmit?.()
+    } finally {
+      setLocalSubmitting(false)
     }
-
-    setTimeout(() => {
-      setIsSubmitting(false)
-    }, 800)
   }
 
   /* =======================================================
      MOTIVATION CHANGE
      ======================================================= */
 
-  const handleMotivationChange = (
-    motivation: string
-  ) => {
-    const limitedValue =
-      motivation.slice(
-        0,
-        MAX_MOTIVATION_LENGTH
-      )
+  const handleMotivationChange = (motivation: string) => {
+    const limitedValue = motivation.slice(0, MAX_MOTIVATION_LENGTH)
 
     onChange({
       motivation: limitedValue
@@ -197,51 +164,33 @@ const StepPurpose = ({
      RENDER
      ======================================================= */
 
+  const hasAnyError = Boolean(
+    displayedErrors.interest ||
+    displayedErrors.purpose ||
+    displayedErrors.motivation
+  )
+
   return (
-    <div
-      className={
-        styles.purposeStepWrapper
-      }
-    >
+    <div className={styles.purposeStepWrapper}>
       {/* =================================================
           HEADER
           ================================================= */}
 
-      <div
-        className={
-          styles.purposeStepHeader
-        }
-      >
-        <div
-          className={
-            styles.purposeStepHeaderIcon
-          }
-        >
+      <div className={styles.purposeStepHeader}>
+        <div className={styles.purposeStepHeaderIcon}>
           <i className='tabler-target-arrow' />
         </div>
 
-        <div
-          className={
-            styles.purposeStepHeaderContent
-          }
-        >
-          <Typography
-            variant='h4'
-            className={
-              styles.purposeStepTitle
-            }
-          >
+        <div className={styles.purposeStepHeaderContent}>
+          <Typography variant='h4' className={styles.purposeStepTitle}>
             Tujuan & Minat
           </Typography>
 
           <Typography
             color='text.secondary'
-            className={
-              styles.purposeStepSubtitle
-            }
+            className={styles.purposeStepSubtitle}
           >
-            Ceritakan bidang yang ingin Anda
-            kembangkan dan tujuan mengikuti
+            Ceritakan bidang yang ingin Anda kembangkan dan tujuan mengikuti
             program pelatihan.
           </Typography>
         </div>
@@ -251,41 +200,19 @@ const StepPurpose = ({
           INFO CARD
           ================================================= */}
 
-      <div
-        className={
-          styles.purposeInfoCard
-        }
-      >
-        <div
-          className={
-            styles.purposeInfoIcon
-          }
-        >
+      <div className={styles.purposeInfoCard}>
+        <div className={styles.purposeInfoIcon}>
           <i className='tabler-sparkles' />
         </div>
 
-        <div
-          className={
-            styles.purposeInfoContent
-          }
-        >
-          <Typography
-            variant='body2'
-            className={
-              styles.purposeInfoTitle
-            }
-          >
+        <div className={styles.purposeInfoContent}>
+          <Typography variant='body2' className={styles.purposeInfoTitle}>
             Bantu kami memahami kebutuhan Anda
           </Typography>
 
-          <Typography
-            variant='caption'
-            color='text.secondary'
-          >
-            Informasi ini digunakan untuk
-            membantu menyesuaikan rekomendasi
-            pelatihan dengan kebutuhan dan
-            tujuan pengembangan Anda.
+          <Typography variant='caption' color='text.secondary'>
+            Informasi ini digunakan untuk membantu menyesuaikan rekomendasi
+            pelatihan dengan kebutuhan dan tujuan pengembangan Anda.
           </Typography>
         </div>
       </div>
@@ -300,33 +227,21 @@ const StepPurpose = ({
             ================================================= */}
 
         <Grid size={{ xs: 12 }}>
-          <div
-            className={
-              styles.purposeFieldWrapper
-            }
-          >
+          <div className={styles.purposeFieldWrapper}>
             <CustomTextField
               select
               fullWidth
               label={
                 <>
                   Bidang yang Diminati{' '}
-                  <span
-                    className={
-                      styles.purposeRequired
-                    }
-                  >
-                    *
-                  </span>
+                  <span className={styles.purposeRequired}>*</span>
                 </>
               }
               value={value.interest}
-              error={Boolean(
-                errors.interest
-              )}
+              error={Boolean(displayedErrors.interest)}
+              disabled={submitting}
               onChange={event => {
-                const interest =
-                  event.target.value
+                const interest = event.target.value
 
                 onChange({
                   interest
@@ -342,99 +257,57 @@ const StepPurpose = ({
                 }
               }}
             >
-              <MenuItem value=''>
-                Pilih bidang yang diminati
-              </MenuItem>
+              <MenuItem value=''>Pilih bidang yang diminati</MenuItem>
 
               <MenuItem value='technology'>
                 <i className='tabler-code' />
-
-                <span className='mis-2'>
-                  Teknologi Informasi
-                </span>
+                <span className='mis-2'>Teknologi Informasi</span>
               </MenuItem>
 
               <MenuItem value='digital'>
                 <i className='tabler-device-desktop' />
-
-                <span className='mis-2'>
-                  Digital
-                </span>
+                <span className='mis-2'>Digital</span>
               </MenuItem>
 
               <MenuItem value='entrepreneurship'>
                 <i className='tabler-briefcase' />
-
-                <span className='mis-2'>
-                  Kewirausahaan
-                </span>
+                <span className='mis-2'>Kewirausahaan</span>
               </MenuItem>
 
               <MenuItem value='management'>
                 <i className='tabler-users' />
-
-                <span className='mis-2'>
-                  Manajemen
-                </span>
+                <span className='mis-2'>Manajemen</span>
               </MenuItem>
 
               <MenuItem value='industry'>
                 <i className='tabler-building-factory' />
-
-                <span className='mis-2'>
-                  Industri
-                </span>
+                <span className='mis-2'>Industri</span>
               </MenuItem>
 
               <MenuItem value='administration'>
                 <i className='tabler-file-description' />
-
-                <span className='mis-2'>
-                  Administrasi
-                </span>
+                <span className='mis-2'>Administrasi</span>
               </MenuItem>
 
               <MenuItem value='finance'>
                 <i className='tabler-wallet' />
-
-                <span className='mis-2'>
-                  Keuangan
-                </span>
+                <span className='mis-2'>Keuangan</span>
               </MenuItem>
             </CustomTextField>
 
-            {errors.interest ? (
-              <div
-                className={
-                  styles.purposeFieldError
-                }
-              >
+            {displayedErrors.interest ? (
+              <div className={styles.purposeFieldError}>
                 <i className='tabler-alert-circle' />
-
-                <span>
-                  {errors.interest}
-                </span>
+                <span>{displayedErrors.interest}</span>
               </div>
             ) : value.interest ? (
-              <div
-                className={
-                  styles.purposeFieldSuccess
-                }
-              >
+              <div className={styles.purposeFieldSuccess}>
                 <i className='tabler-circle-check' />
-
-                <span>
-                  Bidang minat berhasil dipilih.
-                </span>
+                <span>Bidang minat berhasil dipilih.</span>
               </div>
             ) : (
-              <div
-                className={
-                  styles.purposeFieldHelper
-                }
-              >
-                Pilih bidang utama yang ingin
-                Anda kembangkan.
+              <div className={styles.purposeFieldHelper}>
+                Pilih bidang utama yang ingin Anda kembangkan.
               </div>
             )}
           </div>
@@ -445,33 +318,21 @@ const StepPurpose = ({
             ================================================= */}
 
         <Grid size={{ xs: 12 }}>
-          <div
-            className={
-              styles.purposeFieldWrapper
-            }
-          >
+          <div className={styles.purposeFieldWrapper}>
             <CustomTextField
               select
               fullWidth
               label={
                 <>
                   Tujuan Mengikuti Pelatihan{' '}
-                  <span
-                    className={
-                      styles.purposeRequired
-                    }
-                  >
-                    *
-                  </span>
+                  <span className={styles.purposeRequired}>*</span>
                 </>
               }
               value={value.purpose}
-              error={Boolean(
-                errors.purpose
-              )}
+              error={Boolean(displayedErrors.purpose)}
+              disabled={submitting}
               onChange={event => {
-                const purpose =
-                  event.target.value
+                const purpose = event.target.value
 
                 onChange({
                   purpose
@@ -487,29 +348,19 @@ const StepPurpose = ({
                 }
               }}
             >
-              <MenuItem value=''>
-                Pilih tujuan mengikuti pelatihan
-              </MenuItem>
+              <MenuItem value=''>Pilih tujuan mengikuti pelatihan</MenuItem>
 
-              <MenuItem value='competency'>
-                Meningkatkan kompetensi
-              </MenuItem>
+              <MenuItem value='competency'>Meningkatkan kompetensi</MenuItem>
 
-              <MenuItem value='job'>
-                Mencari pekerjaan
-              </MenuItem>
+              <MenuItem value='job'>Mencari pekerjaan</MenuItem>
 
-              <MenuItem value='career'>
-                Meningkatkan peluang karier
-              </MenuItem>
+              <MenuItem value='career'>Meningkatkan peluang karier</MenuItem>
 
               <MenuItem value='current-job'>
                 Mendukung pekerjaan saat ini
               </MenuItem>
 
-              <MenuItem value='business'>
-                Membuka usaha
-              </MenuItem>
+              <MenuItem value='business'>Membuka usaha</MenuItem>
 
               <MenuItem value='business-development'>
                 Mengembangkan usaha
@@ -519,43 +370,22 @@ const StepPurpose = ({
                 Mendapatkan sertifikasi
               </MenuItem>
 
-              <MenuItem value='other'>
-                Lainnya
-              </MenuItem>
+              <MenuItem value='other'>Lainnya</MenuItem>
             </CustomTextField>
 
-            {errors.purpose ? (
-              <div
-                className={
-                  styles.purposeFieldError
-                }
-              >
+            {displayedErrors.purpose ? (
+              <div className={styles.purposeFieldError}>
                 <i className='tabler-alert-circle' />
-
-                <span>
-                  {errors.purpose}
-                </span>
+                <span>{displayedErrors.purpose}</span>
               </div>
             ) : value.purpose ? (
-              <div
-                className={
-                  styles.purposeFieldSuccess
-                }
-              >
+              <div className={styles.purposeFieldSuccess}>
                 <i className='tabler-circle-check' />
-
-                <span>
-                  Tujuan pelatihan berhasil dipilih.
-                </span>
+                <span>Tujuan pelatihan berhasil dipilih.</span>
               </div>
             ) : (
-              <div
-                className={
-                  styles.purposeFieldHelper
-                }
-              >
-                Pilih tujuan utama Anda mengikuti
-                program pelatihan.
+              <div className={styles.purposeFieldHelper}>
+                Pilih tujuan utama Anda mengikuti program pelatihan.
               </div>
             )}
           </div>
@@ -566,11 +396,7 @@ const StepPurpose = ({
             ================================================= */}
 
         <Grid size={{ xs: 12 }}>
-          <div
-            className={
-              styles.purposeFieldWrapper
-            }
-          >
+          <div className={styles.purposeFieldWrapper}>
             <CustomTextField
               fullWidth
               multiline
@@ -578,72 +404,44 @@ const StepPurpose = ({
               label={
                 <>
                   Motivasi Mengikuti Pelatihan{' '}
-                  <span
-                    className={
-                      styles.purposeRequired
-                    }
-                  >
-                    *
-                  </span>
+                  <span className={styles.purposeRequired}>*</span>
                 </>
               }
               placeholder='Ceritakan secara singkat alasan dan tujuan Anda mengikuti pelatihan...'
               value={value.motivation}
-              error={Boolean(
-                errors.motivation
-              )}
-              onChange={event =>
-                handleMotivationChange(
-                  event.target.value
-                )
-              }
-              inputProps={{
-                maxLength:
-                MAX_MOTIVATION_LENGTH
+              error={Boolean(displayedErrors.motivation)}
+              disabled={submitting}
+              onChange={event => handleMotivationChange(event.target.value)}
+              slotProps={{
+                htmlInput: {
+                  maxLength: MAX_MOTIVATION_LENGTH
+                }
               }}
             />
 
-            <div
-              className={
-                styles.purposeMotivationMeta
-              }
-            >
+            <div className={styles.purposeMotivationMeta}>
               <div>
-                {errors.motivation ? (
-                  <div
-                    className={
-                      styles.purposeFieldError
-                    }
-                  >
+                {displayedErrors.motivation ? (
+                  <div className={styles.purposeFieldError}>
                     <i className='tabler-alert-circle' />
-
-                    <span>
-                      {errors.motivation}
-                    </span>
+                    <span>{displayedErrors.motivation}</span>
                   </div>
                 ) : (
-                  <div
-                    className={
-                      styles.purposeFieldHelper
-                    }
-                  >
-                    Jelaskan alasan Anda mengikuti
-                    pelatihan dan hasil yang ingin
-                    dicapai.
+                  <div className={styles.purposeFieldHelper}>
+                    Jelaskan alasan Anda mengikuti pelatihan dan hasil yang
+                    ingin dicapai.
                   </div>
                 )}
               </div>
 
               <span
                 className={
-                  value.motivation.length >=
-                  MAX_MOTIVATION_LENGTH
+                  value.motivation.length >= MAX_MOTIVATION_LENGTH
                     ? styles.purposeCounterLimit
                     : styles.purposeCounter
                 }
               >
-                {value.motivation.length}/
-                {MAX_MOTIVATION_LENGTH}
+                {value.motivation.length}/{MAX_MOTIVATION_LENGTH}
               </span>
             </div>
           </div>
@@ -654,35 +452,21 @@ const StepPurpose = ({
             ================================================= */}
 
         <Grid size={{ xs: 12 }}>
-          <div
-            className={
-              styles.purposeCompletionCard
-            }
-          >
-            <div
-              className={
-                styles.purposeCompletionIcon
-              }
-            >
+          <div className={styles.purposeCompletionCard}>
+            <div className={styles.purposeCompletionIcon}>
               <i className='tabler-checkbox' />
             </div>
 
             <div>
               <Typography
                 variant='body2'
-                className={
-                  styles.purposeCompletionTitle
-                }
+                className={styles.purposeCompletionTitle}
               >
                 Hampir selesai
               </Typography>
 
-              <Typography
-                variant='caption'
-                color='text.secondary'
-              >
-                Pastikan informasi yang Anda
-                masukkan sudah sesuai sebelum
+              <Typography variant='caption' color='text.secondary'>
+                Pastikan informasi yang Anda masukkan sudah sesuai sebelum
                 menyelesaikan pendaftaran.
               </Typography>
             </div>
@@ -693,37 +477,23 @@ const StepPurpose = ({
             VALIDATION SUMMARY
             ================================================= */}
 
-        {Object.keys(errors).length > 0 && (
+        {hasAnyError && (
           <Grid size={{ xs: 12 }}>
-            <div
-              className={
-                styles.purposeValidationSummary
-              }
-            >
-              <div
-                className={
-                  styles.purposeValidationIcon
-                }
-              >
+            <div className={styles.purposeValidationSummary}>
+              <div className={styles.purposeValidationIcon}>
                 <i className='tabler-alert-triangle' />
               </div>
 
               <div>
                 <Typography
                   variant='body2'
-                  className={
-                    styles.purposeValidationTitle
-                  }
+                  className={styles.purposeValidationTitle}
                 >
                   Data belum lengkap
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  Periksa kembali field yang
-                  ditandai sebelum menyelesaikan
+                <Typography variant='caption' color='text.secondary'>
+                  Periksa kembali field yang ditandai sebelum menyelesaikan
                   pendaftaran.
                 </Typography>
               </div>
@@ -735,17 +505,12 @@ const StepPurpose = ({
             ACTIONS
             ================================================= */}
 
-        <Grid
-          size={{ xs: 12 }}
-          className={
-            styles.purposeStepActions
-          }
-        >
+        <Grid size={{ xs: 12 }} className={styles.purposeStepActions}>
           <Button
             variant='tonal'
             color='secondary'
             onClick={handlePrev}
-            disabled={isSubmitting}
+            disabled={submitting}
             startIcon={
               <DirectionalIcon
                 ltrIconClass='tabler-arrow-left'
@@ -760,24 +525,17 @@ const StepPurpose = ({
             variant='contained'
             color='success'
             onClick={handleSubmit}
-            disabled={isSubmitting}
-            className={
-              styles.purposeSubmitButton
-            }
+            disabled={submitting}
+            className={styles.purposeSubmitButton}
             endIcon={
-              isSubmitting ? (
-                <CircularProgress
-                  size={18}
-                  color='inherit'
-                />
+              submitting ? (
+                <CircularProgress size={18} color='inherit' />
               ) : (
                 <i className='tabler-check' />
               )
             }
           >
-            {isSubmitting
-              ? 'Memproses...'
-              : 'Daftar sebagai Peserta'}
+            {submitting ? 'Memproses...' : 'Daftar sebagai Peserta'}
           </Button>
         </Grid>
       </Grid>

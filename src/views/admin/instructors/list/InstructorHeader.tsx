@@ -1,3 +1,5 @@
+'use client'
+
 // MUI Imports
 import Card from '@mui/material/Card'
 import CardMedia from '@mui/material/CardMedia'
@@ -6,71 +8,37 @@ import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Tooltip from '@mui/material/Tooltip'
+import Skeleton from '@mui/material/Skeleton'
 
-// -----------------------------------------------------------------------------
-// Type
-// -----------------------------------------------------------------------------
+// Hook Imports
+import { useInstructors, type InstructorHeaderType } from '@/hooks/useInstructors'
 
-export type InstructorHeaderType = {
-  title: string
-  description: string
-  coverImg: string
-  location: string
-  totalInstructors: number
-  activeInstructors: number
-  totalExpertise: number
-  averageRating: number
-  totalReviews: number
-  totalTrainings: number
+export type { InstructorHeaderType }
+
+type InstructorHeaderProps = {
+  stats?: InstructorHeaderType
+  loading?: boolean
+  onResetFilter?: () => void
+  onAddInstructor?: () => void
 }
 
-// -----------------------------------------------------------------------------
-// Hardcoded Data
-// -----------------------------------------------------------------------------
+const InstructorHeader = ({
+                            stats,
+                            loading: loadingProp,
+                            onResetFilter,
+                            onAddInstructor
+                          }: InstructorHeaderProps) => {
+  const hookState = useInstructors({ skipInitialFetch: Boolean(stats) })
 
-const instructorHeaderData: InstructorHeaderType = {
-  title: 'SDM Pelatih',
-
-  description:
-    'Kelola tenaga pelatih, kompetensi, keahlian, dan performa pelatih yang mendukung program pelatihan DISKOP.',
-
-  coverImg: '/images/pages/banner-diskop.png',
-
-  location: 'Kota Banjarbaru',
-
-  totalInstructors: 48,
-
-  activeInstructors: 42,
-
-  totalExpertise: 27,
-
-  averageRating: 4.8,
-
-  totalReviews: 684,
-
-  totalTrainings: 126
-}
-
-// -----------------------------------------------------------------------------
-// Component
-// -----------------------------------------------------------------------------
-
-const InstructorHeader = () => {
-  const data = instructorHeaderData
+  const data = stats ?? hookState.headerStats
+  const loading = loadingProp ?? (!stats && hookState.loading)
 
   return (
     <Card className='overflow-hidden'>
-      {/* ----------------------------------------------------------------- */}
       {/* Cover */}
-      {/* ----------------------------------------------------------------- */}
-
       <div className='relative'>
-        <CardMedia
-          image={data.coverImg}
-          className='bs-[260px] max-md:bs-[190px]'
-        />
+        <CardMedia image={data.coverImg} className='bs-[260px] max-md:bs-[190px]' />
 
-        {/* Soft overlay */}
         <div
           className='absolute inset-0 pointer-events-none'
           style={{
@@ -79,7 +47,6 @@ const InstructorHeader = () => {
           }}
         />
 
-        {/* Cover badge */}
         <div className='absolute top-4 end-4'>
           <Chip
             size='small'
@@ -96,15 +63,9 @@ const InstructorHeader = () => {
         </div>
       </div>
 
-      {/* ----------------------------------------------------------------- */}
       {/* Content */}
-      {/* ----------------------------------------------------------------- */}
-
       <CardContent className='flex gap-5 justify-center flex-col items-center md:items-end md:flex-row !pt-0 md:justify-start'>
-        {/* --------------------------------------------------------------- */}
         {/* Page Icon */}
-        {/* --------------------------------------------------------------- */}
-
         <div className='flex items-center justify-center rounded-bs-md mbs-[-44px] border-[5px] mis-[-5px] border-be-0 border-backgroundPaper bg-backgroundPaper relative z-[1]'>
           <div
             className='flex items-center justify-center bs-[120px] is-[120px] rounded-xl bg-primaryLight'
@@ -119,21 +80,11 @@ const InstructorHeader = () => {
           </div>
         </div>
 
-        {/* --------------------------------------------------------------- */}
         {/* Information */}
-        {/* --------------------------------------------------------------- */}
-
         <div className='flex is-full justify-start self-end flex-col gap-5 sm:gap-4 sm:flex-row sm:justify-between sm:items-end'>
           <div className='flex flex-col items-center sm:items-start gap-3'>
-            {/* ----------------------------------------------------------- */}
-            {/* Title */}
-            {/* ----------------------------------------------------------- */}
-
             <div className='flex items-center gap-2'>
-              <Typography
-                variant='h4'
-                className='font-semibold tracking-tight'
-              >
+              <Typography variant='h4' className='font-semibold tracking-tight'>
                 {data.title}
               </Typography>
 
@@ -142,34 +93,19 @@ const InstructorHeader = () => {
               </Tooltip>
             </div>
 
-            {/* ----------------------------------------------------------- */}
-            {/* Meta */}
-            {/* ----------------------------------------------------------- */}
-
             <div className='flex flex-wrap gap-x-5 gap-y-2 justify-center sm:justify-normal'>
               <div className='flex items-center gap-2'>
                 <i className='tabler-map-pin text-textSecondary' />
-
-                <Typography className='font-medium'>
-                  {data.location}
-                </Typography>
+                <Typography className='font-medium'>{data.location}</Typography>
               </div>
 
               <div className='flex items-center gap-2'>
                 <i className='tabler-school text-textSecondary' />
-
-                <Typography
-                  className='font-medium'
-                  color='text.secondary'
-                >
+                <Typography className='font-medium' color='text.secondary'>
                   Tenaga Pelatih DISKOP
                 </Typography>
               </div>
             </div>
-
-            {/* ----------------------------------------------------------- */}
-            {/* Description */}
-            {/* ----------------------------------------------------------- */}
 
             <Typography
               variant='body2'
@@ -179,98 +115,94 @@ const InstructorHeader = () => {
               {data.description}
             </Typography>
 
-            {/* ----------------------------------------------------------- */}
             {/* Statistics */}
-            {/* ----------------------------------------------------------- */}
+            {loading ? (
+              <div className='flex flex-wrap items-center gap-2 justify-center sm:justify-start'>
+                <Skeleton variant='rounded' width={108} height={24} />
+                <Skeleton variant='rounded' width={92} height={24} />
+                <Skeleton variant='rounded' width={104} height={24} />
+                <Skeleton variant='rounded' width={98} height={24} />
+                <Skeleton variant='rounded' width={116} height={24} />
+              </div>
+            ) : (
+              <div className='flex flex-wrap items-center gap-2 justify-center sm:justify-start'>
+                <Tooltip title='Total tenaga pelatih yang terdaftar'>
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color='primary'
+                    icon={<i className='tabler-users' />}
+                    label={`${data.totalInstructors.toLocaleString('id-ID')} Pelatih`}
+                    className='font-medium'
+                  />
+                </Tooltip>
 
-            <div className='flex flex-wrap items-center gap-2 justify-center sm:justify-start'>
-              {/* Total Instructors */}
+                <Tooltip title='Pelatih yang saat ini aktif'>
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color='success'
+                    icon={<i className='tabler-user-check' />}
+                    label={`${data.activeInstructors.toLocaleString('id-ID')} Aktif`}
+                    className='font-medium'
+                  />
+                </Tooltip>
 
-              <Tooltip title='Total tenaga pelatih yang terdaftar'>
-                <Chip
-                  size='small'
-                  variant='tonal'
-                  color='primary'
-                  icon={<i className='tabler-users' />}
-                  label={`${data.totalInstructors} Pelatih`}
-                  className='font-medium'
-                />
-              </Tooltip>
+                <Tooltip title='Total bidang keahlian yang tersedia'>
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color='info'
+                    icon={<i className='tabler-sparkles' />}
+                    label={`${data.totalExpertise.toLocaleString('id-ID')} Keahlian`}
+                    className='font-medium'
+                  />
+                </Tooltip>
 
-              {/* Active */}
+                <Tooltip title={`Rata-rata dari ${data.totalReviews.toLocaleString('id-ID')} evaluasi peserta`}>
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color='warning'
+                    icon={<i className='tabler-star-filled' />}
+                    label={`${data.averageRating.toFixed(1)} Rating`}
+                    className='font-medium'
+                  />
+                </Tooltip>
 
-              <Tooltip title='Pelatih yang saat ini aktif'>
-                <Chip
-                  size='small'
-                  variant='tonal'
-                  color='success'
-                  icon={<i className='tabler-user-check' />}
-                  label={`${data.activeInstructors} Aktif`}
-                  className='font-medium'
-                />
-              </Tooltip>
-
-              {/* Expertise */}
-
-              <Tooltip title='Total bidang keahlian yang tersedia'>
-                <Chip
-                  size='small'
-                  variant='tonal'
-                  color='info'
-                  icon={<i className='tabler-sparkles' />}
-                  label={`${data.totalExpertise} Keahlian`}
-                  className='font-medium'
-                />
-              </Tooltip>
-
-              {/* Rating */}
-
-              <Tooltip
-                title={`Rata-rata dari ${data.totalReviews} evaluasi peserta`}
-              >
-                <Chip
-                  size='small'
-                  variant='tonal'
-                  color='warning'
-                  icon={<i className='tabler-star-filled' />}
-                  label={`${data.averageRating.toFixed(1)} Rating`}
-                  className='font-medium'
-                />
-              </Tooltip>
-
-              {/* Trainings */}
-
-              <Tooltip title='Total pelatihan yang telah ditangani seluruh pelatih'>
-                <Chip
-                  size='small'
-                  variant='tonal'
-                  color='secondary'
-                  icon={<i className='tabler-school' />}
-                  label={`${data.totalTrainings} Pelatihan`}
-                  className='font-medium'
-                />
-              </Tooltip>
-            </div>
+                <Tooltip title='Total pelatihan yang telah ditangani seluruh pelatih'>
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color='secondary'
+                    icon={<i className='tabler-school' />}
+                    label={`${data.totalTrainings.toLocaleString('id-ID')} Pelatihan`}
+                    className='font-medium'
+                  />
+                </Tooltip>
+              </div>
+            )}
           </div>
 
-          {/* --------------------------------------------------------------- */}
           {/* Actions */}
-          {/* --------------------------------------------------------------- */}
-
           <div className='flex items-center gap-2 self-center sm:self-end'>
             <Button
               variant='outlined'
               color='secondary'
+              disabled={loading}
               className='flex gap-2'
               startIcon={<i className='tabler-filter-off' />}
+              onClick={onResetFilter}
             >
               Reset Filter
             </Button>
 
             <Button
               variant='contained'
+              disabled={loading}
               className='flex gap-2 shadow-md'
               startIcon={<i className='tabler-user-plus' />}
+              onClick={onAddInstructor}
             >
               Tambah Pelatih
             </Button>

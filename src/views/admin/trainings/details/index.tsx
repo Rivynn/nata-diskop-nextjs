@@ -1,16 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { SyntheticEvent, ReactNode } from 'react'
+
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
 import Tab from '@mui/material/Tab'
 import TabContext from '@mui/lab/TabContext'
 import TabPanel from '@mui/lab/TabPanel'
 import Grid from '@mui/material/Grid2'
-import Typography from '@mui/material/Typography'
+import LinearProgress from '@mui/material/LinearProgress'
+import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
+import Snackbar from '@mui/material/Snackbar'
 
 import CustomTabList from '@core/components/mui/TabList'
 
+import { useTrainingDetail } from '@/hooks/useTrainingDetail'
 import type { TrainingRecord } from '@/types/admin/trainingTypes'
 
 import OverviewTab from './tabs/OverviewTab'
@@ -28,47 +35,454 @@ import Sidebar from '@views/admin/trainings/details/Sidebar'
 
 type Props = {
   data: TrainingRecord
+  readOnly?: boolean
+  backPath?: string
 }
 
-const TrainingDetailsWorkspace = ({ data }: Props) => {
-  const [activeTab, setActiveTab] = useState('overview')
+const VALID_TABS = new Set([
+  'overview',
+  'participants',
+  'sessions',
+  'instructors',
+  'attendance',
+  'assessment',
+  'evaluation',
+  'certificates',
+  'postTraining',
+  'history'
+])
+
+type ExtendedDetail = TrainingRecord & {
+  speakers?: unknown[]
+  sessionsCount?: number
+  materialsCount?: number
+  assessmentsCount?: number
+  certificatesCount?: number
+  postTrainingSessionsCount?: number
+  registration?: TrainingRecord['registration'] & {
+    registered?: number
+  }
+}
+
+const TrainingDetailsWorkspace = ({
+  data,
+  readOnly = false,
+  backPath = '/admin/trainings'
+}: Props) => {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+
+  const queryTab = searchParams.get('tab')
+  const initialTab = queryTab && VALID_TABS.has(queryTab) ? queryTab : 'overview'
+
+  const [activeTab, setActiveTab] = useState<string>(initialTab)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (queryTab && VALID_TABS.has(queryTab) && queryTab !== activeTab) {
+      setActiveTab(queryTab)
+    }
+  }, [queryTab, activeTab])
+
+  const identifier = data.slug || data.id
+  const {
+    detail,
+    loading,
+    mutating,
+    error,
+    refetch,
+    patchDetail,
+    updateSettings,
+    submitApplicantDecision,
+    updateParticipantAttendance
+  } = useTrainingDetail(identifier, data as unknown as any)
+
+  const currentData = useMemo(
+    () => ((detail as unknown as ExtendedDetail) ?? (data as ExtendedDetail)),
+    [detail, data]
+  )
 
   const handleChange = (_event: SyntheticEvent, value: string) => {
     setActiveTab(value)
+
+    const params = new URLSearchParams(searchParams.toString())
+    if (value === 'overview') {
+      params.delete('tab')
+    } else {
+      params.set('tab', value)
+    }
+
+    const qs = params.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
   }
+
+  const handleTogglePublish = async (nextPublished: boolean) => {
+    try {
+      const updated = await updateSettings({ isPublished: nextPublished })
+      if (updated) {
+        setToastMessage(
+          nextPublished
+            ? 'Program pelatihan berhasil dipublikasikan.'
+            : 'Status program pelatihan diubah menjadi draft.'
+        )
+      }
+    } catch {
+      // Error sudah ditangani di hook dan ditampilkan pada Alert
+    }
+  }
+
+  const handleToggleRegistration = async (nextOpen: boolean) => {
+    try {
+      const updated = await updateSettings({ registrationOpen: nextOpen })
+      if (updated) {
+        setToastMessage(
+          nextOpen
+            ? 'Pendaftaran peserta berhasil dibuka.'
+            : 'Pendaftaran peserta berhasil ditutup.'
+        )
+      }
+    } catch {
+      // Error sudah ditangani di hook dan ditampilkan pada Alert
+    }
+  }
+
+  const handleToggleFeatured = async (nextFeatured: boolean) => {
+    try {
+      const updated = await updateSettings({
+        isFeatured: nextFeatured,
+        ...(nextFeatured ? { isPublished: true } : {})
+      })
+      if (updated) {
+        setToastMessage(
+          nextFeatured
+            ? 'Pelatihan dipublikasikan ke Landing Page (Unggulan).'
+            : 'Pelatihan dihapus dari Landing Page (Unggulan).'
+        )
+      }
+    } catch {
+      // Error sudah ditangani di hook dan ditampilkan pada Alert
+    }
+  }
+
+  const handleSaveSession = async (payload: {
+    editingId: string | null
+    session: Record<string, unknown>
+  }) => {
+    const updated = await patchDetail({
+      action: 'save_session',
+      editingId: payload.editingId,
+      session: payload.session
+    })
+    if (updated) {
+      setToastMessage(
+        payload.editingId
+          ? 'Sesi pelatihan berhasil diperbarui.'
+          : 'Sesi pelatihan baru berhasil ditambahkan.'
+      )
+    }
+  }
+
+  const handleDeleteSession = async (sessionId: string) => {
+    const updated = await patchDetail({
+      action: 'delete_session',
+      sessionId
+    })
+    if (updated) {
+      setToastMessage('Sesi pelatihan berhasil dihapus.')
+    }
+  }
+
+  const handleSaveInstructor = async (payload: {
+    editingId: string | null
+    instructors: Array<{ id: string; isHead?: boolean; isLead?: boolean }>
+  }) => {
+    const speakerIds = payload.instructors.map(item => item.id)
+    const head =
+      payload.instructors.find(item => item.isHead || item.isLead)?.id ??
+      speakerIds[0] ??
+      null
+
+    const updated = await patchDetail({
+      action: 'update_instructors',
+      speakerIds,
+      headInstructorId: head
+    })
+    if (updated) {
+      setToastMessage('Daftar instruktur berhasil disimpan ke database.')
+    }
+  }
+
+  const handleDeleteInstructor = async (payload: { id: string }) => {
+    const updated = await patchDetail({
+      action: 'remove_instructor',
+      instructorId: payload.id
+    })
+    if (updated) {
+      setToastMessage('Instruktur berhasil dihapus dari pelatihan.')
+    }
+  }
+
+  const handleAssignHeadInstructor = async (payload: { id: string }) => {
+    const updated = await patchDetail({
+      action: 'assign_head_instructor',
+      instructorId: payload.id
+    })
+    if (updated) {
+      setToastMessage('Head Instruktur berhasil ditetapkan.')
+    }
+  }
+
+  const handleSaveAttendanceCorrection = async (payload: {
+    record: unknown
+    reason: string
+  }) => {
+    const updated = await patchDetail({
+      action: 'save_attendance_correction',
+      record: payload.record,
+      reason: payload.reason
+    })
+    if (updated) {
+      setToastMessage('Koreksi presensi berhasil disimpan.')
+    }
+  }
+
+  const handleToggleExcuseVerification = async (payload: {
+    record: unknown
+  }) => {
+    const updated = await patchDetail({
+      action: 'toggle_excuse_verification',
+      record: payload.record
+    })
+    if (updated) {
+      setToastMessage('Status verifikasi izin peserta diperbarui.')
+    }
+  }
+
+  const handleSaveSessionSchedule = async (payload: {
+    sessionId: string
+    date: string
+    startTime: string
+    endTime: string
+    location: string
+    reason: string
+  }) => {
+    const updated = await patchDetail({
+      action: 'save_session_schedule',
+      ...payload
+    })
+    if (updated) {
+      setToastMessage('Jadwal sesi pelatihan berhasil diperbarui.')
+    }
+  }
+
+  const handleSaveAssessmentRecord = async (payload: { record: unknown }) => {
+    const updated = await patchDetail({
+      action: 'save_assessment_record',
+      record: payload.record
+    })
+    if (updated) {
+      setToastMessage('Nilai peserta berhasil disimpan.')
+    }
+  }
+
+  const handleSaveAssessmentPolicy = async (payload: { policy: unknown }) => {
+    const updated = await patchDetail({
+      action: 'save_assessment_policy',
+      policy: payload.policy
+    })
+    if (updated) {
+      setToastMessage('Kebijakan penilaian berhasil disimpan.')
+    }
+  }
+
+  const handleIssueCertificates = async (payload: {
+    participantIds: string[]
+    issuer: { name: string; position: string } | null
+  }) => {
+    const updated = await patchDetail({
+      action: 'issue_certificates',
+      issueCertificateParticipantIds: payload.participantIds,
+      issuerName: payload.issuer?.name ?? null,
+      issuerPosition: payload.issuer?.position ?? null
+    })
+    if (updated) {
+      setToastMessage(
+        `${payload.participantIds.length} sertifikat berhasil diterbitkan.`
+      )
+    }
+  }
+
+  const handleRevokeCertificate = async (payload: {
+    participantId: string
+  }) => {
+    const updated = await patchDetail({
+      action: 'revoke_certificate',
+      revokeCertificateParticipantId: payload.participantId
+    })
+    if (updated) {
+      setToastMessage('Sertifikat peserta berhasil dibatalkan.')
+    }
+  }
+
+  const handleDeleteCertParticipant = async (payload: {
+    participantId: string
+  }) => {
+    const updated = await patchDetail({
+      action: 'delete_certificate_participant',
+      deleteParticipantId: payload.participantId
+    })
+    if (updated) {
+      setToastMessage('Peserta dihapus dari pelatihan.')
+    }
+  }
+
+  const handleSaveCertParticipant = async (payload: {
+    participant: unknown
+  }) => {
+    const updated = await patchDetail({
+      action: 'update_certificate_participant',
+      certificateParticipant: payload.participant
+    })
+    if (updated) {
+      setToastMessage('Data & nilai sertifikat peserta diperbarui.')
+    }
+  }
+
+  const handleApplicantDecision = async (payload: {
+    applicantId: string
+    status: 'approved' | 'rejected' | 'waiting' | 'revision'
+    reviewerName: string
+    decisionNote?: string
+    documents?: Array<{ id: string; status: 'pending' | 'verified' | 'invalid' | 'missing' }>
+  }) => {
+    const updated = await submitApplicantDecision(payload)
+    if (updated) {
+      setToastMessage('Keputusan seleksi pendaftar berhasil disimpan.')
+    }
+    return updated
+  }
+
+  const handleParticipantAttendance = async (
+    participantId: string,
+    attendance: 'registered' | 'confirmed' | 'attended' | 'absent'
+  ) => {
+    const updated = await updateParticipantAttendance(participantId, attendance)
+    if (updated) {
+      setToastMessage('Status keikutsertaan peserta diperbarui.')
+    }
+    return updated
+  }
+
+  const registeredCount = currentData.registration?.registered ?? 0
+  const sessionsCount = currentData.sessionsCount ?? 0
+  const instructorsCount = currentData.speakers?.length ?? 0
+  const assessmentsCount = currentData.assessmentsCount ?? 0
+  const certificatesCount = currentData.certificatesCount ?? 0
+  const postTrainingCount = currentData.postTrainingSessionsCount ?? 0
+
+  const renderCountBadge = (count: number) =>
+    count > 0 ? (
+      <Chip
+        size='small'
+        variant='tonal'
+        label={count}
+        className='ms-1.5 h-5 min-w-5 text-[11px]'
+      />
+    ) : undefined
 
   const tabContentList: Record<string, ReactNode> = {
-    overview: <OverviewTab />,
-    participants: <ParticipantsTab />,
-    sessions: <SessionsTab data={data} />,
-    instructors: <InstructorsTab data={data} />,
-    attendance: <AttendanceTab data={data} />,
-    assessment: <AssessmentTab data={data} />,
-    evaluation: <EvaluationTab data={data} />,
-    certificates: <CertificatesTab data={data} />,
-    postTraining: <PostTrainingTab data={data} />,
-    history: <HistoryTab data={data} />
-  }
-
-  const tabDescriptions: Record<string, string> = {
-    overview: 'Ringkasan dan progres seluruh rangkaian pelatihan.',
-    participants: 'Kelola pendaftaran dan peserta pelatihan.',
-    sessions: 'Atur jadwal dan sesi pelaksanaan pelatihan.',
-    instructors: 'Kelola instruktur dan materi pelatihan.',
-    attendance: 'Pantau kehadiran peserta pelatihan.',
-    assessment: 'Kelola penilaian dan hasil belajar peserta.',
-    evaluation: 'Tinjau evaluasi dan umpan balik peserta.',
-    certificates: 'Kelola penerbitan sertifikat pelatihan.',
-    postTraining: 'Kelola tindak lanjut, monitoring, dan dampak setelah pelatihan.',
-    history: 'Lihat riwayat aktivitas dan laporan pelatihan.'
+    overview: <OverviewTab data={currentData as unknown as any} />,
+    participants: (
+      <ParticipantsTab
+        data={currentData as unknown as any}
+        busy={mutating}
+        onSubmitDecision={handleApplicantDecision}
+        onUpdateAttendance={handleParticipantAttendance}
+      />
+    ),
+    sessions: (
+      <SessionsTab
+        data={currentData}
+        busy={mutating}
+        onSaveSession={handleSaveSession}
+        onDeleteSession={handleDeleteSession}
+      />
+    ),
+    instructors: (
+      <InstructorsTab
+        data={currentData}
+        busy={mutating}
+        onSaveInstructor={handleSaveInstructor}
+        onDeleteInstructor={handleDeleteInstructor}
+        onAssignHeadInstructor={handleAssignHeadInstructor}
+      />
+    ),
+    attendance: (
+      <AttendanceTab
+        data={currentData}
+        busy={mutating}
+        onSaveAttendanceCorrection={handleSaveAttendanceCorrection}
+        onToggleExcuseVerification={handleToggleExcuseVerification}
+        onSaveSessionSchedule={handleSaveSessionSchedule}
+      />
+    ),
+    assessment: (
+      <AssessmentTab
+        data={currentData}
+        busy={mutating}
+        onSaveAssessmentRecord={handleSaveAssessmentRecord}
+        onSaveAssessmentPolicy={handleSaveAssessmentPolicy}
+      />
+    ),
+    evaluation: <EvaluationTab data={currentData} />,
+    certificates: (
+      <CertificatesTab
+        data={currentData}
+        busy={mutating}
+        onIssueCertificates={handleIssueCertificates}
+        onRevokeCertificate={handleRevokeCertificate}
+        onDeleteParticipant={handleDeleteCertParticipant}
+        onSaveParticipant={handleSaveCertParticipant}
+      />
+    ),
+    postTraining: <PostTrainingTab data={currentData} />,
+    history: <HistoryTab data={currentData} />
   }
 
   return (
     <TabContext value={activeTab}>
+      {(loading || mutating) && <LinearProgress className='mb-4' />}
+
+      {error && (
+        <Alert
+          severity='error'
+          className='mb-4'
+          action={
+            <Button color='inherit' size='small' onClick={() => refetch()}>
+              Muat ulang
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+
       <Grid container spacing={4} alignItems='flex-start'>
         {/* Sidebar program tetap di kiri */}
         <Grid size={{ xs: 12, md: 4, lg: 3 }}>
-          <Sidebar data={data} />
+          <Sidebar
+            data={currentData}
+            busy={mutating}
+            readOnly={readOnly}
+            backPath={backPath}
+            onRefresh={async () => {
+              await refetch()
+            }}
+            onTogglePublish={handleTogglePublish}
+            onToggleFeatured={handleToggleFeatured}
+            onToggleRegistration={handleToggleRegistration}
+          />
         </Grid>
 
         {/* Workspace di kanan */}
@@ -93,21 +507,36 @@ const TrainingDetailsWorkspace = ({ data }: Props) => {
                   <Tab
                     icon={<i className='tabler-users' />}
                     value='participants'
-                    label='Pendaftaran & Peserta'
+                    label={
+                      <span className='inline-flex items-center'>
+                        Pendaftaran & Peserta
+                        {renderCountBadge(registeredCount)}
+                      </span>
+                    }
                     iconPosition='start'
                   />
 
                   <Tab
                     icon={<i className='tabler-calendar-event' />}
                     value='sessions'
-                    label='Jadwal & Sesi'
+                    label={
+                      <span className='inline-flex items-center'>
+                        Jadwal & Sesi
+                        {renderCountBadge(sessionsCount)}
+                      </span>
+                    }
                     iconPosition='start'
                   />
 
                   <Tab
                     icon={<i className='tabler-presentation' />}
                     value='instructors'
-                    label='Instruktur & Materi'
+                    label={
+                      <span className='inline-flex items-center'>
+                        Instruktur & Materi
+                        {renderCountBadge(instructorsCount)}
+                      </span>
+                    }
                     iconPosition='start'
                   />
 
@@ -121,7 +550,12 @@ const TrainingDetailsWorkspace = ({ data }: Props) => {
                   <Tab
                     icon={<i className='tabler-clipboard-check' />}
                     value='assessment'
-                    label='Penilaian'
+                    label={
+                      <span className='inline-flex items-center'>
+                        Penilaian
+                        {renderCountBadge(assessmentsCount)}
+                      </span>
+                    }
                     iconPosition='start'
                   />
 
@@ -135,15 +569,24 @@ const TrainingDetailsWorkspace = ({ data }: Props) => {
                   <Tab
                     icon={<i className='tabler-certificate' />}
                     value='certificates'
-                    label='Sertifikat'
+                    label={
+                      <span className='inline-flex items-center'>
+                        Sertifikat
+                        {renderCountBadge(certificatesCount)}
+                      </span>
+                    }
                     iconPosition='start'
                   />
 
-                  {/* TAB BARU */}
                   <Tab
                     icon={<i className='tabler-trending-up' />}
                     value='postTraining'
-                    label='Pasca Pelatihan'
+                    label={
+                      <span className='inline-flex items-center'>
+                        Pasca Pelatihan
+                        {renderCountBadge(postTrainingCount)}
+                      </span>
+                    }
                     iconPosition='start'
                   />
 
@@ -167,6 +610,14 @@ const TrainingDetailsWorkspace = ({ data }: Props) => {
           </Grid>
         </Grid>
       </Grid>
+
+      <Snackbar
+        open={Boolean(toastMessage)}
+        autoHideDuration={3500}
+        onClose={() => setToastMessage(null)}
+        message={toastMessage ?? ''}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      />
     </TabContext>
   )
 }

@@ -1,7 +1,6 @@
-
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import {
@@ -19,6 +18,8 @@ import {
   TextField,
   Typography
 } from '@mui/material'
+
+import { useTrainingMutation } from '@/hooks/training/useTrainingMutation'
 
 type StepItem = {
   title: string
@@ -46,8 +47,8 @@ type StepAssessmentProps = {
   handleNext: () => void
   handlePrev: () => void
   steps: StepItem[]
-  initialData?: AssessmentForm
-  onDataChange?: (data: AssessmentForm) => void
+  initialData?: Record<string, unknown>
+  onDataChange?: (data: Record<string, unknown>) => void
 }
 
 const DEFAULT_GRADES: GradeRange[] = [
@@ -71,6 +72,64 @@ export const initialAssessment: AssessmentForm = {
 type GradeValidation = {
   valid: boolean
   errors: Record<string, string>
+}
+
+const normalizeGrades = (raw: unknown): GradeRange[] => {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_GRADES.map(grade => ({ ...grade }))
+  }
+
+  return raw.map((item, idx) => {
+    const rec = item as Record<string, unknown>
+    const min = Number(rec.min ?? 0)
+    const max = Number(rec.max ?? 100)
+    const label = String(rec.label ?? rec.grade ?? `G${idx + 1}`)
+    return {
+      id: String(rec.id ?? label ?? idx),
+      label,
+      min: Number.isFinite(min) ? min : 0,
+      max: Number.isFinite(max) ? max : 100
+    }
+  })
+}
+
+const hydrateAssessment = (raw?: Record<string, unknown>): AssessmentForm => {
+  if (!raw || Object.keys(raw).length === 0) {
+    return {
+      ...initialAssessment,
+      gradeRanges: DEFAULT_GRADES.map(grade => ({ ...grade }))
+    }
+  }
+
+  const enabled =
+    typeof raw.enabled === 'boolean'
+      ? raw.enabled
+      : typeof raw.assessmentEnabled === 'boolean'
+        ? raw.assessmentEnabled
+        : initialAssessment.enabled
+
+  const passingScore = Number(
+    raw.passingScore ?? initialAssessment.passingScore
+  )
+
+  const gradeRanges = normalizeGrades(raw.gradeRanges)
+
+  const certificateEnabled =
+    typeof raw.certificateEnabled === 'boolean'
+      ? raw.certificateEnabled
+      : initialAssessment.certificateEnabled
+
+  const certificateNote = String(raw.certificateNote ?? '')
+
+  return {
+    enabled,
+    passingScore: Number.isFinite(passingScore)
+      ? passingScore
+      : initialAssessment.passingScore,
+    gradeRanges,
+    certificateEnabled,
+    certificateNote
+  }
 }
 
 const validateGrades = (grades: GradeRange[]): GradeValidation => {
@@ -163,23 +222,21 @@ const StepAssessment = ({
                           initialData,
                           onDataChange
                         }: StepAssessmentProps) => {
-  const [form, setForm] = useState<AssessmentForm>(() => ({
-    ...initialAssessment,
-    ...initialData,
-    gradeRanges:
-      initialData?.gradeRanges?.map(grade => ({ ...grade })) ??
-      DEFAULT_GRADES.map(grade => ({ ...grade }))
-  }))
+  const { submitting } = useTrainingMutation()
 
-  const [passingScoreInput, setPassingScoreInput] = useState(
-    String(initialData?.passingScore ?? initialAssessment.passingScore)
+  const [form, setForm] = useState<AssessmentForm>(() =>
+    hydrateAssessment(initialData)
+  )
+
+  const [passingScoreInput, setPassingScoreInput] = useState(() =>
+    String(hydrateAssessment(initialData).passingScore)
   )
 
   const [rangeInputs, setRangeInputs] = useState<
     Record<string, { min: string; max: string }>
   >(() =>
     Object.fromEntries(
-      (initialData?.gradeRanges ?? DEFAULT_GRADES).map(grade => [
+      hydrateAssessment(initialData).gradeRanges.map(grade => [
         grade.id,
         { min: String(grade.min), max: String(grade.max) }
       ])
@@ -187,6 +244,21 @@ const StepAssessment = ({
   )
 
   const [formError, setFormError] = useState('')
+
+  useEffect(() => {
+    if (!initialData || Object.keys(initialData).length === 0) return
+    const hydrated = hydrateAssessment(initialData)
+    setForm(hydrated)
+    setPassingScoreInput(String(hydrated.passingScore))
+    setRangeInputs(
+      Object.fromEntries(
+        hydrated.gradeRanges.map(grade => [
+          grade.id,
+          { min: String(grade.min), max: String(grade.max) }
+        ])
+      )
+    )
+  }, [initialData])
 
   const gradeValidation = useMemo(
     () => validateGrades(form.gradeRanges),
@@ -205,14 +277,18 @@ const StepAssessment = ({
 
   const gradesValid = gradeValidation.valid
 
+  const toParentPayload = (nextForm: AssessmentForm): Record<string, unknown> => ({
+    ...nextForm,
+    assessmentEnabled: nextForm.enabled
+  })
+
   const updateForm = <K extends keyof AssessmentForm>(
     field: K,
     value: AssessmentForm[K]
   ) => {
     const next = { ...form, [field]: value }
-
     setForm(next)
-    onDataChange?.(next)
+    onDataChange?.(toParentPayload(next))
     setFormError('')
   }
 
@@ -220,7 +296,6 @@ const StepAssessment = ({
     const nextGrades = form.gradeRanges.map(grade =>
       grade.id === id ? { ...grade, label } : grade
     )
-
     updateForm('gradeRanges', nextGrades)
   }
 
@@ -240,12 +315,10 @@ const StepAssessment = ({
     if (rawValue.trim() === '') return
 
     const value = Number(rawValue)
-
     if (!Number.isInteger(value) || value < 0 || value > 100) return
 
     const ascending = [...form.gradeRanges].sort((a, b) => a.min - b.min)
     const index = ascending.findIndex(grade => grade.id === id)
-
     if (index < 0) return
 
     const proposed = ascending.map(grade => ({ ...grade }))
@@ -254,18 +327,14 @@ const StepAssessment = ({
     if (field === 'min') {
       if (value > selected.max) return
       if (index === 0 && value !== 0) return
-
       selected.min = value
-
       if (index > 0) {
         proposed[index - 1].max = value - 1
       }
     } else {
       if (value < selected.min) return
       if (index === proposed.length - 1 && value !== 100) return
-
       selected.max = value
-
       if (index < proposed.length - 1) {
         proposed[index + 1].min = value + 1
       }
@@ -275,7 +344,7 @@ const StepAssessment = ({
     const next = { ...form, gradeRanges: nextGrades }
 
     setForm(next)
-    onDataChange?.(next)
+    onDataChange?.(toParentPayload(next))
 
     setRangeInputs(
       Object.fromEntries(
@@ -328,10 +397,8 @@ const StepAssessment = ({
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-
     if (!validateForm()) return
-
-    onDataChange?.(form)
+    onDataChange?.(toParentPayload(form))
     handleNext()
   }
 
@@ -453,8 +520,8 @@ const StepAssessment = ({
                     </Typography>
                   </Box>
 
-                  <Grid container spacing={{ xs: 2.5, md: 3 }}>
-                    <Grid size={{ xs: 12, md: 6 }}>
+                  <Grid container spacing={3}>
+                    <Grid item xs={12} md={6}>
                       <TextField
                         fullWidth
                         required
@@ -473,7 +540,6 @@ const StepAssessment = ({
                           }
 
                           const number = Number(value)
-
                           if (Number.isInteger(number)) {
                             updateForm('passingScore', number)
                           }
@@ -530,7 +596,9 @@ const StepAssessment = ({
                           }
                         />
                       }
-                      label={gradesValid ? 'Rentang valid' : 'Rentang tidak valid'}
+                      label={
+                        gradesValid ? 'Rentang valid' : 'Rentang tidak valid'
+                      }
                     />
                   </Stack>
 
@@ -549,7 +617,7 @@ const StepAssessment = ({
                   )}
 
                   <Stack spacing={2.5}>
-                    {sortedGrades.map((grade, index) => {
+                    {sortedGrades.map(grade => {
                       const gradeError =
                         gradeValidation.errors[`grade-${grade.id}`]
 
@@ -638,10 +706,10 @@ const StepAssessment = ({
 
                             <Grid
                               container
-                              spacing={{ xs: 2.5, md: 3 }}
+                              spacing={3}
                               alignItems='flex-start'
                             >
-                              <Grid size={{ xs: 12, md: 4 }}>
+                              <Grid item xs={12} md={4}>
                                 <TextField
                                   fullWidth
                                   required
@@ -664,7 +732,7 @@ const StepAssessment = ({
                                 />
                               </Grid>
 
-                              <Grid size={{ xs: 6, md: 4 }}>
+                              <Grid item xs={6} md={4}>
                                 <TextField
                                   fullWidth
                                   required
@@ -697,7 +765,7 @@ const StepAssessment = ({
                                 />
                               </Grid>
 
-                              <Grid size={{ xs: 6, md: 4 }}>
+                              <Grid item xs={6} md={4}>
                                 <TextField
                                   fullWidth
                                   required
@@ -748,7 +816,8 @@ const StepAssessment = ({
                       color='text.secondary'
                       sx={{ mt: 0.5, mb: 2.5 }}
                     >
-                      Simulasi kategori dan status kelulusan untuk beberapa skor.
+                      Simulasi kategori dan status kelulusan untuk beberapa
+                      skor.
                     </Typography>
 
                     <Grid container spacing={2.5}>
@@ -757,7 +826,7 @@ const StepAssessment = ({
                         const passed = score >= form.passingScore
 
                         return (
-                          <Grid key={score} size={{ xs: 6, sm: 4, md: 3 }}>
+                          <Grid key={score} item xs={6} sm={4} md={3}>
                             <Box
                               sx={{
                                 p: 2.5,
@@ -882,7 +951,7 @@ const StepAssessment = ({
             </Typography>
 
             <Grid container spacing={3}>
-              <Grid size={{ xs: 12, sm: 4 }}>
+              <Grid item xs={12} sm={4}>
                 <Typography variant='body2' color='text.secondary'>
                   Sistem penilaian
                 </Typography>
@@ -891,7 +960,7 @@ const StepAssessment = ({
                 </Typography>
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 4 }}>
+              <Grid item xs={12} sm={4}>
                 <Typography variant='body2' color='text.secondary'>
                   Nilai kelulusan
                 </Typography>
@@ -902,7 +971,7 @@ const StepAssessment = ({
                 </Typography>
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 4 }}>
+              <Grid item xs={12} sm={4}>
                 <Typography variant='body2' color='text.secondary'>
                   Sertifikat
                 </Typography>
@@ -926,6 +995,7 @@ const StepAssessment = ({
             type='button'
             variant='tonal'
             color='secondary'
+            disabled={submitting}
             onClick={handlePrev}
             startIcon={<i className='tabler-arrow-left' />}
           >
@@ -936,7 +1006,7 @@ const StepAssessment = ({
             type='submit'
             variant='contained'
             disabled={
-              (form.enabled && !gradesValid) || !passingScoreValid
+              submitting || (form.enabled && !gradesValid) || !passingScoreValid
             }
             endIcon={<i className='tabler-arrow-right' />}
             sx={{

@@ -1,3 +1,5 @@
+'use client'
+
 // React Imports
 import { useEffect, useState, forwardRef, useCallback } from 'react'
 
@@ -30,7 +32,7 @@ import CustomTextField from '@core/components/mui/TextField'
 // Styled Component Imports
 import AppReactDatepicker from '@/libs/styles/AppReactDatepicker'
 
-// Slice Imports
+// Slice & Hook Imports
 import {
   addEvent,
   deleteEvent,
@@ -38,6 +40,7 @@ import {
   selectedEvent,
   filterEvents
 } from '@/redux-store/slices/calendar'
+import { useTrainingSchedules } from '@/hooks/useTrainingSchedules'
 
 interface PickerProps {
   label?: string
@@ -46,6 +49,7 @@ interface PickerProps {
 }
 
 interface DefaultStateType {
+  trainingId: string
   title: string
   allDay: boolean
   calendar: string
@@ -58,8 +62,8 @@ interface DefaultStateType {
   startDate: Date
 }
 
-// Default State
 const defaultState: DefaultStateType = {
+  trainingId: '',
   title: '',
   allDay: false,
   calendar: 'Pelatihan',
@@ -72,38 +76,62 @@ const defaultState: DefaultStateType = {
   startDate: new Date()
 }
 
-const AddEventSidebar = (props: AddEventSidebarType) => {
-  // Props
+type ExtendedAddEventSidebarProps = AddEventSidebarType & {
+  trainingOptions?: {
+    id: string
+    title: string
+    code: string
+    quota: number
+    defaultLocation: string
+    defaultInstructor: string
+  }[]
+  instructorOptions?: {
+    id: string
+    name: string
+  }[]
+  submitting?: boolean
+  onSaveSchedule?: (
+    payload: AddEventType & { trainingId?: string },
+    existingId?: string | number
+  ) => Promise<unknown>
+  onDeleteSchedule?: (id: string | number) => Promise<unknown>
+}
+
+const AddEventSidebar = (props: ExtendedAddEventSidebarProps) => {
   const {
     calendarStore,
     dispatch,
     addEventSidebarOpen,
-    handleAddEventSidebarToggle
+    handleAddEventSidebarToggle,
+    trainingOptions: propTrainings,
+    instructorOptions: propInstructors,
+    submitting: propSubmitting,
+    onSaveSchedule: propOnSave,
+    onDeleteSchedule: propOnDelete
   } = props
 
-  // States
-  const [values, setValues] =
-    useState<DefaultStateType>(defaultState)
+  const hook = useTrainingSchedules()
+  const trainingOptions = propTrainings ?? hook.options.trainings
+  const instructorOptions = propInstructors ?? hook.options.instructors
+  const isSubmitting = propSubmitting ?? hook.submitting
 
-  // Refs
-  const PickersComponent = forwardRef(
-    ({ ...props }: PickerProps, ref) => {
-      return (
-        <CustomTextField
-          inputRef={ref}
-          fullWidth
-          {...props}
-          label={props.label || ''}
-          className='is-full'
-          error={props.error}
-        />
-      )
-    }
-  )
+  const [values, setValues] = useState<DefaultStateType>(defaultState)
 
-  // Hooks
-  const isBelowSmScreen = useMediaQuery(
-    (theme: Theme) => theme.breakpoints.down('sm')
+  const PickersComponent = forwardRef(({ ...props }: PickerProps, ref) => {
+    return (
+      <CustomTextField
+        inputRef={ref}
+        fullWidth
+        {...props}
+        label={props.label || ''}
+        className='is-full'
+        error={props.error}
+      />
+    )
+  })
+
+  const isBelowSmScreen = useMediaQuery((theme: Theme) =>
+    theme.breakpoints.down('sm')
   )
 
   const {
@@ -118,7 +146,6 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
     }
   })
 
-  // Reset form from selected event
   const resetToStoredValues = useCallback(() => {
     if (calendarStore.selectedEvent !== null) {
       const event = calendarStore.selectedEvent
@@ -126,138 +153,111 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
       setValue('title', event.title || '')
 
       setValues({
+        trainingId: event.extendedProps?.trainingId || '',
         title: event.title || '',
         allDay: event.allDay ?? false,
-
-        calendar:
-          event.extendedProps?.calendar ||
-          'Pelatihan',
-
-        instructor:
-          event.extendedProps?.instructor ||
-          '',
-
-        location:
-          event.extendedProps?.location ||
-          '',
-
-        room:
-          event.extendedProps?.room ||
-          '',
-
-        capacity:
-          event.extendedProps?.capacity ||
-          30,
-
-        description:
-          event.extendedProps?.description ||
-          '',
-
+        calendar: event.extendedProps?.calendar || 'Pelatihan',
+        instructor: event.extendedProps?.instructor || '',
+        location: event.extendedProps?.location || '',
+        room: event.extendedProps?.room || '',
+        capacity: event.extendedProps?.capacity || 30,
+        description: event.extendedProps?.description || '',
         endDate:
           event.end !== null
             ? new Date(event.end)
             : event.start !== null
               ? new Date(event.start)
               : new Date(),
-
         startDate:
-          event.start !== null
-            ? new Date(event.start)
-            : new Date()
+          event.start !== null ? new Date(event.start) : new Date()
       })
     }
-  }, [
-    setValue,
-    calendarStore.selectedEvent
-  ])
+  }, [setValue, calendarStore.selectedEvent])
 
-  // Reset form
   const resetToEmptyValues = useCallback(() => {
+    const firstTraining = trainingOptions[0]
     setValue('title', '')
-    setValues(defaultState)
-  }, [setValue])
+    setValues({
+      ...defaultState,
+      trainingId: firstTraining?.id || '',
+      instructor: firstTraining?.defaultInstructor || instructorOptions[0]?.name || '',
+      capacity: firstTraining?.quota || 30
+    })
+  }, [setValue, trainingOptions, instructorOptions])
 
-  // Close sidebar
   const handleSidebarClose = () => {
     setValues(defaultState)
     clearErrors()
-
     dispatch(selectedEvent(null))
-
     handleAddEventSidebarToggle()
   }
 
-  // Submit
-  const onSubmit = (data: { title: string }) => {
-    const modifiedEvent: AddEventType = {
+  const onSubmit = async (data: { title: string }) => {
+    const modifiedEvent: AddEventType & { trainingId?: string } = {
       display: 'block',
-
+      trainingId: values.trainingId || undefined,
       title: data.title,
-
       start: values.startDate,
-
       end: values.endDate,
-
       allDay: values.allDay,
-
       extendedProps: {
         calendar: values.calendar,
-
         instructor: values.instructor,
-
         location: values.location,
-
         room: values.room,
-
         capacity: values.capacity,
-
-        description:
-          values.description.length
-            ? values.description
-            : undefined
+        description: values.description.length ? values.description : undefined
       }
     }
 
-    // Add new event
-    if (
-      calendarStore.selectedEvent === null ||
-      (
-        calendarStore.selectedEvent !== null &&
-        !calendarStore.selectedEvent.title.length
-      )
-    ) {
-      dispatch(addEvent(modifiedEvent))
-    }
+    const isExisting =
+      calendarStore.selectedEvent !== null &&
+      Boolean(calendarStore.selectedEvent.title?.length) &&
+      calendarStore.selectedEvent.id !== undefined &&
+      calendarStore.selectedEvent.id !== null
 
-    // Update existing event
-    else {
-      dispatch(
-        updateEvent({
-          ...modifiedEvent,
-          id: calendarStore.selectedEvent.id
-        })
-      )
-    }
-
-    dispatch(filterEvents())
-
-    handleSidebarClose()
-  }
-
-  // Delete event
-  const handleDeleteButtonClick = () => {
-    if (calendarStore.selectedEvent) {
-      dispatch(
-        deleteEvent(calendarStore.selectedEvent.id)
-      )
+    try {
+      if (propOnSave) {
+        await propOnSave(
+          modifiedEvent,
+          isExisting ? calendarStore.selectedEvent!.id : undefined
+        )
+      } else if (isExisting) {
+        const saved = await hook.updateSchedule(
+          calendarStore.selectedEvent!.id,
+          modifiedEvent
+        )
+        dispatch(updateEvent(saved))
+      } else {
+        const created = await hook.createSchedule(modifiedEvent)
+        dispatch(addEvent(created))
+      }
 
       dispatch(filterEvents())
+      handleSidebarClose()
+    } catch {
+      // Error sudah tercatat di hook
     }
-
-    handleSidebarClose()
   }
 
-  // Handle start date
+  const handleDeleteButtonClick = async () => {
+    if (calendarStore.selectedEvent?.id !== undefined) {
+      const targetId = calendarStore.selectedEvent.id
+      try {
+        if (propOnDelete) {
+          await propOnDelete(targetId)
+        } else {
+          await hook.deleteSchedule(targetId)
+        }
+        dispatch(deleteEvent(targetId))
+        dispatch(filterEvents())
+        handleSidebarClose()
+      } catch {
+        // Error sudah tercatat di hook
+      }
+    }
+  }
+
   const handleStartDate = (date: Date | null) => {
     if (date && date > values.endDate) {
       setValues({
@@ -268,59 +268,12 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
     }
   }
 
-  // Footer
-  const RenderSidebarFooter = () => {
-    const isEditing =
-      calendarStore.selectedEvent !== null &&
-      calendarStore.selectedEvent.title.length
+  const isEditing =
+    calendarStore.selectedEvent !== null &&
+    Boolean(calendarStore.selectedEvent.title?.length)
 
-    if (!isEditing) {
-      return (
-        <div className='flex gap-4'>
-          <Button
-            type='submit'
-            variant='contained'
-          >
-            Simpan Jadwal
-          </Button>
+  const ScrollWrapper = isBelowSmScreen ? 'div' : PerfectScrollbar
 
-          <Button
-            variant='outlined'
-            color='secondary'
-            onClick={resetToEmptyValues}
-          >
-            Reset
-          </Button>
-        </div>
-      )
-    }
-
-    return (
-      <div className='flex gap-4'>
-        <Button
-          type='submit'
-          variant='contained'
-        >
-          Simpan Perubahan
-        </Button>
-
-        <Button
-          variant='outlined'
-          color='secondary'
-          onClick={resetToStoredValues}
-        >
-          Reset
-        </Button>
-      </div>
-    )
-  }
-
-  // Scroll wrapper
-  const ScrollWrapper = isBelowSmScreen
-    ? 'div'
-    : PerfectScrollbar
-
-  // Sync selected event
   useEffect(() => {
     if (calendarStore.selectedEvent !== null) {
       resetToStoredValues()
@@ -339,73 +292,43 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
       anchor='right'
       open={addEventSidebarOpen}
       onClose={handleSidebarClose}
-      ModalProps={{
-        keepMounted: true
-      }}
-      sx={{
-        '& .MuiDrawer-paper': {
-          width: ['100%', 400]
-        }
-      }}
+      ModalProps={{ keepMounted: true }}
+      sx={{ '& .MuiDrawer-paper': { width: ['100%', 400] } }}
     >
-      {/* Header */}
       <Box className='flex justify-between items-center sidebar-header plb-5 pli-6 border-be'>
         <Box>
           <Typography variant='h5'>
-            {calendarStore.selectedEvent &&
-            calendarStore.selectedEvent.title.length
-              ? 'Edit Jadwal'
-              : 'Tambah Jadwal'}
+            {isEditing ? 'Edit Jadwal' : 'Tambah Jadwal'}
           </Typography>
-
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
+          <Typography variant='body2' color='text.secondary'>
             Atur jadwal pelatihan
           </Typography>
         </Box>
 
-        {calendarStore.selectedEvent &&
-        calendarStore.selectedEvent.title.length ? (
+        {isEditing ? (
           <Box className='flex items-center gap-1'>
             <IconButton
               size='small'
+              disabled={isSubmitting}
               onClick={handleDeleteButtonClick}
             >
               <i className='tabler-trash text-2xl text-textPrimary' />
             </IconButton>
-
-            <IconButton
-              size='small'
-              onClick={handleSidebarClose}
-            >
+            <IconButton size='small' onClick={handleSidebarClose}>
               <i className='tabler-x text-2xl text-textPrimary' />
             </IconButton>
           </Box>
         ) : (
-          <IconButton
-            size='small'
-            onClick={handleSidebarClose}
-          >
+          <IconButton size='small' onClick={handleSidebarClose}>
             <i className='tabler-x text-2xl text-textPrimary' />
           </IconButton>
         )}
       </Box>
 
-      {/* Body */}
       <ScrollWrapper
         {...(isBelowSmScreen
-          ? {
-            className:
-              'bs-full overflow-y-auto overflow-x-hidden'
-          }
-          : {
-            options: {
-              wheelPropagation: false,
-              suppressScrollX: true
-            }
-          })}
+          ? { className: 'bs-full overflow-y-auto overflow-x-hidden' }
+          : { options: { wheelPropagation: false, suppressScrollX: true } })}
       >
         <Box className='sidebar-body plb-5 pli-6'>
           <form
@@ -413,43 +336,49 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
             autoComplete='off'
             className='flex flex-col gap-6'
           >
-            {/* Pelatihan */}
+            {/* Program Pelatihan (Sumber DB) */}
+            {trainingOptions.length > 0 && (
+              <CustomTextField
+                select
+                fullWidth
+                label='Program Pelatihan'
+                value={values.trainingId}
+                onChange={e => {
+                  const selectedId = e.target.value
+                  const matched = trainingOptions.find(t => t.id === selectedId)
+                  setValues(prev => ({
+                    ...prev,
+                    trainingId: selectedId,
+                    capacity: matched?.quota ?? prev.capacity,
+                    instructor: matched?.defaultInstructor || prev.instructor
+                  }))
+                }}
+              >
+                {trainingOptions.map(tr => (
+                  <MenuItem key={tr.id} value={tr.id}>
+                    {tr.title} ({tr.code})
+                  </MenuItem>
+                ))}
+              </CustomTextField>
+            )}
+
+            {/* Judul Sesi / Jadwal */}
             <Controller
               name='title'
               control={control}
-              rules={{
-                required: true
-              }}
-              render={({
-                         field: {
-                           value,
-                           onChange
-                         }
-                       }) => (
+              rules={{ required: true }}
+              render={({ field: { value, onChange } }) => (
                 <CustomTextField
                   fullWidth
-                  select
-                  label='Pelatihan'
+                  label='Judul Sesi / Jadwal'
+                  placeholder='Contoh: Sesi 1 — Pengantar Materi'
                   value={value}
                   onChange={onChange}
                   {...(errors.title && {
                     error: true,
-                    helperText:
-                      'Pelatihan wajib dipilih'
+                    helperText: 'Judul jadwal wajib diisi'
                   })}
-                >
-                  <MenuItem value='Pelatihan Digital Marketing untuk UMKM'>
-                    Digital Marketing untuk UMKM
-                  </MenuItem>
-
-                  <MenuItem value='Pelatihan Administrasi Perkantoran'>
-                    Administrasi Perkantoran
-                  </MenuItem>
-
-                  <MenuItem value='Pelatihan Kewirausahaan Pemula'>
-                    Kewirausahaan Pemula
-                  </MenuItem>
-                </CustomTextField>
+                />
               )}
             />
 
@@ -460,57 +389,37 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               label='Jenis Jadwal'
               value={values.calendar}
               onChange={e =>
-                setValues({
-                  ...values,
-                  calendar: e.target.value
-                })
+                setValues({ ...values, calendar: e.target.value })
               }
             >
-              <MenuItem value='Pelatihan'>
-                Pelatihan
-              </MenuItem>
-
-              <MenuItem value='Pendaftaran'>
-                Pendaftaran
-              </MenuItem>
-
-              <MenuItem value='Penilaian'>
-                Penilaian
-              </MenuItem>
-
-              <MenuItem value='Sertifikasi'>
-                Sertifikasi
-              </MenuItem>
-
-              <MenuItem value='Dibatalkan'>
-                Dibatalkan
-              </MenuItem>
+              <MenuItem value='Pelatihan'>Pelatihan</MenuItem>
+              <MenuItem value='Pendaftaran'>Pendaftaran</MenuItem>
+              <MenuItem value='Penilaian'>Penilaian</MenuItem>
+              <MenuItem value='Sertifikasi'>Sertifikasi</MenuItem>
+              <MenuItem value='Dibatalkan'>Dibatalkan</MenuItem>
             </CustomTextField>
 
-            {/* Pelatih */}
+            {/* Pelatih (Sumber DB) */}
             <CustomTextField
               select
               fullWidth
               label='Pelatih'
               value={values.instructor}
               onChange={e =>
-                setValues({
-                  ...values,
-                  instructor: e.target.value
-                })
+                setValues({ ...values, instructor: e.target.value })
               }
             >
-              <MenuItem value='Budi Santoso'>
-                Budi Santoso
-              </MenuItem>
-
-              <MenuItem value='Siti Rahma'>
-                Siti Rahma
-              </MenuItem>
-
-              <MenuItem value='Fajar Hidayat'>
-                Fajar Hidayat
-              </MenuItem>
+              {instructorOptions.length > 0 ? (
+                instructorOptions.map(inst => (
+                  <MenuItem key={inst.id} value={inst.name}>
+                    {inst.name}
+                  </MenuItem>
+                ))
+              ) : (
+                <MenuItem value={values.instructor || 'Instruktur Pelatihan'}>
+                  {values.instructor || 'Instruktur Pelatihan'}
+                </MenuItem>
+              )}
             </CustomTextField>
 
             {/* Start Date */}
@@ -521,25 +430,13 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               selected={values.startDate}
               startDate={values.startDate}
               showTimeSelect={!values.allDay}
-              dateFormat={
-                !values.allDay
-                  ? 'yyyy-MM-dd HH:mm'
-                  : 'yyyy-MM-dd'
-              }
+              dateFormat={!values.allDay ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd'}
               customInput={
-                <PickersComponent
-                  label='Tanggal Mulai'
-                  registername='startDate'
-                />
+                <PickersComponent label='Tanggal Mulai' registername='startDate' />
               }
-              onChange={(
-                date: Date | null
-              ) =>
+              onChange={(date: Date | null) =>
                 date !== null &&
-                setValues({
-                  ...values,
-                  startDate: new Date(date)
-                })
+                setValues({ ...values, startDate: new Date(date) })
               }
               onSelect={handleStartDate}
             />
@@ -553,25 +450,13 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               minDate={values.startDate}
               startDate={values.startDate}
               showTimeSelect={!values.allDay}
-              dateFormat={
-                !values.allDay
-                  ? 'yyyy-MM-dd HH:mm'
-                  : 'yyyy-MM-dd'
-              }
+              dateFormat={!values.allDay ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd'}
               customInput={
-                <PickersComponent
-                  label='Tanggal Selesai'
-                  registername='endDate'
-                />
+                <PickersComponent label='Tanggal Selesai' registername='endDate' />
               }
-              onChange={(
-                date: Date | null
-              ) =>
+              onChange={(date: Date | null) =>
                 date !== null &&
-                setValues({
-                  ...values,
-                  endDate: new Date(date)
-                })
+                setValues({ ...values, endDate: new Date(date) })
               }
             />
 
@@ -583,11 +468,7 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
                   <Switch
                     checked={values.allDay}
                     onChange={e =>
-                      setValues({
-                        ...values,
-                        allDay:
-                        e.target.checked
-                      })
+                      setValues({ ...values, allDay: e.target.checked })
                     }
                   />
                 }
@@ -601,10 +482,7 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               placeholder='Contoh: Balai Pelatihan Diskop'
               value={values.location}
               onChange={e =>
-                setValues({
-                  ...values,
-                  location: e.target.value
-                })
+                setValues({ ...values, location: e.target.value })
               }
             />
 
@@ -614,12 +492,7 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               label='Ruangan'
               placeholder='Contoh: Ruang Pelatihan A'
               value={values.room}
-              onChange={e =>
-                setValues({
-                  ...values,
-                  room: e.target.value
-                })
-              }
+              onChange={e => setValues({ ...values, room: e.target.value })}
             />
 
             {/* Kapasitas */}
@@ -629,14 +502,9 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               label='Kapasitas Peserta'
               value={values.capacity}
               onChange={e =>
-                setValues({
-                  ...values,
-                  capacity: Number(e.target.value)
-                })
+                setValues({ ...values, capacity: Number(e.target.value) })
               }
-              inputProps={{
-                min: 1
-              }}
+              inputProps={{ min: 1 }}
             />
 
             {/* Description */}
@@ -649,17 +517,23 @@ const AddEventSidebar = (props: AddEventSidebarType) => {
               placeholder='Tambahkan keterangan jadwal...'
               value={values.description}
               onChange={e =>
-                setValues({
-                  ...values,
-                  description:
-                  e.target.value
-                })
+                setValues({ ...values, description: e.target.value })
               }
             />
 
             {/* Footer */}
-            <div className='flex items-center'>
-              <RenderSidebarFooter />
+            <div className='flex items-center gap-4'>
+              <Button type='submit' variant='contained' disabled={isSubmitting}>
+                {isEditing ? 'Simpan Perubahan' : 'Simpan Jadwal'}
+              </Button>
+              <Button
+                variant='outlined'
+                color='secondary'
+                disabled={isSubmitting}
+                onClick={isEditing ? resetToStoredValues : resetToEmptyValues}
+              >
+                Reset
+              </Button>
             </div>
           </form>
         </Box>

@@ -1,155 +1,36 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 
 // MUI Imports
-import Grid from '@mui/material/Grid2'
+import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
-import CardHeader from '@mui/material/CardHeader'
 import CardContent from '@mui/material/CardContent'
-import Typography from '@mui/material/Typography'
-import Divider from '@mui/material/Divider'
-import IconButton from '@mui/material/IconButton'
+import CardHeader from '@mui/material/CardHeader'
 import Chip from '@mui/material/Chip'
 import Dialog from '@mui/material/Dialog'
-import DialogTitle from '@mui/material/DialogTitle'
-import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
-import Button from '@mui/material/Button'
-import Menu from '@mui/material/Menu'
-import MenuItem from '@mui/material/MenuItem'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import Divider from '@mui/material/Divider'
+import Grid from '@mui/material/Grid2'
+import IconButton from '@mui/material/IconButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
+import Skeleton from '@mui/material/Skeleton'
+import Typography from '@mui/material/Typography'
 
-/* =========================================================
-   TYPES
-========================================================= */
+import CustomTextField from '@core/components/mui/TextField'
+import type {
+  ProfileMediaCategoryKey,
+  ProfileMediaItem
+} from '@/services/profile-media.service'
 
-type DocumentType = 'image' | 'pdf' | 'document'
-
-type DocumentCategory =
-  | 'photo'
-  | 'identity'
-  | 'education'
-  | 'certificate'
-  | 'administration'
-  | 'other'
-
-type DocumentItem = {
-  id: number
-  name: string
-  description: string
-  type: DocumentType
-  category: DocumentCategory
-  fileType: 'JPG' | 'JPEG' | 'PNG' | 'WEBP' | 'PDF' | 'DOCX'
-  size: string
-  updatedAt: string
-  preview?: string
-  verified?: boolean
-}
-
-/* =========================================================
-   MOCK DATA
-========================================================= */
-
-const documents: DocumentItem[] = [
-  {
-    id: 1,
-    name: 'Pas Foto',
-    description: 'Pas foto resmi peserta',
-    type: 'image',
-    category: 'photo',
-    fileType: 'JPG',
-    size: '1.2 MB',
-    updatedAt: '12 September 2026',
-    preview: '/images/avatars/1.png',
-    verified: true
-  },
-  {
-    id: 2,
-    name: 'Kartu Tanda Penduduk',
-    description: 'Dokumen identitas pribadi',
-    type: 'image',
-    category: 'identity',
-    fileType: 'JPG',
-    size: '2.1 MB',
-    updatedAt: '12 September 2026',
-    preview: '/images/avatars/1.png',
-    verified: true
-  },
-  {
-    id: 3,
-    name: 'Kartu Keluarga',
-    description: 'Dokumen data keluarga',
-    type: 'pdf',
-    category: 'identity',
-    fileType: 'PDF',
-    size: '1.4 MB',
-    updatedAt: '12 September 2026',
-    verified: true
-  },
-  {
-    id: 4,
-    name: 'Ijazah S1',
-    description: 'Dokumen pendidikan terakhir',
-    type: 'image',
-    category: 'education',
-    fileType: 'JPG',
-    size: '2.8 MB',
-    updatedAt: '20 Agustus 2026',
-    preview: '/images/avatars/1.png',
-    verified: true
-  },
-  {
-    id: 5,
-    name: 'Sertifikat Web Development',
-    description: 'Sertifikat penyelesaian pelatihan',
-    type: 'pdf',
-    category: 'certificate',
-    fileType: 'PDF',
-    size: '1.8 MB',
-    updatedAt: '12 September 2026',
-    verified: true
-  },
-  {
-    id: 6,
-    name: 'Sertifikat Digital Marketing',
-    description: 'Sertifikat penyelesaian pelatihan',
-    type: 'pdf',
-    category: 'certificate',
-    fileType: 'PDF',
-    size: '1.5 MB',
-    updatedAt: '28 Agustus 2026',
-    verified: true
-  },
-  {
-    id: 7,
-    name: 'Kartu Peserta DISKOP',
-    description: 'Kartu identitas peserta pelatihan',
-    type: 'pdf',
-    category: 'administration',
-    fileType: 'PDF',
-    size: '820 KB',
-    updatedAt: '15 Agustus 2026'
-  },
-  {
-    id: 8,
-    name: 'Dokumen Pendukung',
-    description: 'Dokumen administrasi peserta',
-    type: 'document',
-    category: 'other',
-    fileType: 'DOCX',
-    size: '950 KB',
-    updatedAt: '5 Agustus 2026'
-  }
-]
-
-/* =========================================================
-   CATEGORY LABEL
-========================================================= */
-
-const categoryLabels: Record<DocumentCategory, string> = {
+const categoryLabels: Record<ProfileMediaCategoryKey, string> = {
   photo: 'Pas Foto',
   identity: 'Identitas',
   education: 'Pendidikan',
@@ -158,19 +39,7 @@ const categoryLabels: Record<DocumentCategory, string> = {
   other: 'Lainnya'
 }
 
-/* =========================================================
-   DOCUMENT PREVIEW
-========================================================= */
-
-const DocumentPreview = ({
-                           document
-                         }: {
-  document: DocumentItem
-}) => {
-  /* -------------------------------------------------------
-     IMAGE
-  ------------------------------------------------------- */
-
+const DocumentPreview = ({ document }: { document: ProfileMediaItem }) => {
   if (document.type === 'image' && document.preview) {
     return (
       <div className='relative overflow-hidden rounded-xl border border-divider bs-[190px]'>
@@ -187,17 +56,11 @@ const DocumentPreview = ({
             <i className='tabler-lock text-[22px] text-textPrimary' />
           </div>
 
-          <Typography
-            variant='caption'
-            className='font-semibold text-white mt-2'
-          >
+          <Typography variant='caption' className='font-semibold text-white mt-2'>
             Dokumen Terlindungi
           </Typography>
 
-          <Typography
-            variant='caption'
-            className='text-white/80'
-          >
+          <Typography variant='caption' className='text-white/80'>
             Klik untuk melihat
           </Typography>
         </div>
@@ -205,31 +68,19 @@ const DocumentPreview = ({
     )
   }
 
-  /* -------------------------------------------------------
-     PDF
-  ------------------------------------------------------- */
-
   if (document.type === 'pdf') {
     return (
       <div className='relative overflow-hidden rounded-xl border border-divider bg-background bs-[190px]'>
         <div className='absolute inset-5 rounded-lg border border-divider bg-paper shadow-sm overflow-hidden'>
           <div className='absolute inset-5 flex flex-col gap-3'>
             <div className='h-3 w-32 rounded bg-error/20' />
-
             <div className='h-2 w-4/5 rounded bg-textSecondary/10' />
             <div className='h-2 w-full rounded bg-textSecondary/10' />
             <div className='h-2 w-11/12 rounded bg-textSecondary/10' />
-
             <div className='mt-2 flex flex-col gap-2'>
               <div className='h-2 w-full rounded bg-textSecondary/10' />
               <div className='h-2 w-10/12 rounded bg-textSecondary/10' />
               <div className='h-2 w-9/12 rounded bg-textSecondary/10' />
-              <div className='h-2 w-full rounded bg-textSecondary/10' />
-            </div>
-
-            <div className='mt-auto flex justify-between'>
-              <div className='h-10 w-20 rounded bg-textSecondary/10' />
-              <div className='h-8 w-24 rounded bg-error/10' />
             </div>
           </div>
 
@@ -241,17 +92,11 @@ const DocumentPreview = ({
             <i className='tabler-file-lock text-[22px] text-textPrimary' />
           </div>
 
-          <Typography
-            variant='caption'
-            className='font-semibold text-white mt-2'
-          >
+          <Typography variant='caption' className='font-semibold text-white mt-2'>
             Dokumen Terlindungi
           </Typography>
 
-          <Typography
-            variant='caption'
-            className='text-white/80'
-          >
+          <Typography variant='caption' className='text-white/80'>
             Klik untuk melihat
           </Typography>
         </div>
@@ -259,24 +104,15 @@ const DocumentPreview = ({
     )
   }
 
-  /* -------------------------------------------------------
-     DOC / DOCX
-  ------------------------------------------------------- */
-
   return (
     <div className='relative overflow-hidden rounded-xl border border-divider bg-background bs-[190px]'>
       <div className='absolute inset-5 rounded-lg border border-divider bg-background overflow-hidden'>
         <div className='absolute inset-5 flex flex-col gap-3'>
           <div className='h-3 w-36 rounded bg-info/20' />
-
           <div className='h-2 w-full rounded bg-textSecondary/10' />
           <div className='h-2 w-11/12 rounded bg-textSecondary/10' />
           <div className='h-2 w-4/5 rounded bg-textSecondary/10' />
-
           <div className='mt-3 h-16 rounded bg-textSecondary/5' />
-
-          <div className='h-2 w-full rounded bg-textSecondary/10' />
-          <div className='h-2 w-9/12 rounded bg-textSecondary/10' />
         </div>
 
         <div className='absolute inset-0 backdrop-blur-[7px] bg-background/30' />
@@ -287,17 +123,11 @@ const DocumentPreview = ({
           <i className='tabler-file-lock text-[22px] text-textPrimary' />
         </div>
 
-        <Typography
-          variant='caption'
-          className='font-semibold text-white mt-2'
-        >
+        <Typography variant='caption' className='font-semibold text-white mt-2'>
           Dokumen Terlindungi
         </Typography>
 
-        <Typography
-          variant='caption'
-          className='text-white/80'
-        >
+        <Typography variant='caption' className='text-white/80'>
           Klik untuk melihat
         </Typography>
       </div>
@@ -305,24 +135,20 @@ const DocumentPreview = ({
   )
 }
 
-/* =========================================================
-   DOCUMENT CARD
-========================================================= */
-
 const DocumentCard = ({
-                        document,
-                        onView,
-                        onDetail,
-                        onDownload
-                      }: {
-  document: DocumentItem
+  document,
+  onView,
+  onDetail,
+  onDownload,
+  onDelete
+}: {
+  document: ProfileMediaItem
   onView: () => void
   onDetail: () => void
   onDownload: () => void
+  onDelete?: () => void
 }) => {
-  const [menuAnchor, setMenuAnchor] =
-    useState<null | HTMLElement>(null)
-
+  const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null)
   const menuOpen = Boolean(menuAnchor)
 
   const handleMenuOpen = (event: MouseEvent<HTMLElement>) => {
@@ -332,21 +158,6 @@ const DocumentCard = ({
 
   const handleMenuClose = () => {
     setMenuAnchor(null)
-  }
-
-  const handleView = () => {
-    handleMenuClose()
-    onView()
-  }
-
-  const handleDetail = () => {
-    handleMenuClose()
-    onDetail()
-  }
-
-  const handleDownload = () => {
-    handleMenuClose()
-    onDownload()
   }
 
   return (
@@ -359,7 +170,6 @@ const DocumentCard = ({
           overflow: 'hidden',
           cursor: 'pointer',
           transition: 'all 0.25s ease',
-
           '&:hover': {
             borderColor: 'var(--mui-palette-primary-main)',
             boxShadow: '0 10px 28px rgba(0,0,0,0.08)',
@@ -372,10 +182,7 @@ const DocumentCard = ({
         <CardContent className='flex flex-col gap-2.5'>
           <div className='flex items-start justify-between gap-2'>
             <div className='min-is-0'>
-              <Typography
-                className='font-medium truncate'
-                title={document.name}
-              >
+              <Typography className='font-medium truncate' title={document.name}>
                 {document.name}
               </Typography>
 
@@ -389,21 +196,14 @@ const DocumentCard = ({
               </Typography>
             </div>
 
-            {/* Dropdown */}
             <IconButton
               size='small'
               className='shrink-0'
               onClick={handleMenuOpen}
               aria-label={`Menu ${document.name}`}
-              aria-controls={
-                menuOpen
-                  ? `document-menu-${document.id}`
-                  : undefined
-              }
+              aria-controls={menuOpen ? `document-menu-${document.id}` : undefined}
               aria-haspopup='true'
-              aria-expanded={
-                menuOpen ? 'true' : undefined
-              }
+              aria-expanded={menuOpen ? 'true' : undefined}
             >
               <i className='tabler-dots-vertical' />
             </IconButton>
@@ -411,11 +211,7 @@ const DocumentCard = ({
 
           <div className='flex items-center justify-between gap-2'>
             <div className='flex items-center gap-2 flex-wrap'>
-              <Chip
-                size='small'
-                variant='tonal'
-                label={categoryLabels[document.category]}
-              />
+              <Chip size='small' variant='tonal' label={categoryLabels[document.category]} />
 
               {document.verified && (
                 <Chip
@@ -423,92 +219,98 @@ const DocumentCard = ({
                   color='success'
                   variant='tonal'
                   label='Terverifikasi'
-                  icon={
-                    <i className='tabler-circle-check text-[13px]' />
-                  }
+                  icon={<i className='tabler-circle-check text-[13px]' />}
                 />
               )}
             </div>
 
-            <Typography
-              variant='caption'
-              color='text.disabled'
-            >
+            <Typography variant='caption' color='text.disabled'>
               {document.fileType}
             </Typography>
           </div>
 
-          <Typography
-            variant='caption'
-            color='text.disabled'
-          >
-            {document.size} • Diperbarui {document.updatedAt}
+          <Typography variant='caption' color='text.disabled'>
+            {document.source} • {document.size} • {document.updatedAt}
           </Typography>
         </CardContent>
       </Card>
-
-      {/* ===================================================
-          DROPDOWN
-      ==================================================== */}
 
       <Menu
         id={`document-menu-${document.id}`}
         anchorEl={menuAnchor}
         open={menuOpen}
         onClose={handleMenuClose}
-        anchorOrigin={{
-          vertical: 'bottom',
-          horizontal: 'right'
-        }}
-        transformOrigin={{
-          vertical: 'top',
-          horizontal: 'right'
-        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <MenuItem onClick={handleView}>
+        <MenuItem
+          onClick={() => {
+            handleMenuClose()
+            onView()
+          }}
+        >
           <ListItemIcon>
             <i className='tabler-eye text-[20px]' />
           </ListItemIcon>
-
           <ListItemText primary='Lihat Dokumen' />
         </MenuItem>
 
-        <MenuItem onClick={handleDetail}>
+        <MenuItem
+          onClick={() => {
+            handleMenuClose()
+            onDetail()
+          }}
+        >
           <ListItemIcon>
             <i className='tabler-info-circle text-[20px]' />
           </ListItemIcon>
-
           <ListItemText primary='Detail Dokumen' />
         </MenuItem>
 
-        <MenuItem onClick={handleDownload}>
+        <MenuItem
+          onClick={() => {
+            handleMenuClose()
+            onDownload()
+          }}
+        >
           <ListItemIcon>
             <i className='tabler-download text-[20px]' />
           </ListItemIcon>
-
           <ListItemText primary='Unduh Dokumen' />
         </MenuItem>
+
+        {document.canDelete && onDelete && (
+          <MenuItem
+            onClick={() => {
+              handleMenuClose()
+              onDelete()
+            }}
+          >
+            <ListItemIcon>
+              <i className='tabler-trash text-[20px] text-error' />
+            </ListItemIcon>
+            <ListItemText primary='Hapus Dokumen' className='text-error' />
+          </MenuItem>
+        )}
       </Menu>
     </>
   )
 }
 
-/* =========================================================
-   DOCUMENT SECTION
-========================================================= */
-
 const DocumentSection = ({
-                           title,
-                           items,
-                           onView,
-                           onDetail,
-                           onDownload
-                         }: {
+  title,
+  items,
+  onView,
+  onDetail,
+  onDownload,
+  onDelete
+}: {
   title: string
-  items: DocumentItem[]
-  onView: (document: DocumentItem) => void
-  onDetail: (document: DocumentItem) => void
-  onDownload: (document: DocumentItem) => void
+  items: ProfileMediaItem[]
+  onView: (document: ProfileMediaItem) => void
+  onDetail: (document: ProfileMediaItem) => void
+  onDownload: (document: ProfileMediaItem) => void
+  onDelete: (document: ProfileMediaItem) => void
 }) => {
   if (!items.length) return null
 
@@ -523,29 +325,20 @@ const DocumentSection = ({
           {title}
         </Typography>
 
-        <Typography
-          variant='caption'
-          color='text.disabled'
-        >
+        <Typography variant='caption' color='text.disabled'>
           {items.length} dokumen
         </Typography>
       </div>
 
       <Grid container spacing={4}>
         {items.map(item => (
-          <Grid
-            key={item.id}
-            size={{
-              xs: 12,
-              sm: 6,
-              lg: 4
-            }}
-          >
+          <Grid key={item.id} size={{ xs: 12, sm: 6, lg: 4 }}>
             <DocumentCard
               document={item}
               onView={() => onView(item)}
               onDetail={() => onDetail(item)}
               onDownload={() => onDownload(item)}
+              onDelete={item.canDelete ? () => onDelete(item) : undefined}
             />
           </Grid>
         ))}
@@ -554,17 +347,13 @@ const DocumentSection = ({
   )
 }
 
-/* =========================================================
-   SECURITY DIALOG
-========================================================= */
-
 const DocumentSecurityDialog = ({
-                                  document,
-                                  open,
-                                  onClose,
-                                  onView
-                                }: {
-  document: DocumentItem | null
+  document,
+  open,
+  onClose,
+  onView
+}: {
+  document: ProfileMediaItem | null
   open: boolean
   onClose: () => void
   onView: () => void
@@ -572,25 +361,13 @@ const DocumentSecurityDialog = ({
   if (!document) return null
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth='sm'
-    >
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth='sm'>
       <DialogTitle className='flex items-center justify-between'>
         <div className='flex flex-col'>
-          <Typography
-            variant='h6'
-            className='font-semibold'
-          >
+          <Typography variant='h6' className='font-semibold'>
             {document.name}
           </Typography>
-
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
+          <Typography variant='body2' color='text.secondary'>
             Dokumen terlindungi
           </Typography>
         </div>
@@ -604,59 +381,32 @@ const DocumentSecurityDialog = ({
         <div className='flex flex-col items-center justify-center py-10 gap-5'>
           <div className='relative'>
             <div className='absolute inset-0 rounded-full bg-primary/10 blur-xl' />
-
             <div className='relative flex items-center justify-center bs-20 is-20 rounded-full bg-primary/10'>
               <i className='tabler-shield-lock text-[42px] text-primary' />
             </div>
           </div>
 
           <div className='flex flex-col items-center text-center gap-1'>
-            <Typography
-              variant='h6'
-              className='font-semibold'
-            >
+            <Typography variant='h6' className='font-semibold'>
               Dokumen Terlindungi
             </Typography>
-
-            <Typography
-              variant='body2'
-              color='text.secondary'
-              className='max-is-[440px]'
-            >
-              Dokumen ini berisi informasi pribadi dan
-              tidak ditampilkan secara langsung untuk
+            <Typography variant='body2' color='text.secondary' className='max-is-[440px]'>
+              Dokumen ini berisi informasi pribadi dan tidak ditampilkan secara langsung untuk
               menjaga keamanan data Anda.
             </Typography>
           </div>
 
           <div className='flex items-center justify-center gap-2 flex-wrap'>
-            <Chip
-              size='small'
-              variant='tonal'
-              label={categoryLabels[document.category]}
-            />
-
-            <Chip
-              size='small'
-              variant='tonal'
-              label={document.fileType}
-            />
-
-            <Chip
-              size='small'
-              variant='tonal'
-              label={document.size}
-            />
-
+            <Chip size='small' variant='tonal' label={categoryLabels[document.category]} />
+            <Chip size='small' variant='tonal' label={document.fileType} />
+            <Chip size='small' variant='tonal' label={document.size} />
             {document.verified && (
               <Chip
                 size='small'
                 color='success'
                 variant='tonal'
                 label='Terverifikasi'
-                icon={
-                  <i className='tabler-circle-check text-[13px]' />
-                }
+                icon={<i className='tabler-circle-check text-[13px]' />}
               />
             )}
           </div>
@@ -664,18 +414,10 @@ const DocumentSecurityDialog = ({
       </DialogContent>
 
       <DialogActions>
-        <Button
-          variant='tonal'
-          onClick={onClose}
-        >
+        <Button variant='tonal' onClick={onClose}>
           Batal
         </Button>
-
-        <Button
-          variant='contained'
-          startIcon={<i className='tabler-eye' />}
-          onClick={onView}
-        >
+        <Button variant='contained' startIcon={<i className='tabler-eye' />} onClick={onView}>
           Lihat Dokumen
         </Button>
       </DialogActions>
@@ -683,17 +425,13 @@ const DocumentSecurityDialog = ({
   )
 }
 
-/* =========================================================
-   DOCUMENT VIEWER
-========================================================= */
-
 const DocumentViewer = ({
-                          document,
-                          open,
-                          onClose,
-                          onDownload
-                        }: {
-  document: DocumentItem | null
+  document,
+  open,
+  onClose,
+  onDownload
+}: {
+  document: ProfileMediaItem | null
   open: boolean
   onClose: () => void
   onDownload: () => void
@@ -701,16 +439,7 @@ const DocumentViewer = ({
   if (!document) return null
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth='md'
-    >
-      {/* ===================================================
-          VIEWER HEADER
-      ==================================================== */}
-
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth='md'>
       <DialogTitle className='flex items-center justify-between gap-4'>
         <div className='flex items-center gap-3 min-is-0'>
           <div className='flex items-center justify-center bs-10 is-10 rounded bg-primary/10 shrink-0'>
@@ -718,19 +447,11 @@ const DocumentViewer = ({
           </div>
 
           <div className='min-is-0'>
-            <Typography
-              variant='h6'
-              className='font-semibold truncate'
-              title={document.name}
-            >
+            <Typography variant='h6' className='font-semibold truncate' title={document.name}>
               {document.name}
             </Typography>
-
-            <Typography
-              variant='caption'
-              color='text.secondary'
-            >
-              {document.fileType} • {document.size}
+            <Typography variant='caption' color='text.secondary'>
+              {document.fileType} • {document.size} • {document.source}
             </Typography>
           </div>
         </div>
@@ -740,138 +461,54 @@ const DocumentViewer = ({
         </IconButton>
       </DialogTitle>
 
-      {/* ===================================================
-          VIEWER CONTENT
-      ==================================================== */}
-
       <DialogContent
         dividers
         sx={{
-          minHeight: 620,
-          backgroundColor:
-            'var(--mui-palette-background-default)'
+          minHeight: 580,
+          backgroundColor: 'var(--mui-palette-background-default)'
         }}
       >
-        {/* =================================================
-            IMAGE
-        ================================================== */}
-
-        {document.type === 'image' &&
-        document.preview ? (
-          <div className='flex items-center justify-center min-h-[580px] w-full p-8'>
-            <div className='relative flex items-center justify-center w-full max-w-[420px] aspect-[3/4] rounded-xl overflow-hidden bg-actionHover border border-divider shadow-xl'>
-              <img
-                src={document.preview}
-                alt={document.name}
-                className='w-full h-full object-cover'
-              />
-
-              <div className='absolute inset-0 pointer-events-none ring-1 ring-inset ring-black/5 rounded-xl' />
-            </div>
+        {document.type === 'image' && document.fileUrl ? (
+          <div className='flex items-center justify-center min-h-[540px] w-full p-4'>
+            <img
+              src={document.fileUrl}
+              alt={document.name}
+              className='max-bs-[540px] max-is-full object-contain rounded-xl border border-divider shadow-lg'
+            />
           </div>
-        ) : document.type === 'pdf' ? (
-          /* =================================================
-             PDF
-          ================================================== */
-
-          <div className='flex items-center justify-center min-h-[580px] p-8'>
-            <div className='relative w-full max-w-[720px] min-h-[500px] rounded-xl bg-white border border-divider shadow-lg overflow-hidden'>
-              <div className='flex items-center gap-3 px-6 py-4 border-b border-divider'>
-                <div className='flex items-center justify-center bs-9 is-9 rounded bg-error/10'>
-                  <i className='tabler-file-type-pdf text-[20px] text-error' />
-                </div>
-
-                <div className='flex flex-col'>
-                  <Typography className='font-medium'>
-                    {document.name}
-                  </Typography>
-
-                  <Typography
-                    variant='caption'
-                    color='text.secondary'
-                  >
-                    PDF Document
-                  </Typography>
-                </div>
-              </div>
-
-              <div className='p-10'>
-                <div className='mx-auto max-w-[560px] min-h-[380px] border border-divider rounded-lg p-10 flex flex-col gap-5'>
-                  <div className='flex justify-center'>
-                    <div className='bs-20 is-20 rounded-full bg-error/10 flex items-center justify-center'>
-                      <i className='tabler-file-type-pdf text-[42px] text-error' />
-                    </div>
-                  </div>
-
-                  <div className='flex flex-col items-center gap-3'>
-                    <div className='h-3 w-64 rounded bg-textSecondary/15' />
-                    <div className='h-2 w-80 max-is-full rounded bg-textSecondary/10' />
-                  </div>
-
-                  <div className='flex flex-col gap-3 mt-5'>
-                    <div className='h-2 w-full rounded bg-textSecondary/10' />
-                    <div className='h-2 w-11/12 rounded bg-textSecondary/10' />
-                    <div className='h-2 w-10/12 rounded bg-textSecondary/10' />
-                    <div className='h-2 w-full rounded bg-textSecondary/10' />
-                    <div className='h-2 w-9/12 rounded bg-textSecondary/10' />
-                    <div className='h-2 w-10/12 rounded bg-textSecondary/10' />
-                  </div>
-
-                  <div className='flex justify-between mt-auto pt-8'>
-                    <div className='h-9 w-28 rounded bg-textSecondary/10' />
-                    <div className='h-9 w-32 rounded bg-error/10' />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+        ) : document.type === 'pdf' && document.fileUrl ? (
+          <iframe
+            src={document.fileUrl}
+            title={document.name}
+            className='is-full bs-[540px] rounded-xl border border-divider bg-white'
+          />
         ) : (
-          /* =================================================
-             DOC / DOCX
-          ================================================== */
-
-          <div className='flex items-center justify-center min-h-[580px]'>
+          <div className='flex items-center justify-center min-h-[540px]'>
             <div className='flex flex-col items-center gap-4 text-center'>
               <div className='flex items-center justify-center bs-24 is-24 rounded-2xl bg-info/10'>
                 <i className='tabler-file-description text-[54px] text-info' />
               </div>
 
-              <Typography
-                variant='h6'
-                className='font-semibold'
-              >
+              <Typography variant='h6' className='font-semibold'>
                 {document.name}
               </Typography>
 
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                Pratinjau dokumen akan tersedia setelah
-                file terhubung dengan penyimpanan.
+              <Typography variant='body2' color='text.secondary'>
+                Pratinjau langsung tidak tersedia untuk format {document.fileType}. Gunakan tombol
+                Unduh di bawah untuk membuka dokumen.
               </Typography>
             </div>
           </div>
         )}
       </DialogContent>
 
-      {/* ===================================================
-          VIEWER ACTIONS
-      ==================================================== */}
-
       <DialogActions>
-        <Button
-          variant='tonal'
-          onClick={onClose}
-        >
+        <Button variant='tonal' onClick={onClose}>
           Tutup
         </Button>
-
         <Button
           variant='contained'
-          startIcon={
-            <i className='tabler-download' />
-          }
+          startIcon={<i className='tabler-download' />}
           onClick={onDownload}
         >
           Unduh
@@ -881,33 +518,21 @@ const DocumentViewer = ({
   )
 }
 
-/* =========================================================
-   DOCUMENT DETAIL
-========================================================= */
-
 const DocumentDetailDialog = ({
-                                document,
-                                open,
-                                onClose
-                              }: {
-  document: DocumentItem | null
+  document,
+  open,
+  onClose
+}: {
+  document: ProfileMediaItem | null
   open: boolean
   onClose: () => void
 }) => {
   if (!document) return null
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth='sm'
-    >
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth='sm'>
       <DialogTitle className='flex items-center justify-between'>
-        <Typography
-          variant='h6'
-          className='font-semibold'
-        >
+        <Typography variant='h6' className='font-semibold'>
           Detail Dokumen
         </Typography>
 
@@ -918,21 +543,14 @@ const DocumentDetailDialog = ({
 
       <DialogContent dividers>
         <div className='flex flex-col gap-5 py-2'>
-          {/* Identity */}
           <div className='flex items-center gap-4'>
             <div className='flex items-center justify-center bs-14 is-14 rounded-xl bg-primary/10 shrink-0'>
               <i className='tabler-file-description text-[28px] text-primary' />
             </div>
 
             <div className='min-is-0'>
-              <Typography className='font-semibold'>
-                {document.name}
-              </Typography>
-
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
+              <Typography className='font-semibold'>{document.name}</Typography>
+              <Typography variant='body2' color='text.secondary'>
                 {document.description}
               </Typography>
             </div>
@@ -940,109 +558,66 @@ const DocumentDetailDialog = ({
 
           <Divider />
 
-          {/* Metadata */}
           <div className='grid grid-cols-2 gap-y-5 gap-x-6'>
             <div>
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
+              <Typography variant='caption' color='text.disabled'>
                 Kategori
               </Typography>
-
-              <Typography className='font-medium'>
-                {categoryLabels[document.category]}
-              </Typography>
+              <Typography className='font-medium'>{categoryLabels[document.category]}</Typography>
             </div>
 
             <div>
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
+              <Typography variant='caption' color='text.disabled'>
+                Sumber
+              </Typography>
+              <Typography className='font-medium'>{document.source}</Typography>
+            </div>
+
+            <div>
+              <Typography variant='caption' color='text.disabled'>
                 Format
               </Typography>
-
-              <Typography className='font-medium'>
-                {document.fileType}
-              </Typography>
+              <Typography className='font-medium'>{document.fileType}</Typography>
             </div>
 
             <div>
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
+              <Typography variant='caption' color='text.disabled'>
                 Ukuran
               </Typography>
-
-              <Typography className='font-medium'>
-                {document.size}
-              </Typography>
+              <Typography className='font-medium'>{document.size}</Typography>
             </div>
 
             <div>
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
+              <Typography variant='caption' color='text.disabled'>
                 Diperbarui
               </Typography>
-
-              <Typography className='font-medium'>
-                {document.updatedAt}
-              </Typography>
+              <Typography className='font-medium'>{document.updatedAt}</Typography>
             </div>
 
             <div>
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
+              <Typography variant='caption' color='text.disabled'>
                 Status
               </Typography>
-
-              {document.verified ? (
-                <Chip
-                  size='small'
-                  color='success'
-                  variant='tonal'
-                  label='Terverifikasi'
-                  icon={
-                    <i className='tabler-circle-check text-[13px]' />
-                  }
-                />
-              ) : (
-                <Chip
-                  size='small'
-                  variant='tonal'
-                  label='Belum diverifikasi'
-                />
-              )}
-            </div>
-
-            <div>
-              <Typography
-                variant='caption'
-                color='text.disabled'
-              >
-                Keamanan
-              </Typography>
-
-              <Typography className='font-medium flex items-center gap-1'>
-                <i className='tabler-lock text-[16px]' />
-                Terlindungi
-              </Typography>
+              <div>
+                {document.verified ? (
+                  <Chip
+                    size='small'
+                    color='success'
+                    variant='tonal'
+                    label='Terverifikasi'
+                    icon={<i className='tabler-circle-check text-[13px]' />}
+                  />
+                ) : (
+                  <Chip size='small' variant='tonal' label='Tersimpan' />
+                )}
+              </div>
             </div>
           </div>
         </div>
       </DialogContent>
 
       <DialogActions>
-        <Button
-          variant='tonal'
-          onClick={onClose}
-        >
+        <Button variant='tonal' onClick={onClose}>
           Tutup
         </Button>
       </DialogActions>
@@ -1050,116 +625,151 @@ const DocumentDetailDialog = ({
   )
 }
 
-/* =========================================================
-   PROFILE MEDIA
-========================================================= */
-
 const ProfileMedia = () => {
-  const [selectedDocument, setSelectedDocument] =
-    useState<DocumentItem | null>(null)
+  const [documents, setDocuments] = useState<ProfileMediaItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [actionMsg, setActionMsg] = useState<{ severity: 'success' | 'error'; text: string } | null>(
+    null
+  )
 
-  const [isSecurityDialogOpen, setIsSecurityDialogOpen] =
-    useState(false)
+  const [selectedDocument, setSelectedDocument] = useState<ProfileMediaItem | null>(null)
+  const [isSecurityDialogOpen, setIsSecurityDialogOpen] = useState(false)
+  const [isViewerOpen, setIsViewerOpen] = useState(false)
+  const [isDetailOpen, setIsDetailOpen] = useState(false)
 
-  const [isViewerOpen, setIsViewerOpen] =
-    useState(false)
+  // Dialog Unggah Dokumen
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [uploadTitle, setUploadTitle] = useState('')
+  const [uploadDesc, setUploadDesc] = useState('')
+  const [uploadCategory, setUploadCategory] = useState<ProfileMediaCategoryKey>('other')
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
 
-  const [isDetailOpen, setIsDetailOpen] =
-    useState(false)
+  const loadMedia = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const res = await fetch('/api/account/media', {
+        cache: 'no-store',
+        credentials: 'include'
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Gagal memuat media dan dokumen.')
+      }
+      setDocuments(Array.isArray(json.data) ? (json.data as ProfileMediaItem[]) : [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat dokumen profil.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  /* -------------------------------------------------------
-     VIEW
-  ------------------------------------------------------- */
+  useEffect(() => {
+    void loadMedia()
+  }, [loadMedia])
 
-  const handleViewDocument = (
-    document: DocumentItem
-  ) => {
-    setSelectedDocument(document)
+  const handleViewDocument = (doc: ProfileMediaItem) => {
+    setSelectedDocument(doc)
     setIsSecurityDialogOpen(true)
   }
-
-  /* -------------------------------------------------------
-     OPEN VIEWER
-  ------------------------------------------------------- */
 
   const handleOpenViewer = () => {
     setIsSecurityDialogOpen(false)
     setIsViewerOpen(true)
   }
 
-  /* -------------------------------------------------------
-     DETAIL
-  ------------------------------------------------------- */
-
-  const handleDetailDocument = (
-    document: DocumentItem
-  ) => {
-    setSelectedDocument(document)
+  const handleDetailDocument = (doc: ProfileMediaItem) => {
+    setSelectedDocument(doc)
     setIsDetailOpen(true)
   }
 
-  /* -------------------------------------------------------
-     DOWNLOAD
-  ------------------------------------------------------- */
-
-  const handleDownloadDocument = (
-    document: DocumentItem
-  ) => {
-    // TODO:
-    // Sambungkan ke secure download endpoint
-    // setelah backend tersedia.
-
-    console.log(
-      'Download document:',
-      document.id,
-      document.name
-    )
+  const handleDownloadDocument = (doc: ProfileMediaItem) => {
+    if (!doc.fileUrl) return
+    const a = window.document.createElement('a')
+    a.href = doc.fileUrl
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    a.download = doc.name || 'dokumen'
+    a.click()
   }
 
-  /* -------------------------------------------------------
-     CURRENT DOWNLOAD
-  ------------------------------------------------------- */
-
-  const handleDownloadSelectedDocument = () => {
-    if (!selectedDocument) return
-
-    handleDownloadDocument(selectedDocument)
+  const handleDeleteDocument = async (doc: ProfileMediaItem) => {
+    if (!doc.canDelete) return
+    setActionMsg(null)
+    try {
+      const res = await fetch(`/api/account/media/${encodeURIComponent(doc.id)}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.message || 'Gagal menghapus dokumen.')
+      }
+      setDocuments(prev => prev.filter(item => item.id !== doc.id))
+      setActionMsg({ severity: 'success', text: json.message || 'Dokumen berhasil dihapus.' })
+    } catch (err) {
+      setActionMsg({
+        severity: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menghapus dokumen.'
+      })
+    }
   }
 
-  /* -------------------------------------------------------
-     FILTERS
-  ------------------------------------------------------- */
+  const handleSubmitUpload = async () => {
+    if (!uploadTitle.trim() || !uploadFile) return
+    setUploading(true)
+    setActionMsg(null)
 
-  const photoDocuments = documents.filter(
-    item => item.category === 'photo'
-  )
+    try {
+      const fd = new FormData()
+      fd.append('title', uploadTitle.trim())
+      fd.append('description', uploadDesc.trim())
+      fd.append('category', uploadCategory)
+      fd.append('file', uploadFile)
 
-  const identityDocuments = documents.filter(
-    item => item.category === 'identity'
-  )
+      const res = await fetch('/api/account/media', {
+        method: 'POST',
+        credentials: 'include',
+        body: fd
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.success || !json?.data) {
+        throw new Error(json?.message || 'Gagal mengunggah dokumen.')
+      }
 
-  const educationDocuments = documents.filter(
-    item => item.category === 'education'
-  )
+      setDocuments(prev => [json.data as ProfileMediaItem, ...prev])
+      setUploadOpen(false)
+      setUploadTitle('')
+      setUploadDesc('')
+      setUploadCategory('other')
+      setUploadFile(null)
+      setActionMsg({ severity: 'success', text: 'Dokumen berhasil diunggah ke database.' })
+    } catch (err) {
+      setActionMsg({
+        severity: 'error',
+        text: err instanceof Error ? err.message : 'Gagal mengunggah dokumen.'
+      })
+    } finally {
+      setUploading(false)
+    }
+  }
 
-  const certificateDocuments = documents.filter(
-    item => item.category === 'certificate'
-  )
-
-  const administrationDocuments = documents.filter(
-    item => item.category === 'administration'
-  )
-
-  const otherDocuments = documents.filter(
-    item => item.category === 'other'
+  const grouped = useMemo(
+    () => ({
+      photo: documents.filter(item => item.category === 'photo'),
+      identity: documents.filter(item => item.category === 'identity'),
+      education: documents.filter(item => item.category === 'education'),
+      certificate: documents.filter(item => item.category === 'certificate'),
+      administration: documents.filter(item => item.category === 'administration'),
+      other: documents.filter(item => item.category === 'other')
+    }),
+    [documents]
   )
 
   return (
     <>
-      {/* =====================================================
-          MAIN CARD
-      ====================================================== */}
-
       <Card>
         <CardHeader
           avatar={
@@ -1168,141 +778,197 @@ const ProfileMedia = () => {
             </div>
           }
           title='Media & Dokumen'
-          subheader='Dokumen penting tersimpan secara aman dan terlindungi'
-          titleTypographyProps={{
-            variant: 'h5',
-            className: 'font-semibold'
-          }}
+          subheader='Dokumen akun, profil, pendaftaran, dan sertifikat Anda tersimpan di database'
+          titleTypographyProps={{ variant: 'h5', className: 'font-semibold' }}
+          action={
+            <Button
+              variant='contained'
+              size='small'
+              startIcon={<i className='tabler-upload' />}
+              onClick={() => setUploadOpen(true)}
+            >
+              Unggah Dokumen
+            </Button>
+          }
         />
 
         <Divider />
 
         <CardContent>
           <div className='flex flex-col gap-7'>
-            {/* =================================================
-                SECURITY NOTICE
-            ================================================== */}
-
             <div className='relative overflow-hidden flex items-center gap-4 p-4 rounded-xl bg-primary/5 border border-primary/10'>
               <div className='absolute -end-10 -top-10 bs-28 is-28 rounded-full bg-primary/5' />
-
               <div className='relative flex items-center justify-center bs-11 is-11 rounded-full bg-primary/10 shrink-0'>
                 <i className='tabler-shield-lock text-[22px] text-primary' />
               </div>
-
               <div className='relative flex flex-col gap-0.5'>
-                <Typography className='font-medium'>
-                  Dokumen Anda terlindungi
-                </Typography>
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Pratinjau dokumen disamarkan untuk menjaga
-                  keamanan informasi pribadi.
+                <Typography className='font-medium'>Dokumen Anda terlindungi</Typography>
+                <Typography variant='body2' color='text.secondary'>
+                  Pratinjau dokumen disamarkan untuk menjaga keamanan informasi pribadi.
                 </Typography>
               </div>
             </div>
 
-            {/* =================================================
-                PAS FOTO
-            ================================================== */}
-
-            <DocumentSection
-              title='Pas Foto'
-              items={photoDocuments}
-              onView={handleViewDocument}
-              onDetail={handleDetailDocument}
-              onDownload={handleDownloadDocument}
-            />
-
-            {identityDocuments.length > 0 && (
-              <Divider />
+            {actionMsg && (
+              <Alert severity={actionMsg.severity} onClose={() => setActionMsg(null)}>
+                {actionMsg.text}
+              </Alert>
             )}
 
-            {/* =================================================
-                IDENTITAS
-            ================================================== */}
+            {error && <Alert severity='error'>{error}</Alert>}
 
-            <DocumentSection
-              title='Identitas'
-              items={identityDocuments}
-              onView={handleViewDocument}
-              onDetail={handleDetailDocument}
-              onDownload={handleDownloadDocument}
-            />
+            {loading ? (
+              <Grid container spacing={4}>
+                {[1, 2, 3].map(i => (
+                  <Grid key={i} size={{ xs: 12, sm: 6, lg: 4 }}>
+                    <Skeleton variant='rounded' height={280} />
+                  </Grid>
+                ))}
+              </Grid>
+            ) : documents.length === 0 ? (
+              <Alert severity='info' variant='outlined'>
+                Belum ada media atau dokumen tersimpan pada akun Anda. Klik{' '}
+                <strong>Unggah Dokumen</strong> untuk menambahkan berkas.
+              </Alert>
+            ) : (
+              <>
+                <DocumentSection
+                  title='Pas Foto'
+                  items={grouped.photo}
+                  onView={handleViewDocument}
+                  onDetail={handleDetailDocument}
+                  onDownload={handleDownloadDocument}
+                  onDelete={handleDeleteDocument}
+                />
 
-            {educationDocuments.length > 0 && (
-              <Divider />
+                {grouped.identity.length > 0 && grouped.photo.length > 0 && <Divider />}
+
+                <DocumentSection
+                  title='Identitas'
+                  items={grouped.identity}
+                  onView={handleViewDocument}
+                  onDetail={handleDetailDocument}
+                  onDownload={handleDownloadDocument}
+                  onDelete={handleDeleteDocument}
+                />
+
+                {grouped.education.length > 0 && <Divider />}
+
+                <DocumentSection
+                  title='Pendidikan'
+                  items={grouped.education}
+                  onView={handleViewDocument}
+                  onDetail={handleDetailDocument}
+                  onDownload={handleDownloadDocument}
+                  onDelete={handleDeleteDocument}
+                />
+
+                {grouped.certificate.length > 0 && <Divider />}
+
+                <DocumentSection
+                  title='Sertifikat'
+                  items={grouped.certificate}
+                  onView={handleViewDocument}
+                  onDetail={handleDetailDocument}
+                  onDownload={handleDownloadDocument}
+                  onDelete={handleDeleteDocument}
+                />
+
+                {grouped.administration.length > 0 && <Divider />}
+
+                <DocumentSection
+                  title='Administrasi'
+                  items={grouped.administration}
+                  onView={handleViewDocument}
+                  onDetail={handleDetailDocument}
+                  onDownload={handleDownloadDocument}
+                  onDelete={handleDeleteDocument}
+                />
+
+                {grouped.other.length > 0 && <Divider />}
+
+                <DocumentSection
+                  title='Lainnya'
+                  items={grouped.other}
+                  onView={handleViewDocument}
+                  onDetail={handleDetailDocument}
+                  onDownload={handleDownloadDocument}
+                  onDelete={handleDeleteDocument}
+                />
+              </>
             )}
-
-            {/* =================================================
-                PENDIDIKAN
-            ================================================== */}
-
-            <DocumentSection
-              title='Pendidikan'
-              items={educationDocuments}
-              onView={handleViewDocument}
-              onDetail={handleDetailDocument}
-              onDownload={handleDownloadDocument}
-            />
-
-            {certificateDocuments.length > 0 && (
-              <Divider />
-            )}
-
-            {/* =================================================
-                SERTIFIKAT
-            ================================================== */}
-
-            <DocumentSection
-              title='Sertifikat'
-              items={certificateDocuments}
-              onView={handleViewDocument}
-              onDetail={handleDetailDocument}
-              onDownload={handleDownloadDocument}
-            />
-
-            {administrationDocuments.length > 0 && (
-              <Divider />
-            )}
-
-            {/* =================================================
-                ADMINISTRASI
-            ================================================== */}
-
-            <DocumentSection
-              title='Administrasi'
-              items={administrationDocuments}
-              onView={handleViewDocument}
-              onDetail={handleDetailDocument}
-              onDownload={handleDownloadDocument}
-            />
-
-            {otherDocuments.length > 0 && (
-              <Divider />
-            )}
-
-            {/* =================================================
-                LAINNYA
-            ================================================== */}
-
-            <DocumentSection
-              title='Lainnya'
-              items={otherDocuments}
-              onView={handleViewDocument}
-              onDetail={handleDetailDocument}
-              onDownload={handleDownloadDocument}
-            />
           </div>
         </CardContent>
       </Card>
 
-      {/* =====================================================
-          SECURITY DIALOG
-      ====================================================== */}
+      {/* Dialog Unggah Dokumen */}
+      <Dialog
+        open={uploadOpen}
+        onClose={() => !uploading && setUploadOpen(false)}
+        fullWidth
+        maxWidth='sm'
+      >
+        <DialogTitle>Unggah Media / Dokumen Profil</DialogTitle>
+        <DialogContent dividers className='flex flex-col gap-4'>
+          <CustomTextField
+            fullWidth
+            required
+            label='Nama Dokumen'
+            placeholder='Contoh: Ijazah S1, Sertifikat Pelatihan, Surat Tugas'
+            value={uploadTitle}
+            onChange={e => setUploadTitle(e.target.value)}
+          />
+
+          <CustomTextField
+            select
+            fullWidth
+            label='Kategori'
+            value={uploadCategory}
+            onChange={e => setUploadCategory(e.target.value as ProfileMediaCategoryKey)}
+          >
+            {(Object.keys(categoryLabels) as ProfileMediaCategoryKey[]).map(key => (
+              <MenuItem key={key} value={key}>
+                {categoryLabels[key]}
+              </MenuItem>
+            ))}
+          </CustomTextField>
+
+          <CustomTextField
+            fullWidth
+            label='Keterangan (Opsional)'
+            placeholder='Deskripsi singkat dokumen...'
+            value={uploadDesc}
+            onChange={e => setUploadDesc(e.target.value)}
+          />
+
+          <Button
+            component='label'
+            variant='tonal'
+            color='primary'
+            startIcon={<i className='tabler-file-upload' />}
+          >
+            {uploadFile ? uploadFile.name : 'Pilih File (JPG, PNG, PDF, DOCX maks. 10 MB)'}
+            <input
+              hidden
+              type='file'
+              accept='.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx'
+              onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+            />
+          </Button>
+        </DialogContent>
+        <DialogActions>
+          <Button variant='tonal' color='secondary' disabled={uploading} onClick={() => setUploadOpen(false)}>
+            Batal
+          </Button>
+          <Button
+            variant='contained'
+            disabled={uploading || !uploadTitle.trim() || !uploadFile}
+            onClick={() => void handleSubmitUpload()}
+          >
+            {uploading ? 'Mengunggah...' : 'Simpan Dokumen'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <DocumentSecurityDialog
         document={selectedDocument}
@@ -1311,20 +977,14 @@ const ProfileMedia = () => {
         onView={handleOpenViewer}
       />
 
-      {/* =====================================================
-          DOCUMENT VIEWER
-      ====================================================== */}
-
       <DocumentViewer
         document={selectedDocument}
         open={isViewerOpen}
         onClose={() => setIsViewerOpen(false)}
-        onDownload={handleDownloadSelectedDocument}
+        onDownload={() => {
+          if (selectedDocument) handleDownloadDocument(selectedDocument)
+        }}
       />
-
-      {/* =====================================================
-          DETAIL DIALOG
-      ====================================================== */}
 
       <DocumentDetailDialog
         document={selectedDocument}

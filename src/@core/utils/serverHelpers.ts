@@ -25,7 +25,7 @@ export const getMode = async () => {
   // Get mode from cookie or fallback to theme config
   const _mode = settingsCookie.mode || themeConfig.mode
 
-  return _mode
+  return _mode;
 }
 
 export const getSystemMode = async (): Promise<SystemMode> => {

@@ -1,13 +1,15 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
+import Autocomplete from '@mui/material/Autocomplete'
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
+import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -20,40 +22,42 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
 import type {
-  TrainingRecord,
-  TrainingSpeaker
-} from '@/types/admin/trainingTypes'
+  SpeakerRecord,
+  TrainingDetailRecord
+} from '@/services/training-detail.service'
 
-type Instructor = TrainingSpeaker & {
+type Instructor = SpeakerRecord & {
   isHead?: boolean
 }
 
-type InstructorsTabProps = {
-  data: TrainingRecord
+type DbTrainerOption = {
+  id: string
+  fullName: string
+  email?: string | null
+  avatarUrl?: string | null
+  position?: string | null
+  organizationName?: string | null
+  expertise?: string[]
+  bio?: string | null
 }
 
-const demoInstructors: Instructor[] = [
-  {
-    id: 'INS-001',
-    name: 'Aditya Pratama',
-    position: 'Senior Trainer',
-    organization: 'Digital Learning Center',
-    avatar: '',
-    bio: 'Berpengalaman dalam pengembangan kompetensi digital dan pendampingan peserta pelatihan.',
-    expertise: ['Digitalisasi', 'Public Speaking', 'Leadership'],
-    isHead: true
-  },
-  {
-    id: 'INS-002',
-    name: 'Nadia Putri',
-    position: 'Business Consultant',
-    organization: 'UMKM Growth Hub',
-    avatar: '',
-    bio: 'Berfokus pada pengembangan usaha, strategi bisnis, dan pengelolaan UMKM.',
-    expertise: ['Business Development', 'UMKM', 'Marketing'],
-    isHead: false
-  }
-]
+type InstructorsTabProps = {
+  data: TrainingDetailRecord
+  busy?: boolean
+  onSaveInstructor?: (payload: {
+    editingId: string | null
+    instructor: Omit<Instructor, 'id'>
+    instructors: Instructor[]
+  }) => Promise<void> | void
+  onDeleteInstructor?: (payload: {
+    id: string
+    instructors: Instructor[]
+  }) => Promise<void> | void
+  onAssignHeadInstructor?: (payload: {
+    id: string
+    instructors: Instructor[]
+  }) => Promise<void> | void
+}
 
 const emptyInstructorForm = {
   name: '',
@@ -65,34 +69,87 @@ const emptyInstructorForm = {
   isHead: false
 }
 
-const InstructorsTab = ({ data }: InstructorsTabProps) => {
-  const initialInstructors = useMemo<Instructor[]>(() => {
-    const source = data.speakers?.length
-      ? data.speakers
-      : demoInstructors
+const normalizeInstructors = (source?: SpeakerRecord[]): Instructor[] => {
+  const list = source ?? []
+  if (list.length === 0) return []
 
-    const hasHead = source.some(instructor => instructor.isHead)
+  const hasHead = list.some(
+    instructor => Boolean(instructor.isHead) || Boolean(instructor.isLead)
+  )
 
-    return source.map((instructor, index) => ({
-      ...instructor,
-      isHead: hasHead
-        ? Boolean(instructor.isHead)
-        : index === 0
-    }))
+  return list.map((instructor, index) => ({
+    ...instructor,
+    isHead: hasHead
+      ? Boolean(instructor.isHead) || Boolean(instructor.isLead)
+      : index === 0
+  }))
+}
+
+const InstructorsTab = ({
+                          data,
+                          busy = false,
+                          onSaveInstructor,
+                          onDeleteInstructor,
+                          onAssignHeadInstructor
+                        }: InstructorsTabProps) => {
+  const [instructors, setInstructors] = useState<Instructor[]>(() =>
+    normalizeInstructors(data.speakers)
+  )
+
+  useEffect(() => {
+    setInstructors(normalizeInstructors(data.speakers))
   }, [data.speakers])
 
-  const [instructors, setInstructors] =
-    useState<Instructor[]>(initialInstructors)
-
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [editingInstructorId, setEditingInstructorId] =
-    useState<string | null>(null)
+  const [editingInstructorId, setEditingInstructorId] = useState<string | null>(
+    null
+  )
 
-  const [instructorForm, setInstructorForm] =
-    useState({ ...emptyInstructorForm })
+  const [instructorForm, setInstructorForm] = useState({
+    ...emptyInstructorForm
+  })
 
   const [instructorError, setInstructorError] = useState('')
   const [instructorSearch, setInstructorSearch] = useState('')
+  const [dbTrainers, setDbTrainers] = useState<DbTrainerOption[]>([])
+  const [loadingTrainers, setLoadingTrainers] = useState(false)
+  const [selectedTrainerId, setSelectedTrainerId] = useState<string>('')
+
+  useEffect(() => {
+    if (!dialogOpen || dbTrainers.length > 0) return
+    let active = true
+    setLoadingTrainers(true)
+    fetch('/api/admin/trainings/options')
+      .then(res => res.json())
+      .then(json => {
+        if (!active) return
+        const list = Array.isArray(json?.data?.instructors)
+          ? (json.data.instructors as DbTrainerOption[])
+          : []
+        setDbTrainers(list)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingTrainers(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [dialogOpen, dbTrainers.length])
+
+  const selectedDbTrainer = useMemo(
+    () => dbTrainers.find(t => t.id === selectedTrainerId) ?? null,
+    [dbTrainers, selectedTrainerId]
+  )
+
+  const availableDbTrainers = useMemo(() => {
+    const assignedIds = new Set(
+      instructors
+        .filter(item => item.id !== editingInstructorId)
+        .map(item => item.id)
+    )
+    return dbTrainers.filter(t => !assignedIds.has(t.id))
+  }, [dbTrainers, instructors, editingInstructorId])
 
   const headInstructor = instructors.find(instructor => instructor.isHead)
 
@@ -112,7 +169,6 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
         .includes(keyword)
     )
 
-    // Head instruktur selalu tampil paling atas.
     return result.sort(
       (a, b) => Number(Boolean(b.isHead)) - Number(Boolean(a.isHead))
     )
@@ -120,6 +176,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
 
   const openCreateInstructor = () => {
     setEditingInstructorId(null)
+    setSelectedTrainerId('')
     setInstructorForm({
       ...emptyInstructorForm,
       isHead: instructors.length === 0
@@ -130,6 +187,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
 
   const openEditInstructor = (instructor: Instructor) => {
     setEditingInstructorId(instructor.id)
+    setSelectedTrainerId(instructor.id)
 
     setInstructorForm({
       name: instructor.name,
@@ -148,12 +206,38 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
   const closeDialog = () => {
     setDialogOpen(false)
     setEditingInstructorId(null)
+    setSelectedTrainerId('')
     setInstructorError('')
   }
 
-  const saveInstructor = () => {
-    if (!instructorForm.name.trim()) {
-      setInstructorError('Nama instruktur wajib diisi.')
+  const handleSelectDbTrainer = (trainer: DbTrainerOption | null) => {
+    setSelectedTrainerId(trainer?.id ?? '')
+    setInstructorError('')
+    if (!trainer) {
+      setInstructorForm(current => ({
+        ...emptyInstructorForm,
+        isHead: current.isHead
+      }))
+      return
+    }
+
+    setInstructorForm(current => ({
+      ...current,
+      name: trainer.fullName,
+      position: trainer.position ?? 'Instruktur',
+      organization: trainer.organizationName ?? '',
+      avatar: trainer.avatarUrl ?? '',
+      bio: trainer.bio ?? '',
+      expertise: (trainer.expertise ?? []).join(', ')
+    }))
+  }
+
+  const saveInstructor = async () => {
+    const targetId = selectedTrainerId || editingInstructorId
+    if (!targetId || !instructorForm.name.trim()) {
+      setInstructorError(
+        'Pilih profil instruktur dari database terlebih dahulu.'
+      )
       return
     }
 
@@ -162,83 +246,99 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
       .map(item => item.trim())
       .filter(Boolean)
 
-    const instructorData = {
+    const instructorData: Omit<Instructor, 'id'> = {
       name: instructorForm.name.trim(),
       position: instructorForm.position.trim(),
       organization: instructorForm.organization.trim(),
       avatar: instructorForm.avatar.trim(),
       bio: instructorForm.bio.trim(),
-      expertise
+      expertise,
+      role:
+        instructors.length === 0 || instructorForm.isHead
+          ? 'Head Instruktur'
+          : 'Instruktur',
+      rating: selectedDbTrainer ? null : null,
+      reviewCount: 0,
+      isHead: instructors.length === 0 || instructorForm.isHead,
+      isLead: instructors.length === 0 || instructorForm.isHead
     }
 
+    let nextInstructors: Instructor[]
+
     if (editingInstructorId) {
-      setInstructors(current => {
-        const editingInstructor = current.find(
-          item => item.id === editingInstructorId
-        )
+      const editingInstructor = instructors.find(
+        item => item.id === editingInstructorId
+      )
+      const shouldBeHead = instructorForm.isHead
 
-        const shouldBeHead = instructorForm.isHead
-
-        return current.map(item => {
-          if (item.id === editingInstructorId) {
-            return {
-              ...item,
-              ...instructorData,
-              isHead: shouldBeHead || !current.some(i => i.isHead)
-            }
+      nextInstructors = instructors.map(item => {
+        if (item.id === editingInstructorId) {
+          const finalHead = shouldBeHead || !instructors.some(i => i.isHead)
+          return {
+            ...item,
+            ...instructorData,
+            id: targetId,
+            isHead: finalHead,
+            isLead: finalHead
           }
+        }
 
-          // Hanya boleh ada satu head instruktur.
-          if (shouldBeHead) {
-            return { ...item, isHead: false }
-          }
+        if (shouldBeHead) {
+          return { ...item, isHead: false, isLead: false }
+        }
 
-          // Kalau head lama diedit sebagai instruktur tambahan,
-          // jangan biarkan posisi head kosong.
-          if (
-            editingInstructor?.isHead &&
-            !shouldBeHead
-          ) {
-            return { ...item, isHead: true }
-          }
+        if (editingInstructor?.isHead && !shouldBeHead) {
+          return { ...item, isHead: true, isLead: true }
+        }
 
-          return item
-        })
+        return item
       })
     } else {
       const newInstructor: Instructor = {
-        id: `INS-${Date.now()}`,
-        ...instructorData,
-        isHead: instructors.length === 0 || instructorForm.isHead
+        id: targetId,
+        ...instructorData
       }
 
-      setInstructors(current => {
-        if (newInstructor.isHead) {
-          return [
-            ...current.map(item => ({ ...item, isHead: false })),
-            newInstructor
-          ]
-        }
-
-        return [...current, newInstructor]
-      })
+      if (newInstructor.isHead) {
+        nextInstructors = [
+          ...instructors.map(item => ({
+            ...item,
+            isHead: false,
+            isLead: false
+          })),
+          newInstructor
+        ]
+      } else {
+        nextInstructors = [...instructors, newInstructor]
+      }
     }
 
-    closeDialog()
+    try {
+      await onSaveInstructor?.({
+        editingId: editingInstructorId,
+        instructor: instructorData,
+        instructors: nextInstructors
+      })
+
+      setInstructors(nextInstructors)
+      closeDialog()
+    } catch (err) {
+      setInstructorError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan data instruktur.'
+      )
+    }
   }
 
-  const deleteInstructor = (id: string) => {
+  const deleteInstructor = async (id: string) => {
     const instructor = instructors.find(item => item.id === id)
-
     if (!instructor) return
 
     if (instructor.isHead) {
-      const replacementExists = instructors.some(
-        item => item.id !== id
-      )
+      const replacementExists = instructors.some(item => item.id !== id)
 
       if (replacementExists) {
-        setInstructorError('')
         setEditingInstructorId(id)
         setInstructorForm({
           name: instructor.name,
@@ -249,9 +349,6 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
           expertise: instructor.expertise?.join(', ') ?? '',
           isHead: true
         })
-
-        // Buka dialog edit agar head bisa dipindahkan
-        // sebelum instruktur utama dihapus.
         setDialogOpen(true)
         setInstructorError(
           'Tetapkan instruktur lain sebagai Head Instruktur terlebih dahulu sebelum menghapus instruktur utama.'
@@ -269,18 +366,32 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
       return
     }
 
-    setInstructors(current =>
-      current.filter(item => item.id !== id)
-    )
+    const previous = instructors
+    const nextInstructors = instructors.filter(item => item.id !== id)
+    setInstructors(nextInstructors)
+
+    try {
+      await onDeleteInstructor?.({ id, instructors: nextInstructors })
+    } catch {
+      setInstructors(previous)
+    }
   }
 
-  const assignHeadInstructor = (id: string) => {
-    setInstructors(current =>
-      current.map(instructor => ({
-        ...instructor,
-        isHead: instructor.id === id
-      }))
-    )
+  const assignHeadInstructor = async (id: string) => {
+    const previous = instructors
+    const nextInstructors = instructors.map(instructor => ({
+      ...instructor,
+      isHead: instructor.id === id,
+      isLead: instructor.id === id
+    }))
+
+    setInstructors(nextInstructors)
+
+    try {
+      await onAssignHeadInstructor?.({ id, instructors: nextInstructors })
+    } catch {
+      setInstructors(previous)
+    }
   }
 
   const summaryCards = [
@@ -324,11 +435,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
             Tim Instruktur
           </Typography>
 
-          <Typography
-            variant='body2'
-            color='text.secondary'
-            className='mt-1'
-          >
+          <Typography variant='body2' color='text.secondary' className='mt-1'>
             Atur instruktur utama dan instruktur tambahan dalam program
             pelatihan.
           </Typography>
@@ -346,6 +453,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
 
         <Button
           variant='contained'
+          disabled={busy}
           startIcon={<i className='tabler-user-plus' />}
           onClick={openCreateInstructor}
         >
@@ -448,6 +556,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
             <Button
               variant='outlined'
               color='secondary'
+              disabled={busy}
               startIcon={<i className='tabler-edit' />}
               onClick={() => openEditInstructor(headInstructor)}
             >
@@ -528,10 +637,10 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
                 <Box
                   key={instructor.id}
                   className={`min-w-0 rounded-xl border p-4 transition-all duration-200 hover:shadow-sm ${
-  instructor.isHead
-    ? 'border-warning/50 bg-warning/5'
-    : 'border-divider hover:border-primary/40'
-}`}
+                    instructor.isHead
+                      ? 'border-warning/50 bg-warning/5'
+                      : 'border-divider hover:border-primary/40'
+                  }`}
                 >
                   <Box className='flex items-start gap-3'>
                     <Avatar
@@ -596,6 +705,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
                       <Tooltip title='Edit instruktur'>
                         <IconButton
                           size='small'
+                          disabled={busy}
                           aria-label={`Edit ${instructor.name}`}
                           onClick={() => openEditInstructor(instructor)}
                         >
@@ -607,6 +717,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
                         <IconButton
                           size='small'
                           color='error'
+                          disabled={busy}
                           aria-label={`Hapus ${instructor.name}`}
                           onClick={() => deleteInstructor(instructor.id)}
                         >
@@ -658,6 +769,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
                         size='small'
                         variant='outlined'
                         color='secondary'
+                        disabled={busy}
                         fullWidth
                         startIcon={<i className='tabler-crown' />}
                         onClick={() => {
@@ -706,6 +818,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
                 <Button
                   variant='contained'
                   size='small'
+                  disabled={busy}
                   className='mt-4'
                   startIcon={<i className='tabler-user-plus' />}
                   onClick={openCreateInstructor}
@@ -719,12 +832,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
       </Card>
 
       {/* Instructor dialog */}
-      <Dialog
-        open={dialogOpen}
-        onClose={closeDialog}
-        fullWidth
-        maxWidth='sm'
-      >
+      <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth='sm'>
         <DialogTitle className='flex items-start gap-3 pb-3'>
           <Avatar
             variant='rounded'
@@ -732,18 +840,16 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
           >
             <i
               className={`${
-  editingInstructorId
-    ? 'tabler-user-edit'
-    : 'tabler-user-plus'
-} text-xl`}
+                editingInstructorId
+                  ? 'tabler-user-edit'
+                  : 'tabler-user-plus'
+              } text-xl`}
             />
           </Avatar>
 
           <Box className='min-w-0 flex-1'>
             <Typography variant='h6' className='font-semibold'>
-              {editingInstructorId
-                ? 'Edit instruktur'
-                : 'Tambah instruktur'}
+              {editingInstructorId ? 'Edit instruktur' : 'Tambah instruktur'}
             </Typography>
 
             <Typography variant='body2' color='text.secondary'>
@@ -768,113 +874,128 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
               variant='subtitle2'
               className='flex items-center gap-2 font-semibold'
             >
-              <i className='tabler-user-circle text-lg text-primary' />
-              Informasi instruktur
+              <i className='tabler-database-search text-lg text-primary' />
+              Pilih Profil Pelatih dari Database
             </Typography>
 
-            <TextField
-              label='Nama lengkap'
-              placeholder='Masukkan nama instruktur'
-              value={instructorForm.name}
-              onChange={event =>
-                setInstructorForm(current => ({
-                  ...current,
-                  name: event.target.value
-                }))
+            <Autocomplete
+              options={availableDbTrainers}
+              loading={loadingTrainers}
+              value={
+                dbTrainers.find(t => t.id === selectedTrainerId) ?? null
               }
-              required
-              fullWidth
-              autoFocus
-            />
-
-            <Box className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
-              <TextField
-                label='Jabatan / posisi'
-                placeholder='Contoh: Senior Trainer'
-                value={instructorForm.position}
-                onChange={event =>
-                  setInstructorForm(current => ({
-                    ...current,
-                    position: event.target.value
-                  }))
-                }
-                fullWidth
-              />
-
-              <TextField
-                label='Instansi / organisasi'
-                placeholder='Nama organisasi'
-                value={instructorForm.organization}
-                onChange={event =>
-                  setInstructorForm(current => ({
-                    ...current,
-                    organization: event.target.value
-                  }))
-                }
-                fullWidth
-              />
-            </Box>
-
-            <TextField
-              label='URL foto profil'
-              placeholder='https://example.com/avatar.jpg'
-              value={instructorForm.avatar}
-              onChange={event =>
-                setInstructorForm(current => ({
-                  ...current,
-                  avatar: event.target.value
-                }))
+              onChange={(_, newValue) => handleSelectDbTrainer(newValue)}
+              getOptionLabel={option =>
+                `${option.fullName}${option.position ? ` — ${option.position}` : ''}`
               }
-              fullWidth
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position='start'>
-                      <i className='tabler-photo text-lg' />
-                    </InputAdornment>
-                  )
-                }
+              isOptionEqualToValue={(option, value) => option.id === value.id}
+              noOptionsText={
+                loadingTrainers
+                  ? 'Memuat daftar pelatih...'
+                  : 'Semua pelatih yang tersedia sudah ditambahkan atau belum terdaftar.'
+              }
+              renderOption={(props, option) => {
+                const { key, ...rest } = props
+                return (
+                  <li key={key} {...rest}>
+                    <Box className='flex w-full items-center gap-3 py-1'>
+                      <Avatar
+                        src={option.avatarUrl || undefined}
+                        className='bs-9 is-9'
+                      >
+                        {option.fullName.charAt(0).toUpperCase()}
+                      </Avatar>
+                      <Box className='min-w-0 flex-1'>
+                        <Typography variant='body2' className='font-semibold'>
+                          {option.fullName}
+                        </Typography>
+                        <Typography
+                          variant='caption'
+                          color='text.secondary'
+                          className='block truncate'
+                        >
+                          {[option.position, option.organizationName]
+                            .filter(Boolean)
+                            .join(' • ') ||
+                            option.email ||
+                            'Instruktur Terdaftar'}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </li>
+                )
               }}
+              renderInput={params => (
+                <TextField
+                  {...params}
+                  label='Cari & pilih instruktur'
+                  placeholder='Ketik nama, jabatan, atau instansi pelatih...'
+                  fullWidth
+                  slotProps={{
+                    input: {
+                      ...params.InputProps,
+                      endAdornment: (
+                        <>
+                          {loadingTrainers ? (
+                            <CircularProgress color='inherit' size={18} />
+                          ) : null}
+                          {params.InputProps.endAdornment}
+                        </>
+                      )
+                    }
+                  }}
+                />
+              )}
             />
 
-            <TextField
-              label='Biografi singkat'
-              placeholder='Pengalaman, latar belakang, atau fokus keahlian...'
-              value={instructorForm.bio}
-              onChange={event =>
-                setInstructorForm(current => ({
-                  ...current,
-                  bio: event.target.value
-                }))
-              }
-              multiline
-              rows={3}
-              fullWidth
-            />
-
-            <Divider />
-
-            <Typography
-              variant='subtitle2'
-              className='flex items-center gap-2 font-semibold'
-            >
-              <i className='tabler-certificate text-lg text-primary' />
-              Bidang keahlian
-            </Typography>
-
-            <TextField
-              label='Keahlian instruktur'
-              placeholder='Digital Marketing, Leadership, UMKM'
-              value={instructorForm.expertise}
-              onChange={event =>
-                setInstructorForm(current => ({
-                  ...current,
-                  expertise: event.target.value
-                }))
-              }
-              helperText='Pisahkan setiap keahlian dengan koma.'
-              fullWidth
-            />
+            {instructorForm.name && (
+              <Box className='rounded-xl border border-divider bg-actionHover/40 p-4'>
+                <Box className='flex items-start gap-3'>
+                  <Avatar
+                    src={instructorForm.avatar || undefined}
+                    className='bs-12 is-12'
+                  >
+                    {instructorForm.name.charAt(0).toUpperCase()}
+                  </Avatar>
+                  <Box className='min-w-0 flex-1'>
+                    <Typography variant='subtitle1' className='font-semibold'>
+                      {instructorForm.name}
+                    </Typography>
+                    <Typography variant='body2' color='text.secondary'>
+                      {[instructorForm.position, instructorForm.organization]
+                        .filter(Boolean)
+                        .join(' • ') || 'Profil instruktur database'}
+                    </Typography>
+                    {instructorForm.bio && (
+                      <Typography
+                        variant='caption'
+                        color='text.secondary'
+                        className='mt-2 block line-clamp-2'
+                      >
+                        {instructorForm.bio}
+                      </Typography>
+                    )}
+                    {instructorForm.expertise && (
+                      <Box className='mt-2.5 flex flex-wrap gap-1.5'>
+                        {instructorForm.expertise
+                          .split(',')
+                          .map(s => s.trim())
+                          .filter(Boolean)
+                          .map(skill => (
+                            <Chip
+                              key={skill}
+                              label={skill}
+                              size='small'
+                              variant='tonal'
+                              color='primary'
+                            />
+                          ))}
+                      </Box>
+                    )}
+                  </Box>
+                </Box>
+              </Box>
+            )}
 
             <Divider />
 
@@ -883,10 +1004,10 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
                 <Avatar
                   variant='rounded'
                   className={`bs-10 is-10 ${
-  instructorForm.isHead
-    ? 'bg-warningLight text-warning'
-    : 'bg-actionHover text-textSecondary'
-}`}
+                    instructorForm.isHead
+                      ? 'bg-warningLight text-warning'
+                      : 'bg-actionHover text-textSecondary'
+                  }`}
                 >
                   <i className='tabler-crown text-xl' />
                 </Avatar>
@@ -973,6 +1094,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
 
           <Button
             variant='contained'
+            disabled={busy}
             onClick={saveInstructor}
             startIcon={
               <i
@@ -984,9 +1106,7 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
               />
             }
           >
-            {editingInstructorId
-              ? 'Simpan perubahan'
-              : 'Tambah instruktur'}
+            {editingInstructorId ? 'Simpan perubahan' : 'Tambah instruktur'}
           </Button>
         </DialogActions>
       </Dialog>
@@ -995,4 +1115,3 @@ const InstructorsTab = ({ data }: InstructorsTabProps) => {
 }
 
 export default InstructorsTab
-

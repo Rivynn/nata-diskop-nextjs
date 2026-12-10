@@ -1,79 +1,48 @@
-// Next Imports
 import Link from 'next/link'
 
-// Third-party Imports
 import classnames from 'classnames'
 
-type NoResultData = {
-  label: string
-  href: string
-  icon: string
-}
-
-const noResultData: NoResultData[] = [
-  {
-    label: 'Dashboard',
-    href: '/admin',
-    icon: 'tabler-dashboard'
-  },
-  {
-    label: 'Pelatihan',
-    href: '/admin/trainings',
-    icon: 'tabler-school'
-  },
-  {
-    label: 'Peserta',
-    href: '/admin/participants',
-    icon: 'tabler-users'
-  },
-  {
-    label: 'Pengguna',
-    href: '/admin/users',
-    icon: 'tabler-user-cog'
-  }
-]
+import {
+  DEFAULT_SUGGESTIONS_BY_PANEL,
+  detectNavPanelFromPathname
+} from '@/data/navbarNavigation'
 
 const NoResult = ({
-                    searchValue,
-                    setOpen
-                  }: {
+  searchValue,
+  setOpen,
+  pathname
+}: {
   searchValue: string
   setOpen: (value: boolean) => void
+  pathname?: string | null
 }) => {
-  return (
-    <div className='flex items-center justify-center grow flex-wrap plb-14 pli-16 overflow-y-auto overflow-x-hidden bs-full'>
-      <div className='flex flex-col items-center'>
-        <i className='tabler-file-alert text-[64px] mbe-2.5' />
+  const panel = detectNavPanelFromPathname(pathname)
+  const quickItems = DEFAULT_SUGGESTIONS_BY_PANEL[panel][0]?.items ?? []
 
-        <p className='text-lg font-medium leading-[1.55556] mbe-11'>
-          Tidak ada hasil untuk "{searchValue}"
+  return (
+    <div className='flex items-center justify-center grow flex-wrap plb-12 pli-12 overflow-y-auto overflow-x-hidden bs-full'>
+      <div className='flex flex-col items-center'>
+        <i className='tabler-file-alert text-[56px] mbe-2.5 text-textSecondary' />
+
+        <p className='text-lg font-medium leading-[1.55556] mbe-8 text-center'>
+          Tidak ada hasil untuk &ldquo;{searchValue}&rdquo;
         </p>
 
-        <p className='text-[15px] leading-[1.4667] mbe-4 text-textDisabled'>
+        <p className='text-[14px] leading-[1.4667] mbe-4 text-textDisabled'>
           Coba akses halaman berikut
         </p>
 
-        <ul className='flex flex-col self-start gap-[18px]'>
-          {noResultData.map((item, index) => (
-            <li
-              key={index}
-              className='flex items-center'
-            >
+        <ul className='flex flex-col self-start gap-3.5'>
+          {quickItems.map((item, index) => (
+            <li key={index} className='flex items-center'>
               <Link
                 href={item.href}
                 className='flex items-center gap-2 hover:text-primary focus-visible:text-primary focus-visible:outline-0'
                 onClick={() => setOpen(false)}
               >
-                <i
-                  className={classnames(
-                    item.icon,
-                    'text-xl'
-                  )}
-                />
+                <i className={classnames(item.icon, 'text-xl')} />
 
-                <p className='text-[15px] leading-[1.4667] truncate'>
-                  {item.label}
-                </p>
+                <p className='text-[15px] leading-[1.4667] truncate'>{item.label}</p>
               </Link>
             </li>
           ))}

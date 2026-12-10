@@ -19,13 +19,17 @@ import { styled } from '@mui/material/styles'
 import TablePagination from '@mui/material/TablePagination'
 import type { TextFieldProps } from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
+import Dialog from '@mui/material/Dialog'
+import DialogTitle from '@mui/material/DialogTitle'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogActions from '@mui/material/DialogActions'
+import CircularProgress from '@mui/material/CircularProgress'
 
 // Third-party Imports
 import classnames from 'classnames'
 import Swal from 'sweetalert2'
-
 import { rankItem } from '@tanstack/match-sorter-utils'
-
 import {
   createColumnHelper,
   flexRender,
@@ -35,16 +39,14 @@ import {
   getPaginationRowModel,
   getSortedRowModel
 } from '@tanstack/react-table'
-
-import type {
-  ColumnDef,
-  FilterFn
-} from '@tanstack/react-table'
-
+import type { ColumnDef, FilterFn } from '@tanstack/react-table'
 import type { RankingInfo } from '@tanstack/match-sorter-utils'
 
 // Type Imports
 import type { UsersType } from '@/types/apps/userTypes'
+
+// Hook Imports
+import { useAdminManagement } from '@/hooks/admin/useAdminManagement'
 
 // Component Imports
 import AddUserDrawer from '../all/AddUserDrawer'
@@ -61,10 +63,6 @@ import { getInitials } from '@/utils/getInitials'
 // Style Imports
 import tableStyles from '@core/styles/table.module.css'
 
-// ---------------------------------------------------------
-// TanStack Types
-// ---------------------------------------------------------
-
 declare module '@tanstack/table-core' {
   interface FilterFns {
     fuzzy: FilterFn<unknown>
@@ -74,10 +72,6 @@ declare module '@tanstack/table-core' {
     itemRank: RankingInfo
   }
 }
-
-// ---------------------------------------------------------
-// Types
-// ---------------------------------------------------------
 
 type AdminTypeWithAction = UsersType & {
   action?: string
@@ -92,53 +86,46 @@ type AdminAction = {
   }
 }
 
-// ---------------------------------------------------------
-// Styled Components
-// ---------------------------------------------------------
+type AdminListTableProps = {
+  adminData?: UsersType[]
+  primaryAdminId?: string | number | null
+  currentUserId?: string | number | null
+  onDataChange?: (data: UsersType[]) => void
+}
 
 const Icon = styled('i')({})
 
-// ---------------------------------------------------------
-// Primary Administrator
-// ---------------------------------------------------------
+const STRICT_ROLE_LABELS: Record<string, string> = {
+  admin: 'Administrator',
+  pegawai: 'Pegawai',
+  pelatih: 'Pelatih',
+  peserta: 'Peserta',
+  mitra: 'Mitra'
+}
 
-/**
- * ID administrator utama.
- *
- * Administrator dengan ID ini tidak boleh:
- * - dihapus
- * - dinonaktifkan
- * - diubah role-nya
- *
- * Password dan detail tetap dapat dikelola
- * sesuai permission administrator yang sedang login.
- */
-const PRIMARY_ADMIN_ID = 1
+const STRICT_PASSWORD_REGEX =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
 
-// ---------------------------------------------------------
-// Fuzzy Filter
-// ---------------------------------------------------------
+const isSameId = (a?: string | number | null, b?: string | number | null) => {
+  if (a === undefined || a === null || b === undefined || b === null) return false
+  return String(a).trim() !== '' && String(a).trim() === String(b).trim()
+}
 
-const fuzzyFilter: FilterFn<AdminTypeWithAction> = (
-  row,
-  _columnId,
-  value,
-  addMeta
-) => {
+const fuzzyFilter: FilterFn<AdminTypeWithAction> = (row, _columnId, value, addMeta) => {
   const searchValue = String(value ?? '')
     .trim()
     .toLowerCase()
 
-  if (!searchValue) {
-    return true
-  }
+  if (!searchValue) return true
 
   const admin = row.original
+  const rawId = String(admin.id ?? '')
+  const shortCode = rawId.slice(-4).toUpperCase()
 
   const searchableText = [
-    admin.id,
-    `ADM-${String(admin.id).padStart(4, '0')}`,
-    `#ADM-${String(admin.id).padStart(4, '0')}`,
+    rawId,
+    `ADM-${shortCode}`,
+    `#ADM-${shortCode}`,
     admin.fullName,
     admin.username,
     admin.email,
@@ -148,21 +135,11 @@ const fuzzyFilter: FilterFn<AdminTypeWithAction> = (
     .join(' ')
     .toLowerCase()
 
-  const itemRank = rankItem(
-    searchableText,
-    searchValue
-  )
-
-  addMeta({
-    itemRank
-  })
+  const itemRank = rankItem(searchableText, searchValue)
+  addMeta({ itemRank })
 
   return itemRank.passed
 }
-
-// ---------------------------------------------------------
-// Debounced Input
-// ---------------------------------------------------------
 
 const DebouncedInput = ({
                           value: initialValue,
@@ -192,120 +169,93 @@ const DebouncedInput = ({
     <CustomTextField
       {...props}
       value={value}
-      onChange={event =>
-        setValue(event.target.value)
-      }
+      onChange={event => setValue(event.target.value)}
     />
   )
 }
 
-// ---------------------------------------------------------
-// Format Admin ID
-// ---------------------------------------------------------
+const formatAdminId = (id: string | number) => {
+  const clean = String(id ?? '').trim()
+  if (/^\d+$/.test(clean)) {
+    return `#ADM-${clean.padStart(4, '0')}`
+  }
 
-const formatAdminId = (id: number) => {
-  return `#ADM-${String(id).padStart(4, '0')}`
+  return `#ADM-${clean.slice(-4).toUpperCase()}`
 }
 
-// ---------------------------------------------------------
-// Avatar
-// ---------------------------------------------------------
-
-const getAvatar = ({
-                     avatar,
-                     fullName
-                   }: Pick<UsersType, 'avatar' | 'fullName'>) => {
+const getAvatar = ({ avatar, fullName }: Pick<UsersType, 'avatar' | 'fullName'>) => {
   if (avatar) {
-    return (
-      <CustomAvatar
-        src={avatar}
-        size={38}
-      />
-    )
+    return <CustomAvatar src={avatar} size={38} />
   }
 
   return (
-    <CustomAvatar
-      size={38}
-      color='primary'
-    >
+    <CustomAvatar size={38} color='primary'>
       {getInitials(fullName)}
     </CustomAvatar>
   )
 }
 
-// ---------------------------------------------------------
-// Component
-// ---------------------------------------------------------
-
 const AdminListTable = ({
-                          adminData
-                        }: {
-  adminData?: UsersType[]
-}) => {
-  // -------------------------------------------------------
-  // States
-  // -------------------------------------------------------
+                          adminData,
+                          primaryAdminId,
+                          currentUserId,
+                          onDataChange
+                        }: AdminListTableProps) => {
+  const {
+    admins: data,
+    setAdmins: setData,
+    activePrimaryId,
+    primaryAdmin,
+    transferCandidates,
+    canTransferOwnership,
+    canManageCriticalOnTarget,
+    isMutating,
+    createAdmin,
+    patchAdmin,
+    deleteAdmin,
+    transferPrimaryAdmin
+  } = useAdminManagement({
+    initialData: adminData,
+    primaryAdminId,
+    currentUserId,
+    onDataChange
+  })
 
-  const [addUserOpen, setAddUserOpen] =
-    useState(false)
+  const [addUserOpen, setAddUserOpen] = useState(false)
+  const [editingUser, setEditingUser] = useState<UsersType | null>(null)
 
-  const [editingUser, setEditingUser] =
-    useState<UsersType | null>(null)
+  const [roleDialogOpen, setRoleDialogOpen] = useState(false)
+  const [roleUser, setRoleUser] = useState<UsersType | null>(null)
+  const [selectedRole, setSelectedRole] = useState('admin')
 
-  const [roleDialogOpen, setRoleDialogOpen] =
-    useState(false)
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
+  const [passwordUser, setPasswordUser] = useState<UsersType | null>(null)
 
-  const [roleUser, setRoleUser] =
-    useState<UsersType | null>(null)
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false)
+  const [transferTargetId, setTransferTargetId] = useState<string>('')
 
-  const [selectedRole, setSelectedRole] =
-    useState('admin')
+  const [rowSelection, setRowSelection] = useState({})
+  const [globalFilter, setGlobalFilter] = useState('')
 
-  const [passwordDialogOpen, setPasswordDialogOpen] =
-    useState(false)
+  const showSuccessAlert = useCallback(async (title: string, text: string) => {
+    await Swal.fire({
+      title,
+      text,
+      icon: 'success',
+      confirmButtonText: 'OK',
+      confirmButtonColor: '#16805A'
+    })
+  }, [])
 
-  const [passwordUser, setPasswordUser] =
-    useState<UsersType | null>(null)
-
-  const [rowSelection, setRowSelection] =
-    useState({})
-
-  const [data, setData] =
-    useState<UsersType[]>(
-      adminData ?? []
-    )
-
-  const [globalFilter, setGlobalFilter] =
-    useState('')
-
-  // -------------------------------------------------------
-  // Sync Data
-  // -------------------------------------------------------
-
-  useEffect(() => {
-    setData(adminData ?? [])
-  }, [adminData])
-
-  // -------------------------------------------------------
-  // SweetAlert Helpers
-  // -------------------------------------------------------
-
-  const showSuccessAlert = useCallback(
-    async (
-      title: string,
-      text: string
-    ) => {
-      await Swal.fire({
-        title,
-        text,
-        icon: 'success',
-        confirmButtonText: 'OK',
-        confirmButtonColor: '#16805A'
-      })
-    },
-    []
-  )
+  const showErrorAlert = useCallback(async (title: string, text: string) => {
+    await Swal.fire({
+      title,
+      text,
+      icon: 'error',
+      confirmButtonText: 'OK',
+      confirmButtonColor: '#d32f2f'
+    })
+  }, [])
 
   const confirmAction = useCallback(
     async ({
@@ -337,46 +287,98 @@ const AdminListTable = ({
     []
   )
 
-  // -------------------------------------------------------
-  // Add Administrator
-  // -------------------------------------------------------
-
   const handleAddAdmin = useCallback(() => {
     setEditingUser(null)
     setAddUserOpen(true)
   }, [])
 
-  const handleEditAdmin = useCallback(
-    (user: UsersType) => {
-      setEditingUser(user)
-      setAddUserOpen(true)
-    },
-    []
-  )
+  const handleEditAdmin = useCallback((user: UsersType) => {
+    setEditingUser(user)
+    setAddUserOpen(true)
+  }, [])
 
-  const handleCloseUserDrawer =
-    useCallback(() => {
-      setAddUserOpen(false)
-      setEditingUser(null)
-    }, [])
+  const handleCloseUserDrawer = useCallback(() => {
+    setAddUserOpen(false)
+    setEditingUser(null)
+  }, [])
 
-  // -------------------------------------------------------
-  // Change Role
-  // -------------------------------------------------------
+  const handleOpenTransferDialog = useCallback(async () => {
+    if (!canTransferOwnership) {
+      await showErrorAlert(
+        'Aksi tidak diizinkan',
+        'Hanya Administrator Utama yang dapat mentransfer kepemilikan akun utama.'
+      )
+      return
+    }
+    setTransferTargetId(String(transferCandidates[0]?.id ?? ''))
+    setTransferDialogOpen(true)
+  }, [canTransferOwnership, transferCandidates, showErrorAlert])
+
+  const handleCloseTransferDialog = useCallback(() => {
+    if (isMutating) return
+    setTransferDialogOpen(false)
+    setTransferTargetId('')
+  }, [isMutating])
+
+  const handleConfirmTransferOwnership = useCallback(async () => {
+    if (!primaryAdmin || !transferTargetId || !canTransferOwnership) return
+
+    const targetAdmin = transferCandidates.find(
+      item => String(item.id) === String(transferTargetId)
+    )
+    if (!targetAdmin) return
+
+    const confirmed = await confirmAction({
+      title: 'Transfer kepemilikan Admin Utama?',
+      html: `
+        Kepemilikan <strong>Administrator Utama</strong> akan dipindahkan dari
+        <strong>${primaryAdmin.fullName}</strong> kepada
+        <strong>${targetAdmin.fullName}</strong>.
+        <br /><br />
+        <span style="font-size:13px">
+          Hanya ada <strong>satu</strong> Administrator Utama.
+        </span>
+      `,
+      confirmButtonText: 'Ya, transfer kepemilikan',
+      confirmButtonColor: '#16805A'
+    })
+
+    if (!confirmed) return
+
+    const res = await transferPrimaryAdmin(targetAdmin.id)
+    if (!res.ok) {
+      await showErrorAlert('Gagal mentransfer kepemilikan', res.message)
+      return
+    }
+
+    setTransferDialogOpen(false)
+    setTransferTargetId('')
+    await showSuccessAlert(
+      'Kepemilikan berhasil ditransfer',
+      `${targetAdmin.fullName} kini resmi menjadi Administrator Utama.`
+    )
+  }, [
+    primaryAdmin,
+    transferTargetId,
+    canTransferOwnership,
+    transferCandidates,
+    confirmAction,
+    transferPrimaryAdmin,
+    showErrorAlert,
+    showSuccessAlert
+  ])
 
   const handleOpenRoleDialog = useCallback(
-    (user: UsersType) => {
-      // Primary administrator tidak boleh
-      // diubah role-nya oleh admin lain.
-      if (user.id === PRIMARY_ADMIN_ID) {
+    async (user: UsersType) => {
+      if (isSameId(user.id, activePrimaryId)) {
+        await showErrorAlert('Aksi dilindungi', 'Peran Administrator Utama tidak dapat diubah.')
         return
       }
-
       setRoleUser(user)
       setSelectedRole(user.role)
       setRoleDialogOpen(true)
     },
-    []
+    [activePrimaryId, showErrorAlert]
   )
 
   const handleCloseRoleDialog = useCallback(() => {
@@ -385,908 +387,534 @@ const AdminListTable = ({
     setSelectedRole('admin')
   }, [])
 
-  const handleSaveRole = useCallback(
-    async () => {
-      if (!roleUser || !selectedRole) {
-        return
-      }
+  const handleSaveRole = useCallback(async () => {
+    if (!roleUser || !selectedRole) return
 
-      if (
-        roleUser.id === PRIMARY_ADMIN_ID
-      ) {
-        handleCloseRoleDialog()
-
-        return
-      }
-
-      if (
-        selectedRole === roleUser.role
-      ) {
-        handleCloseRoleDialog()
-
-        return
-      }
-
-      const roleOptions = {
-        admin: 'Administrator',
-        pegawai: 'Pegawai',
-        pelatih: 'Pelatih',
-        peserta: 'Peserta',
-        mitra: 'Mitra'
-      }
-
-      const roleLabel =
-        roleOptions[
-          selectedRole as keyof typeof roleOptions
-          ]
-
-      const confirmed =
-        await confirmAction({
-          title: 'Simpan perubahan role?',
-          html: `
-            Role pengguna
-            <strong>${roleUser.fullName}</strong>
-            akan diubah menjadi
-            <strong>${roleLabel}</strong>.
-          `,
-          confirmButtonText: 'Ya, ubah role'
-        })
-
-      if (!confirmed) {
-        return
-      }
-
-      const updatedData =
-        data.map(item =>
-          item.id === roleUser.id
-            ? {
-              ...item,
-              role: selectedRole
-            }
-            : item
-        )
-
-      setData(updatedData)
-
+    if (isSameId(roleUser.id, activePrimaryId)) {
       handleCloseRoleDialog()
+      await showErrorAlert('Aksi dilindungi', 'Peran Administrator Utama tidak dapat diubah.')
+      return
+    }
 
+    if (selectedRole === roleUser.role) {
+      handleCloseRoleDialog()
+      return
+    }
+
+    const roleLabel = STRICT_ROLE_LABELS[selectedRole] ?? selectedRole
+    const confirmed = await confirmAction({
+      title: 'Simpan perubahan role?',
+      html: `Role pengguna <strong>${roleUser.fullName}</strong> akan diubah menjadi <strong>${roleLabel}</strong>.`,
+      confirmButtonText: 'Ya, ubah role'
+    })
+
+    if (!confirmed) return
+
+    const res = await patchAdmin(roleUser.id, { role: selectedRole })
+    if (!res.ok) {
+      await showErrorAlert('Gagal mengubah role', res.message)
+      return
+    }
+
+    handleCloseRoleDialog()
+    await showSuccessAlert(
+      'Role berhasil diubah',
+      `${roleUser.fullName} sekarang memiliki role ${roleLabel}.`
+    )
+  }, [
+    roleUser,
+    selectedRole,
+    activePrimaryId,
+    patchAdmin,
+    confirmAction,
+    showErrorAlert,
+    showSuccessAlert,
+    handleCloseRoleDialog
+  ])
+
+  const handleOpenPasswordDialog = useCallback(
+    async (user: UsersType) => {
+      if (!canManageCriticalOnTarget(user)) {
+        await showErrorAlert(
+          'Aksi dilindungi',
+          'Password Administrator Utama tidak dapat direset oleh administrator lain.'
+        )
+        return
+      }
+      setPasswordUser(user)
+      setPasswordDialogOpen(true)
+    },
+    [canManageCriticalOnTarget, showErrorAlert]
+  )
+
+  const handleClosePasswordDialog = useCallback(() => {
+    setPasswordDialogOpen(false)
+    setPasswordUser(null)
+  }, [])
+
+  const handleSavePassword = useCallback(
+    async (password: string) => {
+      if (!passwordUser) return
+
+      if (!canManageCriticalOnTarget(passwordUser)) {
+        handleClosePasswordDialog()
+        await showErrorAlert(
+          'Aksi dilindungi',
+          'Password Administrator Utama tidak dapat direset oleh administrator lain.'
+        )
+        return
+      }
+
+      const trimmedPassword = password.trim()
+      if (!STRICT_PASSWORD_REGEX.test(trimmedPassword)) {
+        await showErrorAlert(
+          'Password tidak memenuhi aturan strict',
+          'Password harus minimal 8 karakter dan mengandung huruf besar, huruf kecil, angka, serta simbol.'
+        )
+        return
+      }
+
+      const confirmed = await confirmAction({
+        title: 'Ubah password?',
+        html: `Password akun <strong>${passwordUser.fullName}</strong> akan diubah.`,
+        confirmButtonText: 'Ya, ubah password'
+      })
+
+      if (!confirmed) return
+
+      const res = await patchAdmin(passwordUser.id, { password: trimmedPassword })
+      if (!res.ok) {
+        await showErrorAlert('Gagal mengubah password', res.message)
+        return
+      }
+
+      const userName = passwordUser.fullName
+      handleClosePasswordDialog()
       await showSuccessAlert(
-        'Role berhasil diubah',
-        `${roleUser.fullName} sekarang memiliki role ${roleLabel}.`
+        'Password berhasil diubah',
+        `Password akun ${userName} berhasil diperbarui.`
       )
     },
     [
-      roleUser,
-      selectedRole,
-      data,
+      passwordUser,
+      canManageCriticalOnTarget,
+      patchAdmin,
       confirmAction,
-      showSuccessAlert,
-      handleCloseRoleDialog
+      handleClosePasswordDialog,
+      showErrorAlert,
+      showSuccessAlert
     ]
   )
 
-  // -------------------------------------------------------
-  // Change Password
-  // -------------------------------------------------------
+  const handleActivateAdmin = useCallback(
+    async (user: UsersType) => {
+      const confirmed = await confirmAction({
+        title: 'Aktifkan administrator?',
+        html: `Akun administrator <strong>${user.fullName}</strong> akan diaktifkan kembali.`,
+        confirmButtonText: 'Ya, aktifkan'
+      })
+      if (!confirmed) return
 
-  const handleOpenPasswordDialog =
-    useCallback(
-      (user: UsersType) => {
-        setPasswordUser(user)
-        setPasswordDialogOpen(true)
-      },
-      []
-    )
+      const res = await patchAdmin(user.id, { status: 'active' })
+      if (!res.ok) {
+        await showErrorAlert('Gagal mengaktifkan administrator', res.message)
+        return
+      }
+      await showSuccessAlert('Administrator diaktifkan', `${user.fullName} sekarang aktif.`)
+    },
+    [patchAdmin, confirmAction, showErrorAlert, showSuccessAlert]
+  )
 
-  const handleClosePasswordDialog =
-    useCallback(() => {
-      setPasswordDialogOpen(false)
-      setPasswordUser(null)
-    }, [])
+  const handleDeactivateAdmin = useCallback(
+    async (user: UsersType) => {
+      if (isSameId(user.id, activePrimaryId)) {
+        await showErrorAlert('Aksi dilindungi', 'Administrator Utama tidak dapat dinonaktifkan.')
+        return
+      }
 
-  const handleSavePassword =
-    useCallback(
-      async (password: string) => {
-        if (!passwordUser) {
-          return
+      const confirmed = await confirmAction({
+        title: 'Nonaktifkan administrator?',
+        html: `Administrator <strong>${user.fullName}</strong> akan dinonaktifkan.`,
+        confirmButtonText: 'Ya, nonaktifkan',
+        confirmButtonColor: '#ed6c02'
+      })
+      if (!confirmed) return
+
+      const res = await patchAdmin(user.id, { status: 'inactive' })
+      if (!res.ok) {
+        await showErrorAlert('Gagal menonaktifkan administrator', res.message)
+        return
+      }
+      await showSuccessAlert(
+        'Administrator dinonaktifkan',
+        `${user.fullName} sekarang berstatus nonaktif.`
+      )
+    },
+    [activePrimaryId, patchAdmin, confirmAction, showErrorAlert, showSuccessAlert]
+  )
+
+  const handleDeleteAdmin = useCallback(
+    async (user: UsersType) => {
+      if (isSameId(user.id, activePrimaryId)) {
+        await showErrorAlert(
+          'Aksi dilindungi',
+          'Akun Administrator Utama tidak dapat dihapus.'
+        )
+        return
+      }
+
+      const confirmed = await confirmAction({
+        title: 'Hapus administrator?',
+        html: `
+          Akun administrator <strong>${user.fullName}</strong> akan dihapus.
+          <br /><br />
+          <strong>Tindakan ini tidak dapat dibatalkan.</strong>
+        `,
+        confirmButtonText: 'Ya, hapus administrator',
+        confirmButtonColor: '#d32f2f'
+      })
+      if (!confirmed) return
+
+      const res = await deleteAdmin(user.id)
+      if (!res.ok) {
+        await showErrorAlert('Gagal menghapus administrator', res.message)
+        return
+      }
+      await showSuccessAlert('Administrator dihapus', `Akun ${user.fullName} berhasil dihapus.`)
+    },
+    [activePrimaryId, deleteAdmin, confirmAction, showErrorAlert, showSuccessAlert]
+  )
+
+  const getAdminActions = useCallback(
+    (user: UsersType): AdminAction[] => {
+      const isPrimary = isSameId(user.id, activePrimaryId)
+      const canResetPassword = canManageCriticalOnTarget(user)
+
+      const actions: AdminAction[] = [
+        {
+          text: 'Edit Administrator',
+          icon: 'tabler-edit',
+          menuItemProps: { onClick: () => handleEditAdmin(user) }
         }
+      ]
 
-        const confirmed =
-          await confirmAction({
-            title: 'Ubah password?',
-            html: `
-              Password akun
-              <strong>${passwordUser.fullName}</strong>
-              akan diubah.
-              <br /><br />
-              Password baru akan digunakan
-              pada login berikutnya.
-            `,
-            confirmButtonText:
-              'Ya, ubah password'
-          })
+      if (canResetPassword) {
+        actions.push({
+          text: 'Ubah Password',
+          icon: 'tabler-lock-password',
+          menuItemProps: { onClick: () => handleOpenPasswordDialog(user) }
+        })
+      }
 
-        if (!confirmed) {
-          return
-        }
-
-        // TODO:
-        // Ganti dengan Server Action / API Prisma.
-
-        console.info(
-          'Password update requested',
-          {
-            userId: passwordUser.id,
-            passwordLength:
-            password.length
+      if (isPrimary && canTransferOwnership) {
+        actions.push({
+          text: 'Transfer Kepemilikan',
+          icon: 'tabler-shield-share',
+          menuItemProps: {
+            className: 'flex items-center gap-2 text-primary',
+            onClick: handleOpenTransferDialog
           }
-        )
+        })
+      }
 
-        const userName =
-          passwordUser.fullName
+      if (!isPrimary) {
+        actions.push({
+          text: 'Ubah Role',
+          icon: 'tabler-user-cog',
+          menuItemProps: { onClick: () => handleOpenRoleDialog(user) }
+        })
 
-        handleClosePasswordDialog()
-
-        await showSuccessAlert(
-          'Password berhasil diubah',
-          `Password akun ${userName} berhasil diperbarui.`
-        )
-      },
-      [
-        passwordUser,
-        confirmAction,
-        handleClosePasswordDialog,
-        showSuccessAlert
-      ]
-    )
-
-  // -------------------------------------------------------
-  // Activate Administrator
-  // -------------------------------------------------------
-
-  const handleActivateAdmin =
-    useCallback(
-      async (user: UsersType) => {
-        const confirmed =
-          await confirmAction({
-            title: 'Aktifkan administrator?',
-            html: `
-              Akun administrator
-              <strong>${user.fullName}</strong>
-              akan diaktifkan kembali.
-            `,
-            confirmButtonText:
-              'Ya, aktifkan'
-          })
-
-        if (!confirmed) {
-          return
-        }
-
-        const updatedData =
-          data.map(item =>
-            item.id === user.id
-              ? {
-                ...item,
-                status: 'active'
-              }
-              : item
-          )
-
-        setData(updatedData)
-
-        await showSuccessAlert(
-          'Administrator diaktifkan',
-          `${user.fullName} sekarang aktif.`
-        )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
-
-  // -------------------------------------------------------
-  // Deactivate Administrator
-  // -------------------------------------------------------
-
-  const handleDeactivateAdmin =
-    useCallback(
-      async (user: UsersType) => {
-        // Primary administrator tidak bisa
-        // dinonaktifkan.
-        if (user.id === PRIMARY_ADMIN_ID) {
-          return
-        }
-
-        const confirmed =
-          await confirmAction({
-            title:
-              'Nonaktifkan administrator?',
-            html: `
-              Administrator
-              <strong>${user.fullName}</strong>
-              akan dinonaktifkan.
-              <br /><br />
-              Akun akan berstatus
-              <strong>Menunggu Aktivasi</strong>.
-            `,
-            confirmButtonText:
-              'Ya, nonaktifkan',
-            confirmButtonColor:
-              '#ed6c02'
-          })
-
-        if (!confirmed) {
-          return
-        }
-
-        const updatedData =
-          data.map(item =>
-            item.id === user.id
-              ? {
-                ...item,
-                status: 'pending'
-              }
-              : item
-          )
-
-        setData(updatedData)
-
-        await showSuccessAlert(
-          'Administrator dinonaktifkan',
-          `${user.fullName} sekarang berstatus menunggu aktivasi.`
-        )
-      },
-      [
-        data,
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
-
-  // -------------------------------------------------------
-  // Delete Administrator
-  // -------------------------------------------------------
-
-  const handleDeleteAdmin =
-    useCallback(
-      async (user: UsersType) => {
-        // Primary administrator tidak bisa
-        // dihapus.
-        if (user.id === PRIMARY_ADMIN_ID) {
-          return
-        }
-
-        const confirmed =
-          await confirmAction({
-            title:
-              'Hapus administrator?',
-            html: `
-              Akun administrator
-              <strong>${user.fullName}</strong>
-              akan dihapus.
-              <br /><br />
-              <strong>
-                Tindakan ini tidak dapat dibatalkan.
-              </strong>
-            `,
-            confirmButtonText:
-              'Ya, hapus administrator',
-            confirmButtonColor:
-              '#d32f2f'
-          })
-
-        if (!confirmed) {
-          return
-        }
-
-        setData(current =>
-          current.filter(
-            item =>
-              item.id !== user.id
-          )
-        )
-
-        await showSuccessAlert(
-          'Administrator dihapus',
-          `Akun ${user.fullName} berhasil dihapus.`
-        )
-      },
-      [
-        confirmAction,
-        showSuccessAlert
-      ]
-    )
-
-  // -------------------------------------------------------
-  // Administrator Actions
-  // -------------------------------------------------------
-
-  const getAdminActions =
-    useCallback(
-      (
-        user: UsersType
-      ): AdminAction[] => {
-        const isPrimary =
-          user.id === PRIMARY_ADMIN_ID
-
-        const actions: AdminAction[] = [
-          {
-            text: 'Edit Administrator',
-            icon: 'tabler-edit',
-            menuItemProps: {
-              onClick: () =>
-                handleEditAdmin(user)
-            }
-          },
-
-          {
-            text: 'Ubah Password',
-            icon: 'tabler-lock-password',
-            menuItemProps: {
-              onClick: () =>
-                handleOpenPasswordDialog(
-                  user
-                )
-            }
-          },
-
-          // Primary administrator
-          // tidak boleh diubah role.
-          ...(!isPrimary
-            ? [
-              {
-                text: 'Ubah Role',
-                icon: 'tabler-user-cog',
-                menuItemProps: {
-                  onClick: () =>
-                    handleOpenRoleDialog(
-                      user
-                    )
-                }
-              }
-            ]
-            : [])
-        ]
-
-        // Primary administrator:
-        // tidak ada deactivate/delete.
-        if (!isPrimary) {
-          if (user.status === 'active') {
-            actions.push({
-              text: 'Nonaktifkan Administrator',
-              icon: 'tabler-user-off',
-              menuItemProps: {
-                className:
-                  'flex items-center gap-2 text-warning',
-                onClick: () =>
-                  handleDeactivateAdmin(
-                    user
-                  )
-              }
-            })
-          }
-
-          if (user.status === 'pending') {
-            actions.push({
-              text: 'Aktifkan Administrator',
-              icon: 'tabler-user-check',
-              menuItemProps: {
-                className:
-                  'flex items-center gap-2 text-success',
-                onClick: () =>
-                  handleActivateAdmin(
-                    user
-                  )
-              }
-            })
-          }
-
+        if (user.status === 'active') {
           actions.push({
-            text: 'Hapus Administrator',
-            icon: 'tabler-trash',
+            text: 'Nonaktifkan Administrator',
+            icon: 'tabler-user-off',
             menuItemProps: {
-              className:
-                'flex items-center gap-2 text-error',
-              onClick: () =>
-                handleDeleteAdmin(
-                  user
-                )
+              className: 'flex items-center gap-2 text-warning',
+              onClick: () => handleDeactivateAdmin(user)
+            }
+          })
+        } else {
+          actions.push({
+            text: 'Aktifkan Administrator',
+            icon: 'tabler-user-check',
+            menuItemProps: {
+              className: 'flex items-center gap-2 text-success',
+              onClick: () => handleActivateAdmin(user)
             }
           })
         }
 
-        return actions
-      },
-      [
-        handleEditAdmin,
-        handleOpenPasswordDialog,
-        handleOpenRoleDialog,
-        handleActivateAdmin,
-        handleDeactivateAdmin,
-        handleDeleteAdmin
-      ]
-    )
+        actions.push({
+          text: 'Hapus Administrator',
+          icon: 'tabler-trash',
+          menuItemProps: {
+            className: 'flex items-center gap-2 text-error',
+            onClick: () => handleDeleteAdmin(user)
+          }
+        })
+      }
 
-  // -------------------------------------------------------
-  // Column Definitions
-  // -------------------------------------------------------
+      return actions
+    },
+    [
+      activePrimaryId,
+      canManageCriticalOnTarget,
+      canTransferOwnership,
+      handleEditAdmin,
+      handleOpenPasswordDialog,
+      handleOpenTransferDialog,
+      handleOpenRoleDialog,
+      handleActivateAdmin,
+      handleDeactivateAdmin,
+      handleDeleteAdmin
+    ]
+  )
 
-  const columnHelper =
-    createColumnHelper<AdminTypeWithAction>()
+  const columnHelper = createColumnHelper<AdminTypeWithAction>()
 
-  const columns = useMemo<
-    ColumnDef<
-      AdminTypeWithAction,
-      any
-    >[]
-  >(
+  const columns = useMemo<ColumnDef<AdminTypeWithAction, any>[]>(
     () => [
-      // ---------------------------------------------------
-      // Checkbox
-      // ---------------------------------------------------
-
       {
         id: 'select',
-
         header: ({ table }) => (
           <Checkbox
-            checked={
-              table.getIsAllRowsSelected()
-            }
-            indeterminate={
-              table.getIsSomeRowsSelected()
-            }
-            onChange={
-              table.getToggleAllRowsSelectedHandler()
-            }
+            checked={table.getIsAllRowsSelected()}
+            indeterminate={table.getIsSomeRowsSelected()}
+            onChange={table.getToggleAllRowsSelectedHandler()}
           />
         ),
-
-        cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            disabled={
-              !row.getCanSelect()
-            }
-            indeterminate={
-              row.getIsSomeSelected()
-            }
-            onChange={
-              row.getToggleSelectedHandler()
-            }
-          />
-        ),
-
+        cell: ({ row }) => {
+          const isPrimary = isSameId(row.original.id, activePrimaryId)
+          return (
+            <Checkbox
+              checked={row.getIsSelected()}
+              disabled={!row.getCanSelect() || isPrimary}
+              indeterminate={row.getIsSomeSelected()}
+              onChange={row.getToggleSelectedHandler()}
+            />
+          )
+        },
         enableSorting: false
       },
-
-      // ---------------------------------------------------
-      // Admin ID
-      // ---------------------------------------------------
-
       columnHelper.accessor('id', {
         header: 'Admin ID',
-
         cell: ({ row }) => (
           <Typography
             variant='body2'
             color='text.secondary'
             className='font-medium whitespace-nowrap'
           >
-            {formatAdminId(
-              row.original.id
-            )}
+            {formatAdminId(row.original.id)}
           </Typography>
         )
       }),
-
-      // ---------------------------------------------------
-      // Administrator
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'fullName',
-        {
-          header: 'Administrator',
-
-          cell: ({ row }) => {
-            const isPrimary =
-              row.original.id ===
-              PRIMARY_ADMIN_ID
-
-            return (
-              <div className='flex items-center gap-4 min-is-[250px]'>
-                {getAvatar({
-                  avatar:
-                  row.original
-                    .avatar,
-                  fullName:
-                  row.original
-                    .fullName
-                })}
-
-                <div className='flex min-w-0 flex-col'>
-                  <div className='flex items-center gap-2'>
-                    <Typography
-                      color='text.primary'
-                      className='font-medium'
-                    >
-                      {
-                        row.original
-                          .fullName
-                      }
-                    </Typography>
-
-                    {isPrimary && (
-                      <Tooltip title='Administrator Utama'>
-                        <Chip
-                          size='small'
-                          variant='tonal'
-                          color='error'
-                          icon={
-                            <i className='tabler-shield-lock' />
-                          }
-                          label='Utama'
-                        />
-                      </Tooltip>
-                    )}
-                  </div>
-
-                  <Typography variant='body2'>
-                    @{row.original.username}
+      columnHelper.accessor('fullName', {
+        header: 'Administrator',
+        cell: ({ row }) => {
+          const isPrimary = isSameId(row.original.id, activePrimaryId)
+          return (
+            <div className='flex items-center gap-4 min-is-[250px]'>
+              {getAvatar({ avatar: row.original.avatar, fullName: row.original.fullName })}
+              <div className='flex min-w-0 flex-col'>
+                <div className='flex items-center gap-2'>
+                  <Typography color='text.primary' className='font-medium'>
+                    {row.original.fullName}
                   </Typography>
+                  {isPrimary && (
+                    <Tooltip title='Administrator Utama (Hanya Satu Akun)'>
+                      <Chip
+                        size='small'
+                        variant='tonal'
+                        color='error'
+                        icon={<i className='tabler-shield-lock' />}
+                        label='Utama'
+                      />
+                    </Tooltip>
+                  )}
                 </div>
+                <Typography variant='body2'>@{row.original.username}</Typography>
               </div>
-            )
-          }
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Kontak
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'email',
-        {
-          header: 'Kontak',
-
-          cell: ({ row }) => (
-            <div className='flex flex-col min-is-[220px]'>
-              <Typography
-                color='text.primary'
-                className='font-medium truncate max-is-[260px]'
-                title={
-                  row.original.email
-                }
-              >
-                {
-                  row.original.email
-                }
-              </Typography>
-
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                {
-                  row.original.phone
-                }
-              </Typography>
             </div>
           )
         }
-      ),
-
-      // ---------------------------------------------------
-      // Status Akun
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'status',
-        {
-          header: 'Status Akun',
-
-          cell: ({ row }) => {
-            const isActive =
-              row.original.status ===
-              'active'
-
-            return (
-              <Chip
-                variant='tonal'
-                size='small'
-                color={
-                  isActive
-                    ? 'success'
-                    : 'warning'
-                }
-                icon={
-                  <i
-                    className={
-                      isActive
-                        ? 'tabler-circle-check'
-                        : 'tabler-clock'
-                    }
-                  />
-                }
-                label={
-                  isActive
-                    ? 'Aktif'
-                    : 'Menunggu Aktivasi'
-                }
-              />
-            )
-          }
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Verifikasi
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'emailVerifiedAt',
-        {
-          header: 'Email',
-
-          cell: ({ row }) => {
-            const verified =
-              Boolean(
-                row.original
-                  .emailVerifiedAt
-              )
-
-            return (
-              <Chip
-                variant='tonal'
-                size='small'
-                color={
-                  verified
-                    ? 'success'
-                    : 'secondary'
-                }
-                icon={
-                  <i
-                    className={
-                      verified
-                        ? 'tabler-mail-check'
-                        : 'tabler-mail-off'
-                    }
-                  />
-                }
-                label={
-                  verified
-                    ? 'Terverifikasi'
-                    : 'Belum'
-                }
-              />
-            )
-          }
-        }
-      ),
-
-      // ---------------------------------------------------
-      // Terdaftar
-      // ---------------------------------------------------
-
-      columnHelper.accessor(
-        'createdAt',
-        {
-          header: 'Terdaftar',
-
-          cell: ({ row }) => (
+      }),
+      columnHelper.accessor('email', {
+        header: 'Kontak',
+        cell: ({ row }) => (
+          <div className='flex flex-col min-is-[220px]'>
             <Typography
-              variant='body2'
-              className='whitespace-nowrap'
+              color='text.primary'
+              className='font-medium truncate max-is-[260px]'
+              title={row.original.email}
             >
-              {new Date(
-                row.original
-                  .createdAt
-              ).toLocaleDateString(
-                'id-ID',
-                {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric'
-                }
-              )}
+              {row.original.email}
             </Typography>
+            <Typography variant='body2' color='text.secondary'>
+              {row.original.phone}
+            </Typography>
+          </div>
+        )
+      }),
+      columnHelper.accessor('status', {
+        header: 'Status Akun',
+        cell: ({ row }) => {
+          const status = row.original.status
+          const isActive = status === 'active'
+          const isPending = status === 'pending'
+
+          return (
+            <Chip
+              variant='tonal'
+              size='small'
+              color={isActive ? 'success' : isPending ? 'warning' : 'secondary'}
+              icon={
+                <i
+                  className={
+                    isActive
+                      ? 'tabler-circle-check'
+                      : isPending
+                        ? 'tabler-clock'
+                        : 'tabler-ban'
+                  }
+                />
+              }
+              label={isActive ? 'Aktif' : isPending ? 'Menunggu' : 'Nonaktif'}
+            />
           )
         }
-      ),
-
-      // ---------------------------------------------------
-      // Action
-      // ---------------------------------------------------
-
+      }),
+      columnHelper.accessor('emailVerifiedAt', {
+        header: 'Email',
+        cell: ({ row }) => {
+          const verified = Boolean(row.original.emailVerifiedAt)
+          return (
+            <Chip
+              variant='tonal'
+              size='small'
+              color={verified ? 'success' : 'secondary'}
+              icon={<i className={verified ? 'tabler-mail-check' : 'tabler-mail-off'} />}
+              label={verified ? 'Terverifikasi' : 'Belum'}
+            />
+          )
+        }
+      }),
+      columnHelper.accessor('createdAt', {
+        header: 'Terdaftar',
+        cell: ({ row }) => (
+          <Typography variant='body2' className='whitespace-nowrap'>
+            {new Date(row.original.createdAt).toLocaleDateString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric'
+            })}
+          </Typography>
+        )
+      }),
       columnHelper.display({
         id: 'action',
-
         header: 'Aksi',
-
         cell: ({ row }) => {
-          const user =
-            row.original
-
-          const isPrimary =
-            user.id ===
-            PRIMARY_ADMIN_ID
+          const user = row.original
+          const isPrimary = isSameId(user.id, activePrimaryId)
 
           return (
             <div className='flex items-center justify-end gap-1'>
-              {/* Detail */}
-
               <Tooltip title='Lihat detail'>
-                <IconButton
-                  size='small'
-                  component={Link}
-                  href={`/admin/users/${user.id}`}
-                >
+                <IconButton size='small' component={Link} href={`/admin/users/${user.id}`}>
                   <i className='tabler-eye text-textSecondary' />
                 </IconButton>
               </Tooltip>
 
-              {/* Primary indicator */}
-
               {isPrimary && (
                 <Tooltip title='Administrator utama dilindungi'>
-                  <IconButton
-                    size='small'
-                    color='error'
-                  >
+                  <IconButton size='small' color='error'>
                     <i className='tabler-shield-lock' />
                   </IconButton>
                 </Tooltip>
               )}
 
-              {/* Actions */}
-
               <OptionMenu
-                iconButtonProps={{
-                  size: 'small'
-                }}
+                iconButtonProps={{ size: 'small' }}
                 iconClassName='text-textSecondary'
-                options={getAdminActions(
-                  user
-                )}
+                options={getAdminActions(user)}
               />
             </div>
           )
         },
-
         enableSorting: false
       })
     ],
-    [getAdminActions]
+    [activePrimaryId, getAdminActions]
   )
-
-  // -------------------------------------------------------
-  // Table
-  // -------------------------------------------------------
 
   const table = useReactTable({
     data,
-
     columns,
-
-    filterFns: {
-      fuzzy: fuzzyFilter
-    },
-
-    state: {
-      rowSelection,
-      globalFilter
-    },
-
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    },
-
+    getRowId: row => String(row.id),
+    filterFns: { fuzzy: fuzzyFilter },
+    state: { rowSelection, globalFilter },
+    initialState: { pagination: { pageSize: 10 } },
     enableRowSelection: true,
-
     globalFilterFn: fuzzyFilter,
-
-    onRowSelectionChange:
-    setRowSelection,
-
-    onGlobalFilterChange:
-    setGlobalFilter,
-
-    getCoreRowModel:
-      getCoreRowModel(),
-
-    getFilteredRowModel:
-      getFilteredRowModel(),
-
-    getSortedRowModel:
-      getSortedRowModel(),
-
-    getPaginationRowModel:
-      getPaginationRowModel()
+    onRowSelectionChange: setRowSelection,
+    onGlobalFilterChange: setGlobalFilter,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel()
   })
-
-  // -------------------------------------------------------
-  // Render
-  // -------------------------------------------------------
 
   return (
     <>
       <Card>
-        {/* ================================================
-            HEADER
-        ================================================= */}
-
         <CardHeader
           title='Daftar Administrator'
           subheader='Kelola akun administrator dan hak akses pengelolaan sistem DISKOP.'
           action={
-            <Button
-              variant='contained'
-              startIcon={
-                <i className='tabler-plus' />
-              }
-              onClick={
-                handleAddAdmin
-              }
-            >
-              Tambah Administrator
-            </Button>
+            <div className='flex flex-wrap items-center gap-2'>
+              {canTransferOwnership && (
+                <Button
+                  variant='tonal'
+                  color='warning'
+                  disabled={isMutating}
+                  startIcon={<i className='tabler-shield-share' />}
+                  onClick={handleOpenTransferDialog}
+                >
+                  Transfer Admin Utama
+                </Button>
+              )}
+
+              <Button
+                variant='contained'
+                disabled={isMutating}
+                startIcon={<i className='tabler-plus' />}
+                onClick={handleAddAdmin}
+              >
+                Tambah Administrator
+              </Button>
+            </div>
           }
         />
 
-        {/* ================================================
-            TOOLBAR
-        ================================================= */}
-
         <div className='flex justify-between flex-col items-start md:flex-row md:items-center p-6 border-bs gap-4'>
-          {/* Page Size */}
-
           <CustomTextField
             select
-            value={
-              table.getState()
-                .pagination
-                .pageSize
-            }
+            value={table.getState().pagination.pageSize}
             onChange={event => {
-              table.setPageSize(
-                Number(
-                  event.target.value
-                )
-              )
+              table.setPageSize(Number(event.target.value))
             }}
             className='max-sm:is-full sm:is-[70px]'
           >
-            <MenuItem value='10'>
-              10
-            </MenuItem>
-
-            <MenuItem value='25'>
-              25
-            </MenuItem>
-
-            <MenuItem value='50'>
-              50
-            </MenuItem>
+            <MenuItem value='10'>10</MenuItem>
+            <MenuItem value='25'>25</MenuItem>
+            <MenuItem value='50'>50</MenuItem>
           </CustomTextField>
-
-          {/* Actions */}
 
           <div className='flex flex-col sm:flex-row max-sm:is-full items-start sm:items-center gap-4'>
             <DebouncedInput
-              value={
-                globalFilter ?? ''
-              }
+              value={globalFilter ?? ''}
               onChange={value => {
-                setGlobalFilter(
-                  String(value)
-                )
+                setGlobalFilter(String(value))
               }}
               placeholder='Cari administrator, username, email, no. HP, atau ID...'
               className='max-sm:is-full'
@@ -1295,9 +923,7 @@ const AdminListTable = ({
             <Button
               color='secondary'
               variant='tonal'
-              startIcon={
-                <i className='tabler-upload' />
-              }
+              startIcon={<i className='tabler-upload' />}
               className='max-sm:is-full'
             >
               Export
@@ -1305,105 +931,45 @@ const AdminListTable = ({
           </div>
         </div>
 
-        {/* ================================================
-            TABLE
-        ================================================= */}
-
         <div className='overflow-x-auto'>
-          <table
-            className={
-              tableStyles.table
-            }
-          >
+          <table className={tableStyles.table}>
             <thead>
-            {table
-              .getHeaderGroups()
-              .map(headerGroup => (
-                <tr
-                  key={
-                    headerGroup.id
-                  }
-                >
-                  {headerGroup.headers.map(
-                    header => (
-                      <th
-                        key={
-                          header.id
-                        }
+            {table.getHeaderGroups().map(headerGroup => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map(header => (
+                  <th key={header.id}>
+                    {header.isPlaceholder ? null : (
+                      <div
+                        className={classnames({
+                          'flex items-center': header.column.getIsSorted(),
+                          'cursor-pointer select-none': header.column.getCanSort()
+                        })}
+                        onClick={header.column.getToggleSortingHandler()}
                       >
-                        {header.isPlaceholder
-                          ? null
-                          : (
-                            <div
-                              className={classnames(
-                                {
-                                  'flex items-center':
-                                    header.column.getIsSorted(),
-
-                                  'cursor-pointer select-none':
-                                    header.column.getCanSort()
-                                }
-                              )}
-                              onClick={header.column.getToggleSortingHandler()}
-                            >
-                              {flexRender(
-                                header
-                                  .column
-                                  .columnDef
-                                  .header,
-                                header.getContext()
-                              )}
-
-                              {{
-                                asc: (
-                                  <i className='tabler-chevron-up text-xl' />
-                                ),
-
-                                desc: (
-                                  <i className='tabler-chevron-down text-xl' />
-                                )
-                              }[
-                                header.column.getIsSorted() as
-                                  | 'asc'
-                                  | 'desc'
-                                ] ?? null}
-                            </div>
-                          )}
-                      </th>
-                    )
-                  )}
-                </tr>
-              ))}
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        {{
+                          asc: <i className='tabler-chevron-up text-xl' />,
+                          desc: <i className='tabler-chevron-down text-xl' />
+                        }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
+                      </div>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            ))}
             </thead>
 
-            {table
-              .getFilteredRowModel()
-              .rows.length === 0 ? (
+            {table.getFilteredRowModel().rows.length === 0 ? (
               <tbody>
               <tr>
-                <td
-                  colSpan={
-                    table.getVisibleFlatColumns()
-                      .length
-                  }
-                  className='text-center'
-                >
+                <td colSpan={table.getVisibleFlatColumns().length} className='text-center'>
                   <div className='flex flex-col items-center justify-center gap-2 py-8'>
                     <i className='tabler-shield-off text-3xl text-textSecondary' />
-
-                    <Typography
-                      color='text.primary'
-                      className='font-medium'
-                    >
+                    <Typography color='text.primary' className='font-medium'>
                       Belum ada administrator
                     </Typography>
-
-                    <Typography
-                      variant='body2'
-                      color='text.secondary'
-                    >
-                      Administrator yang terdaftar
-                      akan muncul di sini.
+                    <Typography variant='body2' color='text.secondary'>
+                      Administrator yang terdaftar akan muncul di sini.
                     </Typography>
                   </div>
                 </td>
@@ -1411,119 +977,113 @@ const AdminListTable = ({
               </tbody>
             ) : (
               <tbody>
-              {table
-                .getRowModel()
-                .rows.map(row => (
-                  <tr
-                    key={row.id}
-                    className={classnames({
-                      selected:
-                        row.getIsSelected()
-                    })}
-                  >
-                    {row
-                      .getVisibleCells()
-                      .map(cell => (
-                        <td
-                          key={
-                            cell.id
-                          }
-                        >
-                          {flexRender(
-                            cell
-                              .column
-                              .columnDef
-                              .cell,
-                            cell.getContext()
-                          )}
-                        </td>
-                      ))}
-                  </tr>
-                ))}
+              {table.getRowModel().rows.map(row => (
+                <tr
+                  key={row.id}
+                  className={classnames({ selected: row.getIsSelected() })}
+                >
+                  {row.getVisibleCells().map(cell => (
+                    <td key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              ))}
               </tbody>
             )}
           </table>
         </div>
 
-        {/* ================================================
-            PAGINATION
-        ================================================= */}
-
         <TablePagination
-          component={() => (
-            <TablePaginationComponent
-              table={table}
-            />
-          )}
-          count={
-            table
-              .getFilteredRowModel()
-              .rows.length
-          }
-          rowsPerPage={
-            table.getState()
-              .pagination
-              .pageSize
-          }
-          page={
-            table.getState()
-              .pagination
-              .pageIndex
-          }
+          component={() => <TablePaginationComponent table={table} />}
+          count={table.getFilteredRowModel().rows.length}
+          rowsPerPage={table.getState().pagination.pageSize}
+          page={table.getState().pagination.pageIndex}
           onPageChange={(_, page) => {
             table.setPageIndex(page)
           }}
         />
       </Card>
 
-      {/* ================================================
-          ADD / EDIT ADMINISTRATOR
-      ================================================= */}
+      <Dialog
+        open={transferDialogOpen}
+        onClose={handleCloseTransferDialog}
+        maxWidth='xs'
+        fullWidth
+      >
+        <DialogTitle>Transfer Kepemilikan Admin Utama</DialogTitle>
+        <DialogContent className='flex flex-col gap-4 pt-2'>
+          <DialogContentText>
+            Pilih administrator tujuan untuk menjadi <strong>Administrator Utama</strong> baru.
+            Hanya ada satu Administrator Utama pada sistem.
+          </DialogContentText>
+
+          <CustomTextField
+            select
+            fullWidth
+            label='Administrator Tujuan'
+            value={transferTargetId}
+            disabled={isMutating}
+            onChange={e => setTransferTargetId(String(e.target.value))}
+          >
+            {transferCandidates.map(candidate => (
+              <MenuItem key={candidate.id} value={String(candidate.id)}>
+                {candidate.fullName} (@{candidate.username})
+              </MenuItem>
+            ))}
+          </CustomTextField>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            variant='tonal'
+            color='secondary'
+            disabled={isMutating}
+            onClick={handleCloseTransferDialog}
+          >
+            Batal
+          </Button>
+          <Button
+            variant='contained'
+            color='primary'
+            disabled={isMutating || !transferTargetId}
+            startIcon={
+              isMutating ? (
+                <CircularProgress size={16} color='inherit' />
+              ) : (
+                <i className='tabler-shield-share' />
+              )
+            }
+            onClick={handleConfirmTransferOwnership}
+          >
+            {isMutating ? 'Memproses...' : 'Lanjutkan'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <AddUserDrawer
         open={addUserOpen}
-        handleClose={
-          handleCloseUserDrawer
-        }
+        handleClose={handleCloseUserDrawer}
         userData={data}
         setData={setData}
         user={editingUser}
+        onCreateUser={createAdmin}
+        onUpdateUser={patchAdmin}
       />
-
-      {/* ================================================
-          CHANGE ROLE
-      ================================================= */}
 
       <ChangeRoleDialog
         open={roleDialogOpen}
         user={roleUser}
         selectedRole={selectedRole}
-        onRoleChange={
-          setSelectedRole
-        }
-        onClose={
-          handleCloseRoleDialog
-        }
-        onSubmit={
-          handleSaveRole
-        }
+        onRoleChange={setSelectedRole}
+        onClose={handleCloseRoleDialog}
+        onSubmit={handleSaveRole}
       />
 
-      {/* ================================================
-          CHANGE PASSWORD
-      ================================================= */}
-
       <ChangePasswordDialog
-        open={
-          passwordDialogOpen
-        }
+        open={passwordDialogOpen}
         user={passwordUser}
-        onClose={
-          handleClosePasswordDialog
-        }
-        onSubmit={
-          handleSavePassword
-        }
+        onClose={handleClosePasswordDialog}
+        onSubmit={handleSavePassword}
       />
     </>
   )

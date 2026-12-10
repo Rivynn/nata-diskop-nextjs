@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import Link from 'next/link'
@@ -13,6 +13,7 @@ import Divider from '@mui/material/Divider'
 import LinearProgress from '@mui/material/LinearProgress'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
+import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 
 import type { TrainingRecord } from '@/types/admin/trainingTypes'
@@ -23,14 +24,36 @@ import {
   getTrainingEnrollmentSummary,
   getTrainingRegistrationStatus
 } from '@/types/admin/trainingTypes'
+import { useTrainingDetailActions } from '@/hooks/training/useTrainingDetailActions'
+import TrainingDetailActionModal from './TrainingDetailActionModal'
 
 type SidebarProps = {
   data: TrainingRecord
+  busy?: boolean
+  readOnly?: boolean
+  backPath?: string
+  onRefresh?: () => Promise<void> | void
+  onTogglePublish?: (nextPublished: boolean) => Promise<void> | void
+  onToggleFeatured?: (nextFeatured: boolean) => Promise<void> | void
+  onToggleRegistration?: (nextOpen: boolean) => Promise<void> | void
 }
 
 type SpeakerRating = {
   rating?: number | null
   reviewCount?: number | null
+}
+
+const toSafeNumber = (value: unknown, fallback = 0): number => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : fallback
+  }
+
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : fallback
+  }
+
+  return fallback
 }
 
 const formatDate = (value?: string | Date | null) => {
@@ -105,7 +128,7 @@ const RatingStars = ({
     )
   }
 
-  const safeRating = Math.max(0, Math.min(5, rating))
+  const safeRating = Math.max(0, Math.min(5, toSafeNumber(rating, 0)))
 
   return (
     <div className='flex flex-wrap items-center gap-1.5'>
@@ -128,21 +151,49 @@ const RatingStars = ({
 
       {reviewCount != null && (
         <Typography variant='caption' color='text.secondary'>
-          {reviewCount.toLocaleString('id-ID')} ulasan
+          {toSafeNumber(reviewCount, 0).toLocaleString('id-ID')} ulasan
         </Typography>
       )}
     </div>
   )
 }
 
-const Sidebar = ({ data }: SidebarProps) => {
-  const params = useParams<{ slug: string }>()
+const Sidebar = ({
+                   data,
+                   busy = false,
+                   readOnly = false,
+                   backPath = '/admin/trainings',
+                   onRefresh,
+                   onTogglePublish,
+                   onToggleFeatured,
+                   onToggleRegistration
+                 }: SidebarProps) => {
+  const params = useParams<{ id?: string; slug?: string }>()
   const router = useRouter()
-  const slug = params?.slug ?? data.slug
+  const routeId = String(params?.id ?? params?.slug ?? data.id ?? data.slug ?? '')
+
+  const {
+    activeAction,
+    saving,
+    openActionModal,
+    closeActionModal,
+    handleAddParticipant,
+    handleSaveOutcomes,
+    handleSaveInstructors,
+    handleSaveMaterials,
+    handleSaveCertificate,
+    handleSavePartner,
+    confirmAndTogglePublish,
+    confirmAndToggleRegistration
+  } = useTrainingDetailActions({
+    trainingId: routeId,
+    data,
+    onSuccess: onRefresh
+  })
 
   const enrollment = useMemo(
-    () => getTrainingEnrollmentSummary(data),
-    [data]
+    () => getTrainingEnrollmentSummary(data.registration),
+    [data.registration]
   )
 
   const registrationStatus = useMemo(
@@ -152,9 +203,20 @@ const Sidebar = ({ data }: SidebarProps) => {
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [publicationStatus, setPublicationStatus] = useState(data.status)
-  const [registrationOpen, setRegistrationOpen] = useState(
-    data.registration.isOpen
+  const [isFeatured, setIsFeatured] = useState(
+    Boolean(data.featured || (data as unknown as { isFeatured?: boolean }).isFeatured)
   )
+  const [registrationOpen, setRegistrationOpen] = useState(
+    Boolean(data.registration?.isOpen)
+  )
+
+  useEffect(() => {
+    setPublicationStatus(data.status)
+    setIsFeatured(
+      Boolean(data.featured || (data as unknown as { isFeatured?: boolean }).isFeatured)
+    )
+    setRegistrationOpen(Boolean(data.registration?.isOpen))
+  }, [data, data.status, data.featured, data.registration?.isOpen])
 
   const menuOpen = Boolean(menuAnchor)
   const schedule = data.schedule
@@ -163,16 +225,91 @@ const Sidebar = ({ data }: SidebarProps) => {
   const speakers = data.speakers ?? []
   const skills = data.skills ?? []
   const outcomes = data.outcomes ?? []
+  const requirements = data.target?.requirements ?? []
 
-  const progress =
-    enrollment.quota > 0
-      ? Math.min((enrollment.registered / enrollment.quota) * 100, 100)
-      : 0
+  const quotaCount = useMemo(() => {
+    const rawQuota = data.registration?.quota ?? enrollment?.quota ?? 0
+    return Math.max(0, toSafeNumber(rawQuota, 0))
+  }, [data.registration?.quota, enrollment?.quota])
 
-  const remaining = Math.max(
-    enrollment.quota - enrollment.registered,
-    0
-  )
+  const registeredCount = useMemo(() => {
+    const participantsArrayLength = Array.isArray(
+      (data as { participants?: unknown[] }).participants
+    )
+      ? (data as { participants?: unknown[] }).participants!.length
+      : undefined
+
+    const rawRegistered =
+      data.registration?.registered ??
+      participantsArrayLength ??
+      enrollment?.registered ??
+      0
+
+    return Math.max(0, toSafeNumber(rawRegistered, 0))
+  }, [data, enrollment?.registered])
+
+  const waitingListCount = useMemo(() => {
+    return Math.max(0, toSafeNumber(data.registration?.waitingList, 0))
+  }, [data.registration?.waitingList])
+
+  const progress = useMemo(() => {
+    if (quotaCount <= 0) return 0
+    return Math.min(Math.max((registeredCount / quotaCount) * 100, 0), 100)
+  }, [registeredCount, quotaCount])
+
+  const sessionProgressInfo = useMemo(() => {
+    const rawExt = data as unknown as {
+      sessionProgress?: {
+        total: number
+        completed: number
+        ongoing: number
+        scheduled: number
+        cancelled: number
+        percent: number
+      }
+      sessions?: Array<{ status?: string }>
+    }
+
+    if (rawExt.sessionProgress) {
+      return rawExt.sessionProgress
+    }
+
+    const list = Array.isArray(rawExt.sessions) ? rawExt.sessions : []
+    const total = list.length
+    const completed = list.filter(s => s.status === 'completed').length
+    const ongoing = list.filter(s => s.status === 'ongoing').length
+    const scheduled = list.filter(s => s.status === 'scheduled').length
+    const cancelled = list.filter(s => s.status === 'cancelled').length
+    const active = Math.max(0, total - cancelled)
+    const percent =
+      active > 0
+        ? Math.min(100, Math.round(((completed + ongoing * 0.5) / active) * 100))
+        : 0
+
+    return { total, completed, ongoing, scheduled, cancelled, percent }
+  }, [data])
+
+  const handleFeaturedAction = async (nextFeatured: boolean) => {
+    const prevFeatured = isFeatured
+    const prevPub = publicationStatus
+    closeMenu()
+    setIsFeatured(nextFeatured)
+    if (nextFeatured) {
+      setPublicationStatus('published' as typeof data.status)
+    }
+
+    try {
+      await onToggleFeatured?.(nextFeatured)
+    } catch {
+      setIsFeatured(prevFeatured)
+      setPublicationStatus(prevPub)
+    }
+  }
+
+  const remaining = useMemo(() => {
+    if (quotaCount <= 0) return 0
+    return Math.max(quotaCount - registeredCount, 0)
+  }, [quotaCount, registeredCount])
 
   const publicationLabel =
     trainingStatusLabels[publicationStatus] ?? publicationStatus
@@ -181,13 +318,50 @@ const Sidebar = ({ data }: SidebarProps) => {
 
   const editTraining = () => {
     closeMenu()
-    router.push(`/admin/trainings/${slug}/edit`)
+    router.push(`/admin/trainings/${routeId}/edit`)
   }
 
-  const navigateTo = (path: string) => {
+  const triggerModal = (
+    actionName: Parameters<typeof openActionModal>[0]
+  ) => {
     closeMenu()
-    router.push(path)
+    openActionModal(actionName)
   }
+
+  const handlePublishAction = async (nextPublished: boolean) => {
+    const previousStatus = publicationStatus
+    const nextStatus = nextPublished
+      ? ('published' as typeof data.status)
+      : ('draft' as typeof data.status)
+
+    closeMenu()
+
+    try {
+      await confirmAndTogglePublish(nextPublished, async flag => {
+        setPublicationStatus(nextStatus)
+        await onTogglePublish?.(flag)
+      })
+    } catch {
+      setPublicationStatus(previousStatus)
+    }
+  }
+
+  const handleRegistrationAction = async (nextOpen: boolean) => {
+    const previousOpen = registrationOpen
+
+    closeMenu()
+
+    try {
+      await confirmAndToggleRegistration(nextOpen, async flag => {
+        setRegistrationOpen(flag)
+        await onToggleRegistration?.(flag)
+      })
+    } catch {
+      setRegistrationOpen(previousOpen)
+    }
+  }
+
+  const isBusy = busy || saving
 
   return (
     <aside className='flex min-w-0 flex-col'>
@@ -208,13 +382,21 @@ const Sidebar = ({ data }: SidebarProps) => {
 
           <div className='absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/10' />
 
-          <div className='absolute left-4 top-4'>
+          <div className='absolute left-4 top-4 flex flex-wrap gap-1.5'>
             <Chip
               size='small'
               label={publicationLabel}
               color={publicationStatus === 'published' ? 'success' : 'default'}
               className='bg-background/95'
             />
+            {isFeatured && (
+              <Chip
+                size='small'
+                color='warning'
+                icon={<i className='tabler-star-filled text-xs' />}
+                label='Landing Page'
+              />
+            )}
           </div>
 
           <div className='absolute inset-x-4 bottom-4'>
@@ -290,9 +472,13 @@ const Sidebar = ({ data }: SidebarProps) => {
             <div className='flex items-end justify-between gap-3'>
               <div>
                 <Typography variant='h4' className='font-bold leading-tight'>
-                  {enrollment.registered}
-                  <Typography component='span' variant='body1' color='text.secondary'>
-                    {' '}/ {enrollment.quota || '∞'}
+                  {registeredCount}
+                  <Typography
+                    component='span'
+                    variant='body1'
+                    color='text.secondary'
+                  >
+                    {' '}/ {quotaCount > 0 ? quotaCount : 0}
                   </Typography>
                 </Typography>
 
@@ -315,20 +501,77 @@ const Sidebar = ({ data }: SidebarProps) => {
 
             <div className='flex items-center justify-between gap-2'>
               <Typography variant='caption' color='text.secondary'>
-                {enrollment.quota > 0
+                {quotaCount > 0
                   ? `${remaining} kuota tersisa`
-                  : 'Kuota tidak dibatasi'}
+                  : 'Kuota belum diatur'}
               </Typography>
 
               <Typography variant='caption' color='text.secondary'>
-                {data.registration.waitingList} daftar tunggu
+                {waitingListCount} daftar tunggu
               </Typography>
             </div>
 
-            {data.registration.closeAt && (
+            {data.registration?.closeAt && (
               <DetailRow icon='tabler-calendar-time' label='Batas pendaftaran'>
                 {formatDate(data.registration.closeAt)}
               </DetailRow>
+            )}
+          </div>
+
+          <Divider />
+
+          {/* Progres Sesi & Publish Landing Page */}
+          <div className='flex flex-col gap-3'>
+            <SectionHeading
+              icon='tabler-chart-bar'
+              title='Progres & Landing Page'
+              trailing={
+                <Chip
+                  size='small'
+                  variant='tonal'
+                  color={sessionProgressInfo.percent >= 100 ? 'success' : 'info'}
+                  label={`${sessionProgressInfo.completed}/${sessionProgressInfo.total} sesi`}
+                />
+              }
+            />
+
+            <div className='flex flex-col gap-1.5'>
+              <div className='flex items-center justify-between text-xs'>
+                <Typography variant='caption' color='text.secondary'>
+                  Progres Pelaksanaan Sesi
+                </Typography>
+                <Typography variant='caption' className='font-semibold text-primary'>
+                  {sessionProgressInfo.percent}%
+                </Typography>
+              </div>
+              <LinearProgress
+                variant='determinate'
+                value={sessionProgressInfo.percent}
+                color={sessionProgressInfo.percent >= 100 ? 'success' : 'info'}
+                className='bs-2 rounded-full'
+              />
+            </div>
+
+            {!readOnly && (
+              <div className='flex items-center justify-between gap-2 rounded-xl border border-divider bg-actionHover/40 px-3 py-2.5'>
+                <div className='min-w-0 flex-1'>
+                  <Typography variant='body2' className='font-semibold leading-tight'>
+                    Tampil di Landing Page
+                  </Typography>
+                  <Typography variant='caption' color='text.secondary'>
+                    {isFeatured
+                      ? 'Aktif di bagian pelatihan unggulan.'
+                      : 'Aktifkan untuk promosi di beranda.'}
+                  </Typography>
+                </div>
+                <Switch
+                  size='small'
+                  color='warning'
+                  disabled={isBusy}
+                  checked={isFeatured}
+                  onChange={e => handleFeaturedAction(e.target.checked)}
+                />
+              </div>
             )}
           </div>
 
@@ -506,6 +749,7 @@ const Sidebar = ({ data }: SidebarProps) => {
               </>
             )}
           </div>
+
           {/* Persyaratan Peserta */}
           <Divider />
 
@@ -517,14 +761,14 @@ const Sidebar = ({ data }: SidebarProps) => {
                 <Chip
                   size='small'
                   variant='tonal'
-                  label={`${data.target.requirements.length} persyaratan`}
+                  label={`${requirements.length} persyaratan`}
                 />
               }
             />
 
-            {data.target.requirements.length > 0 ? (
+            {requirements.length > 0 ? (
               <div className='flex flex-col gap-3'>
-                {data.target.requirements.map((requirement, index) => (
+                {requirements.map((requirement, index) => (
                   <div
                     key={`${requirement}-${index}`}
                     className='flex items-start gap-3'
@@ -644,25 +888,42 @@ const Sidebar = ({ data }: SidebarProps) => {
           <Divider />
 
           <div className='flex flex-col gap-2'>
-            <Button
-              fullWidth
-              variant='contained'
-              onClick={editTraining}
-              startIcon={<i className='tabler-edit' />}
-            >
-              Edit Pelatihan
-            </Button>
+            {readOnly ? (
+              <Button
+                fullWidth
+                component={Link}
+                href={backPath}
+                variant='outlined'
+                color='secondary'
+                startIcon={<i className='tabler-arrow-left' />}
+              >
+                Kembali ke Daftar Pelatihan
+              </Button>
+            ) : (
+              <>
+                <Button
+                  fullWidth
+                  variant='contained'
+                  disabled={isBusy}
+                  onClick={editTraining}
+                  startIcon={<i className='tabler-edit' />}
+                >
+                  Edit Pelatihan
+                </Button>
 
-            <Button
-              fullWidth
-              variant='outlined'
-              color='secondary'
-              onClick={event => setMenuAnchor(event.currentTarget)}
-              endIcon={<i className='tabler-chevron-down' />}
-              startIcon={<i className='tabler-settings-2' />}
-            >
-              Aksi Lainnya
-            </Button>
+                <Button
+                  fullWidth
+                  variant='outlined'
+                  color='secondary'
+                  disabled={isBusy}
+                  onClick={event => setMenuAnchor(event.currentTarget)}
+                  endIcon={<i className='tabler-chevron-down' />}
+                  startIcon={<i className='tabler-settings-2' />}
+                >
+                  Aksi Lainnya
+                </Button>
+              </>
+            )}
 
             <Menu
               anchorEl={menuAnchor}
@@ -671,32 +932,32 @@ const Sidebar = ({ data }: SidebarProps) => {
               anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
               transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
             >
-              <MenuItem onClick={() => navigateTo(`/admin/trainings/${slug}/participants/create`)}>
+              <MenuItem onClick={() => triggerModal('participant')}>
                 <i className='tabler-user-plus me-2 text-lg' />
                 Tambah peserta manual
               </MenuItem>
 
-              <MenuItem onClick={() => navigateTo(`/admin/trainings/${slug}/edit?section=advantages`)}>
+              <MenuItem onClick={() => triggerModal('advantages')}>
                 <i className='tabler-sparkles me-2 text-lg' />
                 Ubah keunggulan pelatihan
               </MenuItem>
 
-              <MenuItem onClick={() => navigateTo(`/admin/trainings/${slug}/edit?section=instructors`)}>
+              <MenuItem onClick={() => triggerModal('instructors')}>
                 <i className='tabler-presentation me-2 text-lg' />
                 Kelola instruktur
               </MenuItem>
 
-              <MenuItem onClick={() => navigateTo(`/admin/trainings/${slug}/edit?section=materials`)}>
+              <MenuItem onClick={() => triggerModal('materials')}>
                 <i className='tabler-book-2 me-2 text-lg' />
                 Kelola materi pelatihan
               </MenuItem>
 
-              <MenuItem onClick={() => navigateTo(`/admin/trainings/${slug}/edit?section=certificate`)}>
+              <MenuItem onClick={() => triggerModal('certificate')}>
                 <i className='tabler-certificate me-2 text-lg' />
                 Pengaturan sertifikat
               </MenuItem>
 
-              <MenuItem onClick={() => navigateTo(`/admin/trainings/${slug}/edit?section=partner`)}>
+              <MenuItem onClick={() => triggerModal('partner')}>
                 <i className='tabler-building-community me-2 text-lg' />
                 Kelola mitra
               </MenuItem>
@@ -705,42 +966,44 @@ const Sidebar = ({ data }: SidebarProps) => {
 
               {publicationStatus === 'published' ? (
                 <MenuItem
-                  onClick={() => {
-                    setPublicationStatus('draft' as typeof data.status)
-                    closeMenu()
-                  }}
+                  disabled={isBusy}
+                  onClick={() => handlePublishAction(false)}
                 >
                   <i className='tabler-file-pencil me-2 text-lg' />
                   Ubah menjadi draft
                 </MenuItem>
               ) : (
                 <MenuItem
-                  onClick={() => {
-                    setPublicationStatus('published' as typeof data.status)
-                    closeMenu()
-                  }}
+                  disabled={isBusy}
+                  onClick={() => handlePublishAction(true)}
                 >
                   <i className='tabler-world-upload me-2 text-lg' />
                   Publikasikan pelatihan
                 </MenuItem>
               )}
 
+              <MenuItem
+                disabled={isBusy}
+                onClick={() => handleFeaturedAction(!isFeatured)}
+              >
+                <i className='tabler-star me-2 text-lg' />
+                {isFeatured
+                  ? 'Hapus dari Landing Page'
+                  : 'Publish ke Landing Page'}
+              </MenuItem>
+
               {registrationOpen ? (
                 <MenuItem
-                  onClick={() => {
-                    setRegistrationOpen(false)
-                    closeMenu()
-                  }}
+                  disabled={isBusy}
+                  onClick={() => handleRegistrationAction(false)}
                 >
                   <i className='tabler-lock me-2 text-lg' />
                   Tutup pendaftaran
                 </MenuItem>
               ) : (
                 <MenuItem
-                  onClick={() => {
-                    setRegistrationOpen(true)
-                    closeMenu()
-                  }}
+                  disabled={isBusy}
+                  onClick={() => handleRegistrationAction(true)}
                 >
                   <i className='tabler-lock-open me-2 text-lg' />
                   Buka pendaftaran
@@ -751,7 +1014,7 @@ const Sidebar = ({ data }: SidebarProps) => {
 
               <MenuItem
                 component={Link}
-                href='/admin/trainings'
+                href={backPath}
                 onClick={closeMenu}
               >
                 <i className='tabler-arrow-left me-2 text-lg' />
@@ -761,6 +1024,19 @@ const Sidebar = ({ data }: SidebarProps) => {
           </div>
         </div>
       </div>
+
+      <TrainingDetailActionModal
+        action={activeAction}
+        data={data}
+        saving={saving}
+        onClose={closeActionModal}
+        onSubmitParticipant={handleAddParticipant}
+        onSubmitOutcomes={handleSaveOutcomes}
+        onSubmitInstructors={handleSaveInstructors}
+        onSubmitMaterials={handleSaveMaterials}
+        onSubmitCertificate={handleSaveCertificate}
+        onSubmitPartner={handleSavePartner}
+      />
     </aside>
   )
 }

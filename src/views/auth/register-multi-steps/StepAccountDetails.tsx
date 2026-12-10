@@ -17,15 +17,13 @@ import CustomTextField from '@core/components/mui/TextField'
 
 // Type Imports
 import type { RegisterFormData } from '@/types/register'
+import type {
+  RegisterFieldErrors,
+  UsernameCheckStatus
+} from '@/hooks/useParticipantRegister'
 
 // Style Imports
 import styles from './styles.module.css'
-
-type UsernameStatus =
-  | 'idle'
-  | 'checking'
-  | 'available'
-  | 'unavailable'
 
 type FormErrors = {
   username?: string
@@ -41,38 +39,25 @@ type StepAccountDetailsProps = {
   value: AccountFormData
   onChange: (data: Partial<AccountFormData>) => void
   handleNext: () => void
+  usernameStatus: UsernameCheckStatus
+  usernameMessage: string | null
+  checkUsername: (username: string) => Promise<{ available: boolean; message?: string }>
+  resetUsernameCheck: () => void
+  externalErrors?: RegisterFieldErrors
+  clearExternalError?: (field: keyof RegisterFieldErrors) => void
 }
 
-const RequiredLabel = ({
-                         children
-                       }: {
-  children: string
-}) => (
+const RequiredLabel = ({ children }: { children: string }) => (
   <span>
-    {children}{' '}
-    <span className={styles.requiredMark}>*</span>
+    {children} <span className={styles.requiredMark}>*</span>
   </span>
 )
 
-/**
- * Format nomor HP yang disimpan tanpa prefix negara.
- *
- * Input:
- * 85136373842
- *
- * Output:
- * 8513 6373 842
- */
 const formatPhoneNumber = (value: string) => {
   const digits = value.replace(/\D/g, '').slice(0, 12)
 
-  if (digits.length <= 4) {
-    return digits
-  }
-
-  if (digits.length <= 8) {
-    return `${digits.slice(0, 4)} ${digits.slice(4)}`
-  }
+  if (digits.length <= 4) return digits
+  if (digits.length <= 8) return `${digits.slice(0, 4)} ${digits.slice(4)}`
 
   return `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`
 }
@@ -80,356 +65,155 @@ const formatPhoneNumber = (value: string) => {
 const StepAccountDetails = ({
                               value,
                               onChange,
-                              handleNext
+                              handleNext,
+                              usernameStatus,
+                              usernameMessage,
+                              checkUsername,
+                              resetUsernameCheck,
+                              externalErrors,
+                              clearExternalError
                             }: StepAccountDetailsProps) => {
-  // =========================================================
-  // Local UI States
-  // =========================================================
-
-  /**
-   * State yang bersifat UI saja tetap lokal.
-   *
-   * Jangan dipindahkan ke RegisterMultiSteps karena state ini
-   * tidak termasuk data registrasi.
-   */
-
-    // Password Visibility
-  const [isPasswordShown, setIsPasswordShown] =
-      useState(false)
-
-  const [
-    isConfirmPasswordShown,
-    setIsConfirmPasswordShown
-  ] = useState(false)
-
-  // Username Availability
-  const [usernameStatus, setUsernameStatus] =
-    useState<UsernameStatus>('idle')
-
-  // Validation
-  const [errors, setErrors] =
-    useState<FormErrors>({})
-
+  const [isPasswordShown, setIsPasswordShown] = useState(false)
+  const [isConfirmPasswordShown, setIsConfirmPasswordShown] = useState(false)
+  const [errors, setErrors] = useState<FormErrors>({})
   const [shake, setShake] = useState(false)
 
-  // =========================================================
-  // Password Strength
-  // =========================================================
+  const displayedErrors: FormErrors = {
+    username: errors.username ?? externalErrors?.username,
+    email: errors.email ?? externalErrors?.email,
+    phone: errors.phone ?? externalErrors?.phone,
+    password: errors.password ?? externalErrors?.password,
+    confirmPassword: errors.confirmPassword ?? externalErrors?.confirmPassword
+  }
 
   const passwordStrength = useMemo(() => {
     let score = 0
-
-    if (value.password.length >= 8) {
-      score++
-    }
-
-    if (/[A-Z]/.test(value.password)) {
-      score++
-    }
-
-    if (
-      /[a-z]/.test(value.password) &&
-      /\d/.test(value.password)
-    ) {
-      score++
-    }
-
-    if (/[^A-Za-z0-9]/.test(value.password)) {
-      score++
-    }
-
+    if (value.password.length >= 8) score++
+    if (/[A-Z]/.test(value.password)) score++
+    if (/[a-z]/.test(value.password) && /\d/.test(value.password)) score++
+    if (/[^A-Za-z0-9]/.test(value.password)) score++
     return score
   }, [value.password])
 
   const passwordStrengthLabel = useMemo(() => {
-    if (!value.password) {
-      return ''
-    }
-
-    if (passwordStrength <= 1) {
-      return 'Lemah'
-    }
-
-    if (passwordStrength === 2) {
-      return 'Cukup'
-    }
-
-    if (passwordStrength === 3) {
-      return 'Kuat'
-    }
-
+    if (!value.password) return ''
+    if (passwordStrength <= 1) return 'Lemah'
+    if (passwordStrength === 2) return 'Cukup'
+    if (passwordStrength === 3) return 'Kuat'
     return 'Sangat kuat'
   }, [value.password, passwordStrength])
 
-  // =========================================================
-  // Helpers
-  // =========================================================
-
-  const clearError = (
-    field: keyof FormErrors
-  ) => {
+  const clearError = (field: keyof FormErrors) => {
     setErrors(prev => ({
       ...prev,
       [field]: undefined
     }))
+    clearExternalError?.(field)
   }
 
-  // =========================================================
-  // Username
-  // =========================================================
-
-  const handleUsernameChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleUsernameChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const username = event.target.value
       .toLowerCase()
       .replace(/\s/g, '')
       .replace(/[^a-z0-9._]/g, '')
 
-    onChange({
-      username
-    })
-
-    // Username berubah = hasil pengecekan sebelumnya
-    // sudah tidak valid lagi.
-    setUsernameStatus('idle')
-
+    onChange({ username })
+    resetUsernameCheck()
     clearError('username')
   }
 
-  // =========================================================
-  // Phone
-  // =========================================================
+  const handlePhoneChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    let phone = event.target.value.replace(/\D/g, '')
 
-  const handlePhoneChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    let phone = event.target.value.replace(
-      /\D/g,
-      ''
-    )
+    if (phone.startsWith('0')) phone = phone.slice(1)
+    if (phone.startsWith('62')) phone = phone.slice(2)
+    if (phone && !phone.startsWith('8')) return
 
-    /*
-     * User cukup mengetik:
-     *
-     * 85136373842
-     *
-     * Tapi kita juga toleransi kalau user paste:
-     *
-     * 085136373842
-     * 6285136373842
-     */
-
-    // Remove Indonesian local prefix
-    if (phone.startsWith('0')) {
-      phone = phone.slice(1)
-    }
-
-    // Remove country prefix
-    if (phone.startsWith('62')) {
-      phone = phone.slice(2)
-    }
-
-    // Setelah prefix dibuang, nomor Indonesia
-    // harus dimulai dengan angka 8.
-    if (phone && !phone.startsWith('8')) {
-      return
-    }
-
-    // Maksimal 12 digit setelah angka 8.
     phone = phone.slice(0, 12)
-
-    onChange({
-      phone
-    })
-
+    onChange({ phone })
     clearError('phone')
   }
 
-  // =========================================================
-  // Username Availability
-  // =========================================================
+  const handleCheckUsername = async () => {
+    const cleanUsername = value.username.trim()
 
-  const checkUsernameAvailability =
-    async () => {
-      const cleanUsername =
-        value.username.trim()
-
-      if (!cleanUsername) {
-        setErrors(prev => ({
-          ...prev,
-          username:
-            'Username wajib diisi.'
-        }))
-
-        return
-      }
-
-      if (cleanUsername.length < 4) {
-        setErrors(prev => ({
-          ...prev,
-          username:
-            'Username minimal 4 karakter.'
-        }))
-
-        return
-      }
-
-      if (
-        !/^[a-z0-9._]+$/.test(
-          cleanUsername
-        )
-      ) {
-        setErrors(prev => ({
-          ...prev,
-          username:
-            'Username hanya boleh berisi huruf kecil, angka, titik, dan underscore.'
-        }))
-
-        return
-      }
-
-      clearError('username')
-
-      setUsernameStatus('checking')
-
-      /*
-       * TODO:
-       * Ganti bagian ini dengan API sebenarnya.
-       *
-       * Contoh:
-       *
-       * const response = await fetch(
-       *   `/api/auth/check-username?username=${encodeURIComponent(cleanUsername)}`
-       * )
-       *
-       * const data = await response.json()
-       */
-
-      await new Promise(resolve =>
-        setTimeout(resolve, 900)
-      )
-
-      // Dummy data sementara.
-      const unavailableUsernames = [
-        'admin',
-        'administrator',
-        'diskop',
-        'peserta',
-        'natasya_deviana'
-      ]
-
-      const available =
-        !unavailableUsernames.includes(
-          cleanUsername
-        )
-
-      if (available) {
-        setUsernameStatus('available')
-
-        return
-      }
-
-      setUsernameStatus(
-        'unavailable'
-      )
-
-      setErrors(prev => ({
-        ...prev,
-        username:
-          'Username sudah digunakan. Silakan pilih username lain.'
-      }))
+    if (!cleanUsername) {
+      setErrors(prev => ({ ...prev, username: 'Username wajib diisi.' }))
+      return
     }
 
-  // =========================================================
-  // Validation
-  // =========================================================
+    if (cleanUsername.length < 4) {
+      setErrors(prev => ({ ...prev, username: 'Username minimal 4 karakter.' }))
+      return
+    }
+
+    if (!/^[a-z0-9._]+$/.test(cleanUsername)) {
+      setErrors(prev => ({
+        ...prev,
+        username: 'Username hanya boleh berisi huruf kecil, angka, titik, dan underscore.'
+      }))
+      return
+    }
+
+    clearError('username')
+
+    const result = await checkUsername(cleanUsername)
+    if (!result.available && result.message) {
+      setErrors(prev => ({
+        ...prev,
+        username: result.message
+      }))
+    }
+  }
 
   const validateForm = () => {
     const newErrors: FormErrors = {}
 
-    // Username
     if (!value.username.trim()) {
-      newErrors.username =
-        'Username wajib diisi.'
+      newErrors.username = 'Username wajib diisi.'
     } else if (value.username.length < 4) {
-      newErrors.username =
-        'Username minimal 4 karakter.'
-    } else if (
-      usernameStatus !== 'available'
-    ) {
-      newErrors.username =
-        'Silakan cek ketersediaan username terlebih dahulu.'
+      newErrors.username = 'Username minimal 4 karakter.'
+    } else if (usernameStatus !== 'available') {
+      newErrors.username = 'Silakan cek ketersediaan username terlebih dahulu.'
     }
 
-    // Email
     if (!value.email.trim()) {
-      newErrors.email =
-        'Email wajib diisi.'
-    } else if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-        value.email
-      )
-    ) {
-      newErrors.email =
-        'Format email tidak valid.'
+      newErrors.email = 'Email wajib diisi.'
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) {
+      newErrors.email = 'Format email tidak valid.'
     }
 
-    // Phone
     if (!value.phone) {
-      newErrors.phone =
-        'Nomor HP wajib diisi.'
-    } else if (
-      !/^8\d{9,11}$/.test(value.phone)
-    ) {
-      newErrors.phone =
-        'Masukkan nomor HP yang valid, contoh 8513 6373 842.'
+      newErrors.phone = 'Nomor HP wajib diisi.'
+    } else if (!/^8\d{9,11}$/.test(value.phone)) {
+      newErrors.phone = 'Masukkan nomor HP yang valid, contoh 8513 6373 842.'
     }
 
-    // Password
     if (!value.password) {
-      newErrors.password =
-        'Password wajib diisi.'
+      newErrors.password = 'Password wajib diisi.'
     } else if (value.password.length < 8) {
-      newErrors.password =
-        'Password minimal 8 karakter.'
+      newErrors.password = 'Password minimal 8 karakter.'
     }
 
-    // Confirm Password
     if (!value.passwordConfirmation) {
-      newErrors.confirmPassword =
-        'Konfirmasi password wajib diisi.'
-    } else if (
-      value.passwordConfirmation !==
-      value.password
-    ) {
-      newErrors.confirmPassword =
-        'Konfirmasi password tidak sama.'
+      newErrors.confirmPassword = 'Konfirmasi password wajib diisi.'
+    } else if (value.passwordConfirmation !== value.password) {
+      newErrors.confirmPassword = 'Konfirmasi password tidak sama.'
     }
 
     setErrors(newErrors)
-
-    return (
-      Object.keys(newErrors).length === 0
-    )
+    return Object.keys(newErrors).length === 0
   }
-
-  // =========================================================
-  // Submit
-  // =========================================================
 
   const handleSubmit = () => {
     if (!validateForm()) {
       setShake(false)
-
       requestAnimationFrame(() => {
         setShake(true)
-
         window.setTimeout(() => {
           setShake(false)
         }, 500)
       })
-
       return
     }
 
@@ -437,104 +221,60 @@ const StepAccountDetails = ({
   }
 
   const passwordMatch =
-    Boolean(value.passwordConfirmation) &&
-    value.password ===
-    value.passwordConfirmation
-
-  // =========================================================
-  // Render
-  // =========================================================
+    Boolean(value.passwordConfirmation) && value.password === value.passwordConfirmation
 
   return (
     <div
       className={
-        shake
-          ? `${styles.formWrapper} ${styles.formShake}`
-          : styles.formWrapper
+        shake ? `${styles.formWrapper} ${styles.formShake}` : styles.formWrapper
       }
     >
-      {/* ==================================================
-          HEADING
-          ================================================== */}
-
       <div className={styles.stepHeading}>
         <div className={styles.stepHeadingIcon}>
           <span className={styles.iconAura} />
-
           <i className='tabler-user-plus' />
         </div>
 
         <div className={styles.headingText}>
-          <Typography
-            variant='h4'
-            className={styles.stepTitle}
-          >
+          <Typography variant='h4' className={styles.stepTitle}>
             Buat Akun DISKOP
           </Typography>
 
-          <Typography
-            color='text.secondary'
-            className={
-              styles.stepDescription
-            }
-          >
-            Siapkan akun Anda untuk mengakses
-            seluruh layanan dan program
-            pelatihan DISKOP.
+          <Typography color='text.secondary' className={styles.stepDescription}>
+            Siapkan akun Anda untuk mengakses seluruh layanan dan program pelatihan DISKOP.
           </Typography>
         </div>
       </div>
 
       <Grid container spacing={5}>
-        {/* ==================================================
-            USERNAME
-            ================================================== */}
-
-        <Grid
-          size={{ xs: 12 }}
-          className={styles.fieldItem}
-        >
+        <Grid size={{ xs: 12 }} className={styles.fieldItem}>
           <div className={styles.fieldHeader}>
-            <Typography
-              component='label'
-              className={styles.fieldLabel}
-            >
-              <RequiredLabel>
-                Username
-              </RequiredLabel>
+            <Typography component='label' className={styles.fieldLabel}>
+              <RequiredLabel>Username</RequiredLabel>
             </Typography>
 
             <div
               className={
-                usernameStatus ===
-                'available'
+                usernameStatus === 'available'
                   ? styles.availableStatus
-                  : usernameStatus ===
-                  'checking'
+                  : usernameStatus === 'checking'
                     ? styles.checkingStatus
                     : styles.statusPlaceholder
               }
             >
-              {usernameStatus ===
-                'available' && (
-                  <>
-                    <i className='tabler-circle-check-filled' />
-                    Username tersedia
-                  </>
-                )}
+              {usernameStatus === 'available' && (
+                <>
+                  <i className='tabler-circle-check-filled' />
+                  {usernameMessage || 'Username tersedia'}
+                </>
+              )}
 
-              {usernameStatus ===
-                'checking' && (
-                  <>
-                  <span
-                    className={
-                      styles.statusPulse
-                    }
-                  />
-
-                    Memeriksa...
-                  </>
-                )}
+              {usernameStatus === 'checking' && (
+                <>
+                  <span className={styles.statusPulse} />
+                  Memeriksa...
+                </>
+              )}
             </div>
           </div>
 
@@ -543,13 +283,9 @@ const StepAccountDetails = ({
               <CustomTextField
                 fullWidth
                 value={value.username}
-                error={Boolean(
-                  errors.username
-                )}
+                error={Boolean(displayedErrors.username)}
                 placeholder='contoh: rizkifirdaus'
-                onChange={
-                  handleUsernameChange
-                }
+                onChange={handleUsernameChange}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -557,27 +293,16 @@ const StepAccountDetails = ({
                         <i className='tabler-at' />
                       </InputAdornment>
                     ),
-
                     endAdornment:
-                      usernameStatus ===
-                      'available' ? (
+                      usernameStatus === 'available' ? (
                         <InputAdornment position='end'>
-                          <span
-                            className={
-                              styles.successIndicator
-                            }
-                          >
+                          <span className={styles.successIndicator}>
                             <i className='tabler-check' />
                           </span>
                         </InputAdornment>
-                      ) : usernameStatus ===
-                      'unavailable' ? (
+                      ) : usernameStatus === 'unavailable' ? (
                         <InputAdornment position='end'>
-                          <span
-                            className={
-                              styles.errorIndicator
-                            }
-                          >
+                          <span className={styles.errorIndicator}>
                             <i className='tabler-x' />
                           </span>
                         </InputAdornment>
@@ -589,115 +314,59 @@ const StepAccountDetails = ({
 
             <Button
               variant='tonal'
-              color={
-                usernameStatus ===
-                'available'
-                  ? 'success'
-                  : 'primary'
-              }
+              color={usernameStatus === 'available' ? 'success' : 'primary'}
               className={
-                usernameStatus ===
-                'checking'
+                usernameStatus === 'checking'
                   ? `${styles.checkUsernameButton} ${styles.checkingButton}`
                   : styles.checkUsernameButton
               }
-              disabled={
-                usernameStatus ===
-                'checking' ||
-                !value.username.trim()
-              }
-              onClick={
-                checkUsernameAvailability
-              }
+              disabled={usernameStatus === 'checking' || !value.username.trim()}
+              onClick={handleCheckUsername}
             >
-              {usernameStatus ===
-              'checking' ? (
+              {usernameStatus === 'checking' ? (
                 <>
-                  <CircularProgress
-                    size={16}
-                    color='inherit'
-                  />
-
-                  <span>
-                    Mengecek
-                  </span>
+                  <CircularProgress size={16} color='inherit' />
+                  <span>Mengecek</span>
                 </>
-              ) : usernameStatus ===
-              'available' ? (
+              ) : usernameStatus === 'available' ? (
                 <>
                   <i className='tabler-circle-check' />
-
-                  <span>
-                    Tersedia
-                  </span>
+                  <span>Tersedia</span>
                 </>
               ) : (
                 <>
                   <i className='tabler-scan' />
-
-                  <span>
-                    Cek Username
-                  </span>
+                  <span>Cek Username</span>
                 </>
               )}
             </Button>
           </div>
 
-          {errors.username ? (
-            <Typography
-              className={
-                styles.errorText
-              }
-            >
+          {displayedErrors.username ? (
+            <Typography className={styles.errorText}>
               <i className='tabler-alert-circle' />
-
-              <span>
-                {errors.username}
-              </span>
+              <span>{displayedErrors.username}</span>
             </Typography>
           ) : (
-            <Typography
-              className={
-                styles.helperText
-              }
-            >
-              4–20 karakter · huruf kecil ·
-              angka · titik atau underscore
+            <Typography className={styles.helperText}>
+              4–20 karakter · huruf kecil · angka · titik atau underscore
             </Typography>
           )}
         </Grid>
 
-        {/* ==================================================
-            EMAIL
-            ================================================== */}
-
-        <Grid
-          size={{ xs: 12, sm: 6 }}
-          className={styles.fieldItem}
-        >
-          <Typography
-            component='label'
-            className={styles.fieldLabel}
-          >
-            <RequiredLabel>
-              Email
-            </RequiredLabel>
+        <Grid size={{ xs: 12, sm: 6 }} className={styles.fieldItem}>
+          <Typography component='label' className={styles.fieldLabel}>
+            <RequiredLabel>Email</RequiredLabel>
           </Typography>
 
           <CustomTextField
             fullWidth
             type='email'
             value={value.email}
-            error={Boolean(
-              errors.email
-            )}
+            error={Boolean(displayedErrors.email)}
             placeholder='nama@email.com'
             onChange={event => {
-              onChange({
-                email:
-                event.target.value
-              })
-
+              onChange({ email: event.target.value })
               clearError('email')
             }}
             slotProps={{
@@ -711,143 +380,69 @@ const StepAccountDetails = ({
             }}
           />
 
-          {errors.email ? (
-            <Typography
-              className={
-                styles.errorText
-              }
-            >
+          {displayedErrors.email ? (
+            <Typography className={styles.errorText}>
               <i className='tabler-alert-circle' />
-
-              <span>
-                {errors.email}
-              </span>
+              <span>{displayedErrors.email}</span>
             </Typography>
           ) : (
-            <Typography
-              className={
-                styles.helperText
-              }
-            >
+            <Typography className={styles.helperText}>
               Gunakan email yang masih aktif.
             </Typography>
           )}
         </Grid>
 
-        {/* ==================================================
-            PHONE
-            ================================================== */}
-
-        <Grid
-          size={{ xs: 12, sm: 6 }}
-          className={styles.fieldItem}
-        >
-          <Typography
-            component='label'
-            className={styles.fieldLabel}
-          >
-            <RequiredLabel>
-              Nomor HP
-            </RequiredLabel>
+        <Grid size={{ xs: 12, sm: 6 }} className={styles.fieldItem}>
+          <Typography component='label' className={styles.fieldLabel}>
+            <RequiredLabel>Nomor HP</RequiredLabel>
           </Typography>
 
           <CustomTextField
             fullWidth
-            value={formatPhoneNumber(
-              value.phone
-            )}
-            error={Boolean(
-              errors.phone
-            )}
+            value={formatPhoneNumber(value.phone)}
+            error={Boolean(displayedErrors.phone)}
             placeholder='8513 6373 842'
             inputMode='numeric'
-            onChange={
-              handlePhoneChange
-            }
+            onChange={handlePhoneChange}
             slotProps={{
               input: {
                 startAdornment: (
                   <InputAdornment position='start'>
-                    <span
-                      className={
-                        styles.indonesiaPrefix
-                      }
-                    >
-                      +62
-                    </span>
+                    <span className={styles.indonesiaPrefix}>+62</span>
                   </InputAdornment>
                 )
               }
             }}
           />
 
-          {errors.phone ? (
-            <Typography
-              className={
-                styles.errorText
-              }
-            >
+          {displayedErrors.phone ? (
+            <Typography className={styles.errorText}>
               <i className='tabler-alert-circle' />
-
-              <span>
-                {errors.phone}
-              </span>
+              <span>{displayedErrors.phone}</span>
             </Typography>
           ) : (
-            <Typography
-              className={
-                styles.helperText
-              }
-            >
-              Masukkan nomor HP tanpa 0.
-              Contoh: 8513 6373 842
+            <Typography className={styles.helperText}>
+              Masukkan nomor HP tanpa 0. Contoh: 8513 6373 842
             </Typography>
           )}
         </Grid>
 
-        {/* ==================================================
-            PASSWORD
-            ================================================== */}
-
-        <Grid
-          size={{ xs: 12, sm: 6 }}
-          className={styles.fieldItem}
-        >
-          <Typography
-            component='label'
-            className={styles.fieldLabel}
-          >
-            <RequiredLabel>
-              Password
-            </RequiredLabel>
+        <Grid size={{ xs: 12, sm: 6 }} className={styles.fieldItem}>
+          <Typography component='label' className={styles.fieldLabel}>
+            <RequiredLabel>Password</RequiredLabel>
           </Typography>
 
           <CustomTextField
             fullWidth
             value={value.password}
-            error={Boolean(
-              errors.password
-            )}
+            error={Boolean(displayedErrors.password)}
             placeholder='••••••••••••'
-            type={
-              isPasswordShown
-                ? 'text'
-                : 'password'
-            }
+            type={isPasswordShown ? 'text' : 'password'}
             onChange={event => {
-              onChange({
-                password:
-                event.target.value
-              })
-
+              onChange({ password: event.target.value })
               clearError('password')
-
-              if (
-                value.passwordConfirmation
-              ) {
-                clearError(
-                  'confirmPassword'
-                )
+              if (value.passwordConfirmation) {
+                clearError('confirmPassword')
               }
             }}
             slotProps={{
@@ -857,31 +452,16 @@ const StepAccountDetails = ({
                     <i className='tabler-lock' />
                   </InputAdornment>
                 ),
-
                 endAdornment: (
                   <InputAdornment position='end'>
                     <IconButton
                       edge='end'
                       size='small'
-                      className={
-                        styles.passwordToggle
-                      }
-                      onClick={() =>
-                        setIsPasswordShown(
-                          prev => !prev
-                        )
-                      }
-                      onMouseDown={event =>
-                        event.preventDefault()
-                      }
+                      className={styles.passwordToggle}
+                      onClick={() => setIsPasswordShown(prev => !prev)}
+                      onMouseDown={event => event.preventDefault()}
                     >
-                      <i
-                        className={
-                          isPasswordShown
-                            ? 'tabler-eye-off'
-                            : 'tabler-eye'
-                        }
-                      />
+                      <i className={isPasswordShown ? 'tabler-eye-off' : 'tabler-eye'} />
                     </IconButton>
                   </InputAdornment>
                 )
@@ -889,111 +469,49 @@ const StepAccountDetails = ({
             }}
           />
 
-          {errors.password ? (
-            <Typography
-              className={
-                styles.errorText
-              }
-            >
+          {displayedErrors.password ? (
+            <Typography className={styles.errorText}>
               <i className='tabler-alert-circle' />
-
-              <span>
-                {errors.password}
-              </span>
+              <span>{displayedErrors.password}</span>
             </Typography>
           ) : value.password ? (
-            <div
-              className={
-                styles.passwordStrength
-              }
-            >
-              <div
-                className={
-                  styles.strengthInfo
-                }
-              >
-                <div
-                  className={
-                    styles.strengthBars
-                  }
-                >
-                  {[1, 2, 3, 4].map(
-                    item => (
-                      <span
-                        key={item}
-                        className={
-                          item <=
-                          passwordStrength
-                            ? styles.strengthBarActive
-                            : styles.strengthBar
-                        }
-                      />
-                    )
-                  )}
+            <div className={styles.passwordStrength}>
+              <div className={styles.strengthInfo}>
+                <div className={styles.strengthBars}>
+                  {[1, 2, 3, 4].map(item => (
+                    <span
+                      key={item}
+                      className={
+                        item <= passwordStrength
+                          ? styles.strengthBarActive
+                          : styles.strengthBar
+                      }
+                    />
+                  ))}
                 </div>
 
-                <span
-                  className={
-                    styles.strengthLabel
-                  }
-                >
-                  {
-                    passwordStrengthLabel
-                  }
-                </span>
+                <span className={styles.strengthLabel}>{passwordStrengthLabel}</span>
               </div>
             </div>
           ) : (
-            <Typography
-              className={
-                styles.helperText
-              }
-            >
-              Minimal 8 karakter.
-            </Typography>
+            <Typography className={styles.helperText}>Minimal 8 karakter.</Typography>
           )}
         </Grid>
 
-        {/* ==================================================
-            CONFIRM PASSWORD
-            ================================================== */}
-
-        <Grid
-          size={{ xs: 12, sm: 6 }}
-          className={styles.fieldItem}
-        >
-          <Typography
-            component='label'
-            className={styles.fieldLabel}
-          >
-            <RequiredLabel>
-              Konfirmasi Password
-            </RequiredLabel>
+        <Grid size={{ xs: 12, sm: 6 }} className={styles.fieldItem}>
+          <Typography component='label' className={styles.fieldLabel}>
+            <RequiredLabel>Konfirmasi Password</RequiredLabel>
           </Typography>
 
           <CustomTextField
             fullWidth
-            value={
-              value.passwordConfirmation
-            }
-            error={Boolean(
-              errors.confirmPassword
-            )}
+            value={value.passwordConfirmation}
+            error={Boolean(displayedErrors.confirmPassword)}
             placeholder='••••••••••••'
-            type={
-              isConfirmPasswordShown
-                ? 'text'
-                : 'password'
-            }
+            type={isConfirmPasswordShown ? 'text' : 'password'}
             onChange={event => {
-              onChange({
-                passwordConfirmation:
-                event.target.value
-              })
-
-              clearError(
-                'confirmPassword'
-              )
+              onChange({ passwordConfirmation: event.target.value })
+              clearError('confirmPassword')
             }}
             slotProps={{
               input: {
@@ -1002,15 +520,10 @@ const StepAccountDetails = ({
                     <i className='tabler-lock-check' />
                   </InputAdornment>
                 ),
-
                 endAdornment: (
                   <InputAdornment position='end'>
                     {passwordMatch && (
-                      <span
-                        className={
-                          styles.successIndicator
-                        }
-                      >
+                      <span className={styles.successIndicator}>
                         <i className='tabler-check' />
                       </span>
                     )}
@@ -1018,24 +531,12 @@ const StepAccountDetails = ({
                     <IconButton
                       edge='end'
                       size='small'
-                      className={
-                        styles.passwordToggle
-                      }
-                      onClick={() =>
-                        setIsConfirmPasswordShown(
-                          prev => !prev
-                        )
-                      }
-                      onMouseDown={event =>
-                        event.preventDefault()
-                      }
+                      className={styles.passwordToggle}
+                      onClick={() => setIsConfirmPasswordShown(prev => !prev)}
+                      onMouseDown={event => event.preventDefault()}
                     >
                       <i
-                        className={
-                          isConfirmPasswordShown
-                            ? 'tabler-eye-off'
-                            : 'tabler-eye'
-                        }
+                        className={isConfirmPasswordShown ? 'tabler-eye-off' : 'tabler-eye'}
                       />
                     </IconButton>
                   </InputAdornment>
@@ -1044,81 +545,37 @@ const StepAccountDetails = ({
             }}
           />
 
-          {errors.confirmPassword ? (
-            <Typography
-              className={
-                styles.errorText
-              }
-            >
+          {displayedErrors.confirmPassword ? (
+            <Typography className={styles.errorText}>
               <i className='tabler-alert-circle' />
-
-              <span>
-                {errors.confirmPassword}
-              </span>
+              <span>{displayedErrors.confirmPassword}</span>
             </Typography>
           ) : passwordMatch ? (
-            <Typography
-              className={
-                styles.matchSuccess
-              }
-            >
+            <Typography className={styles.matchSuccess}>
               <i className='tabler-circle-check-filled' />
-
               Password cocok
             </Typography>
           ) : (
-            <Typography
-              className={
-                styles.helperText
-              }
-            >
+            <Typography className={styles.helperText}>
               Masukkan password yang sama.
             </Typography>
           )}
         </Grid>
 
-        {/* ==================================================
-            ACTION
-            ================================================== */}
-
-        <Grid
-          size={{ xs: 12 }}
-          className={styles.actionItem}
-        >
-          <div
-            className={
-              styles.accountFooter
-            }
-          >
-            <div
-              className={
-                styles.securityNote
-              }
-            >
-              <div
-                className={
-                  styles.securityIcon
-                }
-              >
+        <Grid size={{ xs: 12 }} className={styles.actionItem}>
+          <div className={styles.accountFooter}>
+            <div className={styles.securityNote}>
+              <div className={styles.securityIcon}>
                 <i className='tabler-shield-lock' />
               </div>
 
               <div>
-                <Typography
-                  variant='body2'
-                  className={
-                    styles.securityTitle
-                  }
-                >
+                <Typography variant='body2' className={styles.securityTitle}>
                   Data Anda terlindungi
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  Informasi akun digunakan
-                  untuk akses layanan DISKOP.
+                <Typography variant='caption' color='text.secondary'>
+                  Informasi akun digunakan untuk akses layanan DISKOP.
                 </Typography>
               </div>
             </div>
@@ -1127,9 +584,7 @@ const StepAccountDetails = ({
               variant='contained'
               size='large'
               onClick={handleSubmit}
-              className={
-                styles.nextButton
-              }
+              className={styles.nextButton}
               endIcon={
                 <DirectionalIcon
                   ltrIconClass='tabler-arrow-right'

@@ -1,9 +1,6 @@
 'use client'
 
-// React Imports
-import { useState } from 'react'
-
-// MUI Imports
+import Alert from '@mui/material/Alert'
 import Card from '@mui/material/Card'
 import CardHeader from '@mui/material/CardHeader'
 import CardContent from '@mui/material/CardContent'
@@ -18,361 +15,87 @@ import DialogActions from '@mui/material/DialogActions'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Divider from '@mui/material/Divider'
-import InputAdornment from '@mui/material/InputAdornment'
+import CircularProgress from '@mui/material/CircularProgress'
 
-// Component Imports
 import CustomIconButton from '@core/components/mui/IconButton'
 import CustomTextField from '@core/components/mui/TextField'
+import { useIntegrations } from '@/hooks/account/useIntegrations'
 
-/* =========================================================
-   TYPES
-========================================================= */
-
-type IntegrationId =
-  | 'telegram'
-  | 'whatsapp'
-  | 'discord'
-
-type Integration = {
-  id: IntegrationId
-  title: string
-  logo: string
-  subtitle: string
-  checked: boolean
-  isConnected: boolean
-  accountName?: string
-  accountUsername?: string
+type AvailabilityAwareItem = {
+  systemAvailable?: boolean
 }
 
-type Channel = {
-  id: 'gmail' | 'browser'
-  title: string
-  logo?: string
-  icon: string
-  subtitle: string
-  checked: boolean
-}
-
-/* =========================================================
-   INITIAL DATA
-========================================================= */
-
-const initialIntegrations: Integration[] = [
-  {
-    id: 'telegram',
-    title: 'Telegram',
-    logo: '/images/logos/telegram.png',
-    subtitle: 'Terima notifikasi melalui Telegram',
-    checked: false,
-    isConnected: false
-  },
-  {
-    id: 'whatsapp',
-    title: 'WhatsApp',
-    logo: '/images/logos/whatsapp.png',
-    subtitle: 'Terima notifikasi melalui WhatsApp',
-    checked: false,
-    isConnected: false
-  },
-  {
-    id: 'discord',
-    title: 'Discord',
-    logo: '/images/logos/discord.png',
-    subtitle: 'Terima notifikasi melalui Discord',
-    checked: false,
-    isConnected: false
-  }
-]
-
-const initialChannels: Channel[] = [
-  {
-    id: 'gmail',
-    title: 'Gmail',
-    logo: '/images/logos/google.png',
-    icon: 'tabler-mail',
-    subtitle: 'Terima notifikasi melalui email akun',
-    checked: true
-  },
-  {
-    id: 'browser',
-    title: 'Notifikasi Browser',
-    icon: 'tabler-browser',
-    subtitle: 'Tampilkan notifikasi langsung di browser',
-    checked: false
-  }
-]
-
-/* =========================================================
-   HELPERS
-========================================================= */
-
-const generatePairingCode = () => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-
-  let result = ''
-
-  for (let i = 0; i < 6; i++) {
-    result += chars.charAt(
-      Math.floor(
-        Math.random() * chars.length
-      )
-    )
-  }
-
-  return `DSKP-${result}`
-}
-
-/* =========================================================
-   COMPONENT
-========================================================= */
+const UNAVAILABLE_MESSAGE =
+  'Layanan ini belum tersedia saat ini. Silakan coba lagi di lain waktu.'
 
 const Integrations = () => {
-  const [integrations, setIntegrations] =
-    useState<Integration[]>(
-      initialIntegrations
-    )
+  const {
+    userEmail,
+    integrations,
+    channels,
+    googleAccount,
+    googleDialogOpen,
+    googleDialogMode,
+    googleNotice,
+    isGoogleLoading,
+    googleError,
+    dialogOpen,
+    activeItem,
+    pairingCode,
+    waitingTelegramBot,
+    webhookUrl,
+    dialogError,
+    isConnecting,
+    disconnectTarget,
+    isDisconnecting,
+    setWebhookUrl,
+    openConnectDialog,
+    closeConnectDialog,
+    submitConnect,
+    openDisconnectDialog,
+    closeDisconnectDialog,
+    confirmDisconnect,
+    toggleBotEnabled,
+    toggleChannelEnabled,
+    openGoogleDialog,
+    closeGoogleDialog,
+    confirmGoogleAction
+  } = useIntegrations()
 
-  const [channels, setChannels] =
-    useState<Channel[]>(
-      initialChannels
-    )
+  const gmailChannel = channels.find(item => item.id === 'gmail') as
+    | (typeof channels)[number] & AvailabilityAwareItem
+    | undefined
+  const browserChannel = channels.find(item => item.id === 'browser') as
+    | (typeof channels)[number] & AvailabilityAwareItem
+    | undefined
 
-  const [dialogOpen, setDialogOpen] =
-    useState(false)
+  const isGmailAvailable = gmailChannel?.systemAvailable !== false
+  const isBrowserAvailable = browserChannel?.systemAvailable !== false
 
-  const [activeIntegration, setActiveIntegration] =
-    useState<Integration | null>(null)
+  const activeItemWithAvailability = activeItem as
+    | (typeof activeItem & AvailabilityAwareItem)
+    | null
+  const isActiveItemAvailable = activeItemWithAvailability?.systemAvailable !== false
 
-  const [pairingCode, setPairingCode] =
-    useState('')
+  const renderBotDialogContent = () => {
+    if (!activeItem) return null
 
-  const [discordWebhook, setDiscordWebhook] =
-    useState('')
+    if (!isActiveItemAvailable) {
+      return (
+        <div className='flex flex-col gap-4'>
+          <Alert severity='info' icon={<i className='tabler-info-circle' />}>
+            {UNAVAILABLE_MESSAGE}
+          </Alert>
 
-  const [isConnecting, setIsConnecting] =
-    useState(false)
-
-  /* =======================================================
-     OPEN CONNECT DIALOG
-  ======================================================= */
-
-  const handleConnect = (
-    integration: Integration
-  ) => {
-    setActiveIntegration(
-      integration
-    )
-
-    setPairingCode('')
-
-    setDiscordWebhook('')
-
-    setDialogOpen(true)
-  }
-
-  /* =======================================================
-     CLOSE DIALOG
-  ======================================================= */
-
-  const handleCloseDialog = () => {
-    if (isConnecting) return
-
-    setDialogOpen(false)
-
-    setActiveIntegration(null)
-
-    setPairingCode('')
-
-    setDiscordWebhook('')
-  }
-
-  /* =======================================================
-     MOCK CONNECT
-  ======================================================= */
-
-  const handleMockConnect = () => {
-    if (!activeIntegration) {
-      return
+          <Typography variant='body2' color='text.secondary'>
+            Fitur penghubung untuk <strong>{activeItem.title}</strong> sedang tidak dapat digunakan
+            untuk sementara.
+          </Typography>
+        </div>
+      )
     }
 
-    setIsConnecting(true)
-
-    /*
-     * MOCK ONLY
-     *
-     * Telegram / WhatsApp:
-     * generate pairing code seolah-olah
-     * dibuat backend.
-     *
-     * Discord:
-     * menggunakan webhook dummy.
-     */
-
-    if (
-      activeIntegration.id ===
-      'telegram' ||
-      activeIntegration.id ===
-      'whatsapp'
-    ) {
-      const code =
-        generatePairingCode()
-
-      setPairingCode(code)
-
-      /*
-       * Simulasi bot sudah menerima
-       * pairing code.
-       */
-      setTimeout(() => {
-        setIntegrations(
-          prev =>
-            prev.map(item =>
-              item.id ===
-              activeIntegration.id
-                ? {
-                  ...item,
-                  isConnected:
-                    true,
-                  checked: true,
-                  accountName:
-                    activeIntegration.id ===
-                    'telegram'
-                      ? 'Muhammad Rizki Firdaus'
-                      : 'Muhammad Rizki Firdaus',
-                  accountUsername:
-                    activeIntegration.id ===
-                    'telegram'
-                      ? '@rizkifirdaus'
-                      : '+62 851 3637 3842'
-                }
-                : item
-            )
-        )
-
-        setIsConnecting(false)
-
-        setTimeout(() => {
-          setDialogOpen(false)
-          setActiveIntegration(null)
-          setPairingCode('')
-        }, 700)
-      }, 1200)
-
-      return
-    }
-
-    /*
-     * DISCORD MOCK
-     */
-
-    setTimeout(() => {
-      setIntegrations(
-        prev =>
-          prev.map(item =>
-            item.id ===
-            activeIntegration.id
-              ? {
-                ...item,
-                isConnected: true,
-                checked: true,
-                accountName:
-                  'DISKOP Banjarbaru',
-                accountUsername:
-                  'General Notifications'
-              }
-              : item
-          )
-      )
-
-      setIsConnecting(false)
-
-      setTimeout(() => {
-        setDialogOpen(false)
-        setActiveIntegration(null)
-        setDiscordWebhook('')
-      }, 500)
-    }, 1000)
-  }
-
-  /* =======================================================
-     DISCONNECT
-  ======================================================= */
-
-  const handleDisconnect = (
-    id: IntegrationId
-  ) => {
-    setIntegrations(prev =>
-      prev.map(item =>
-        item.id === id
-          ? {
-            ...item,
-            checked: false,
-            isConnected: false,
-            accountName: undefined,
-            accountUsername:
-            undefined
-          }
-          : item
-      )
-    )
-  }
-
-  /* =======================================================
-     TOGGLE INTEGRATION
-  ======================================================= */
-
-  const handleIntegrationToggle = (
-    id: IntegrationId
-  ) => {
-    setIntegrations(prev =>
-      prev.map(item =>
-        item.id === id &&
-        item.isConnected
-          ? {
-            ...item,
-            checked: !item.checked
-          }
-          : item
-      )
-    )
-  }
-
-  /* =======================================================
-     TOGGLE GMAIL / BROWSER
-  ======================================================= */
-
-  const handleChannelToggle = (
-    id: Channel['id']
-  ) => {
-    setChannels(prev =>
-      prev.map(item =>
-        item.id === id
-          ? {
-            ...item,
-            checked: !item.checked
-          }
-          : item
-      )
-    )
-  }
-
-  /* =======================================================
-     DIALOG CONTENT
-  ======================================================= */
-
-  const renderDialogContent = () => {
-    if (!activeIntegration) {
-      return null
-    }
-
-    /* =====================================================
-       TELEGRAM
-    ====================================================== */
-
-    if (
-      activeIntegration.id ===
-      'telegram'
-    ) {
+    if (activeItem.id === 'telegram') {
       return (
         <div className='flex flex-col gap-5'>
           <div className='flex items-start gap-4 rounded border p-4'>
@@ -381,96 +104,63 @@ const Integrations = () => {
             </div>
 
             <div>
-              <Typography className='text-textPrimary font-medium'>
-                Hubungkan Telegram
-              </Typography>
-
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                DISKOP akan membuat kode
-                penghubung secara otomatis.
+              <Typography className='text-textPrimary font-medium'>Hubungkan Bot Telegram</Typography>
+              <Typography variant='body2' color='text.secondary'>
+                Kirim kode registrasi ke bot Telegram agar ID akun Anda tersimpan otomatis untuk notifikasi.
               </Typography>
             </div>
           </div>
 
           {!pairingCode ? (
             <div className='flex flex-col gap-3'>
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                Saat Anda menekan tombol
-                di bawah, DISKOP akan
-                membuat pairing code dan
-                membuka bot Telegram dengan
-                pesan penghubung otomatis.
+              <Typography variant='body2' color='text.secondary'>
+                Klik tombol di bawah untuk membuat kode registrasi, lalu kirimkan kode tersebut ke bot Telegram resmi
+                kami.
               </Typography>
 
               <div className='flex items-start gap-3 rounded border p-3'>
                 <i className='tabler-info-circle mt-0.5 text-textSecondary' />
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Anda tidak perlu
-                  memasukkan kode secara
-                  manual.
+                <Typography variant='body2' color='text.secondary'>
+                  Setelah bot menerima pesan Anda, ID Telegram akan otomatis tersimpan ke database tanpa perlu input
+                  manual di web.
                 </Typography>
               </div>
             </div>
           ) : (
             <div className='flex flex-col gap-4'>
               <div className='rounded border p-5 text-center'>
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Pairing Code
+                <Typography variant='body2' color='text.secondary'>
+                  Kode Registrasi Telegram
                 </Typography>
-
-                <Typography
-                  variant='h4'
-                  className='mt-2 font-semibold tracking-widest'
-                >
+                <Typography variant='h4' className='mt-2 font-semibold tracking-widest'>
                   {pairingCode}
                 </Typography>
-
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                  className='mt-2 block'
-                >
-                  Membuka bot Telegram...
+                <Typography variant='caption' color='text.secondary' className='mt-2 block'>
+                  Buka bot Telegram dan kirim pesan: <strong>{pairingCode}</strong>
                 </Typography>
               </div>
 
-              <div className='flex items-center justify-center gap-2'>
-                <i className='tabler-loader-2 animate-spin text-primary' />
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Menunggu koneksi bot...
-                </Typography>
-              </div>
+              {waitingTelegramBot && (
+                <div className='flex items-center justify-center gap-2'>
+                  <CircularProgress size={16} />
+                  <Typography variant='body2' color='text.secondary'>
+                    Menunggu pesan registrasi dari bot Telegram...
+                  </Typography>
+                </div>
+              )}
             </div>
+          )}
+
+          {dialogError && (
+            <Typography variant='body2' color='error'>
+              {dialogError}
+            </Typography>
           )}
         </div>
       )
     }
 
-    /* =====================================================
-       WHATSAPP
-    ====================================================== */
-
-    if (
-      activeIntegration.id ===
-      'whatsapp'
-    ) {
+    if (activeItem.id === 'whatsapp') {
       return (
         <div className='flex flex-col gap-5'>
           <div className='flex items-start gap-4 rounded border p-4'>
@@ -479,90 +169,26 @@ const Integrations = () => {
             </div>
 
             <div>
-              <Typography className='text-textPrimary font-medium'>
-                Hubungkan WhatsApp
-              </Typography>
-
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                DISKOP akan membuat kode
-                penghubung secara otomatis.
+              <Typography className='text-textPrimary font-medium'>Hubungkan Bot WhatsApp</Typography>
+              <Typography variant='body2' color='text.secondary'>
+                Kirim kode penghubung ke bot WhatsApp untuk mengaktifkan notifikasi.
               </Typography>
             </div>
           </div>
 
-          {!pairingCode ? (
-            <div className='flex flex-col gap-3'>
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                Klik tombol hubungkan.
-                DISKOP akan membuat pairing
-                code dan membuka WhatsApp
-                dengan pesan yang sudah
-                disiapkan.
+          {pairingCode && (
+            <div className='rounded border p-5 text-center'>
+              <Typography variant='body2' color='text.secondary'>
+                Kode Registrasi WhatsApp
               </Typography>
-
-              <div className='flex items-start gap-3 rounded border p-3'>
-                <i className='tabler-info-circle mt-0.5 text-textSecondary' />
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Anda tidak perlu mengetik
-                  kode secara manual.
-                </Typography>
-              </div>
-            </div>
-          ) : (
-            <div className='flex flex-col gap-4'>
-              <div className='rounded border p-5 text-center'>
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Pairing Code
-                </Typography>
-
-                <Typography
-                  variant='h4'
-                  className='mt-2 font-semibold tracking-widest'
-                >
-                  {pairingCode}
-                </Typography>
-
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                  className='mt-2 block'
-                >
-                  Membuka WhatsApp...
-                </Typography>
-              </div>
-
-              <div className='flex items-center justify-center gap-2'>
-                <i className='tabler-loader-2 animate-spin text-success' />
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                >
-                  Menunggu koneksi bot...
-                </Typography>
-              </div>
+              <Typography variant='h4' className='mt-2 font-semibold tracking-widest'>
+                {pairingCode}
+              </Typography>
             </div>
           )}
         </div>
       )
     }
-
-    /* =====================================================
-       DISCORD
-    ====================================================== */
 
     return (
       <div className='flex flex-col gap-5'>
@@ -572,16 +198,9 @@ const Integrations = () => {
           </div>
 
           <div>
-            <Typography className='text-textPrimary font-medium'>
-              Hubungkan Discord
-            </Typography>
-
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
-              Hubungkan Discord menggunakan
-              Webhook.
+            <Typography className='text-textPrimary font-medium'>Hubungkan Discord Webhook</Typography>
+            <Typography variant='body2' color='text.secondary'>
+              Simpan URL Webhook channel Discord tujuan pengiriman notifikasi.
             </Typography>
           </div>
         </div>
@@ -590,140 +209,83 @@ const Integrations = () => {
           fullWidth
           label='Discord Webhook URL'
           placeholder='https://discord.com/api/webhooks/...'
-          value={discordWebhook}
-          onChange={event =>
-            setDiscordWebhook(
-              event.target.value
-            )
-          }
-          helperText='Masukkan webhook dari channel Discord yang ingin menerima notifikasi.'
+          value={webhookUrl}
+          error={Boolean(dialogError)}
+          helperText={dialogError || 'Masukkan Webhook URL valid dari channel Discord Anda.'}
+          onChange={event => setWebhookUrl(event.target.value)}
         />
 
         <div className='flex items-start gap-3 rounded border p-3'>
           <i className='tabler-shield-check mt-0.5 text-textSecondary' />
-
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
-            DISKOP hanya membutuhkan
-            Webhook URL dan tidak
-            membutuhkan password Discord.
+          <Typography variant='body2' color='text.secondary'>
+            Webhook URL akan disimpan ke database per akun Anda dan digunakan untuk mengirim notifikasi sistem.
           </Typography>
         </div>
       </div>
     )
   }
 
-  /* =======================================================
-     RENDER
-  ======================================================= */
-
   return (
     <>
       <Card>
         <Grid container>
-          {/* =================================================
-              LEFT
-          ================================================= */}
-
-          <Grid
-            size={{
-              xs: 12,
-              md: 6
-            }}
-          >
+          {/* KIRI: CHANNEL NOTIFIKASI */}
+          <Grid size={{ xs: 12, md: 6 }}>
             <CardHeader
               title='Connected Accounts'
-              subheader='Pilih channel yang ingin digunakan untuk menerima notifikasi DISKOP.'
+              subheader='Pilih channel yang ingin digunakan untuk menerima notifikasi.'
             />
 
             <CardContent className='flex flex-col gap-4'>
-              {/* =================================================
-                  TELEGRAM / WHATSAPP / DISCORD
-              ================================================== */}
+              {integrations.map(rawItem => {
+                const item = rawItem as typeof rawItem & AvailabilityAwareItem
+                const isAvailable = item.systemAvailable !== false
 
-              {integrations.map(
-                item => (
-                  <div
-                    key={item.id}
-                    className='flex items-center justify-between gap-4'
-                  >
+                return (
+                  <div key={item.id} className='flex items-center justify-between gap-4'>
                     <div className='flex min-w-0 flex-grow items-center gap-4'>
                       <img
                         height={32}
                         width={32}
                         src={item.logo}
-                        alt={
-                          item.title
-                        }
+                        alt={item.title}
                         className='shrink-0 object-contain'
                       />
 
                       <div className='min-w-0 flex-grow'>
                         <div className='flex flex-wrap items-center gap-2'>
-                          <Typography className='text-textPrimary font-medium'>
-                            {
-                              item.title
-                            }
-                          </Typography>
-
-                          {item.isConnected && (
-                            <Chip
-                              size='small'
-                              label='Connected'
-                              color='success'
-                              variant='tonal'
-                            />
+                          <Typography className='text-textPrimary font-medium'>{item.title}</Typography>
+                          {!isAvailable ? (
+                            <Chip size='small' label='Belum tersedia saat ini' color='secondary' variant='tonal' />
+                          ) : (
+                            item.isConnected && (
+                              <Chip size='small' label='Connected' color='success' variant='tonal' />
+                            )
                           )}
                         </div>
 
-                        {item.isConnected ? (
-                          <Typography
-                            variant='body2'
-                            className='truncate'
-                          >
-                            {
-                              item.accountName
-                            }
-
-                            {item.accountUsername &&
-                              ` · ${item.accountUsername}`}
-                          </Typography>
-                        ) : (
-                          <Typography variant='body2'>
-                            {
-                              item.subtitle
-                            }
-                          </Typography>
-                        )}
+                        <Typography variant='body2' color='text.secondary' className='truncate'>
+                          {!isAvailable
+                            ? 'Belum tersedia saat ini'
+                            : item.isConnected
+                              ? item.accountLabel || 'Terhubung'
+                              : item.subtitle}
+                        </Typography>
                       </div>
                     </div>
 
                     <Switch
-                      checked={
-                        item.isConnected &&
-                        item.checked
-                      }
-                      disabled={
-                        !item.isConnected
-                      }
-                      onChange={() =>
-                        handleIntegrationToggle(
-                          item.id
-                        )
-                      }
+                      checked={isAvailable && item.isConnected && item.enabled}
+                      disabled={!isAvailable || !item.isConnected}
+                      onChange={() => toggleBotEnabled(item.id)}
                     />
                   </div>
                 )
-              )}
+              })}
 
               <Divider className='my-1' />
 
-              {/* =================================================
-                  GMAIL
-              ================================================== */}
-
+              {/* Gmail Penerima Notif */}
               <div className='flex items-center justify-between gap-4'>
                 <div className='flex min-w-0 flex-grow items-center gap-4'>
                   <img
@@ -735,40 +297,28 @@ const Integrations = () => {
                   />
 
                   <div className='min-w-0 flex-grow'>
-                    <Typography className='text-textPrimary font-medium'>
-                      Gmail
-                    </Typography>
-
-                    <Typography
-                      variant='body2'
-                      className='truncate'
-                    >
-                      Terima notifikasi melalui email akun
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <Typography className='text-textPrimary font-medium'>Gmail</Typography>
+                      {!isGmailAvailable && (
+                        <Chip size='small' label='Belum tersedia saat ini' color='secondary' variant='tonal' />
+                      )}
+                    </div>
+                    <Typography variant='body2' color='text.secondary' className='truncate'>
+                      {!isGmailAvailable
+                        ? 'Belum tersedia saat ini'
+                        : userEmail || 'Terima notifikasi melalui email akun'}
                     </Typography>
                   </div>
                 </div>
 
                 <Switch
-                  checked={
-                    channels.find(
-                      item =>
-                        item.id ===
-                        'gmail'
-                    )?.checked ??
-                    false
-                  }
-                  onChange={() =>
-                    handleChannelToggle(
-                      'gmail'
-                    )
-                  }
+                  checked={isGmailAvailable && (gmailChannel?.enabled ?? true)}
+                  disabled={!isGmailAvailable}
+                  onChange={() => toggleChannelEnabled('gmail')}
                 />
               </div>
 
-              {/* =================================================
-                  BROWSER
-              ================================================== */}
-
+              {/* Notifikasi Browser */}
               <div className='flex items-center justify-between gap-4'>
                 <div className='flex min-w-0 flex-grow items-center gap-4'>
                   <div className='flex h-8 w-8 shrink-0 items-center justify-center'>
@@ -776,99 +326,79 @@ const Integrations = () => {
                   </div>
 
                   <div className='min-w-0 flex-grow'>
-                    <Typography className='text-textPrimary font-medium'>
-                      Notifikasi Browser
-                    </Typography>
-
-                    <Typography
-                      variant='body2'
-                      className='truncate'
-                    >
-                      Tampilkan notifikasi langsung di browser
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <Typography className='text-textPrimary font-medium'>Notifikasi Browser</Typography>
+                      {!isBrowserAvailable && (
+                        <Chip size='small' label='Belum tersedia saat ini' color='secondary' variant='tonal' />
+                      )}
+                    </div>
+                    <Typography variant='body2' color='text.secondary' className='truncate'>
+                      {!isBrowserAvailable
+                        ? 'Belum tersedia saat ini'
+                        : 'Tampilkan notifikasi langsung di browser'}
                     </Typography>
                   </div>
                 </div>
 
                 <Switch
-                  checked={
-                    channels.find(
-                      item =>
-                        item.id ===
-                        'browser'
-                    )?.checked ??
-                    false
-                  }
-                  onChange={() =>
-                    handleChannelToggle(
-                      'browser'
-                    )
-                  }
+                  checked={isBrowserAvailable && (browserChannel?.enabled ?? false)}
+                  disabled={!isBrowserAvailable}
+                  onChange={() => toggleChannelEnabled('browser')}
                 />
               </div>
             </CardContent>
           </Grid>
 
-          {/* =================================================
-              RIGHT
-          ================================================= */}
-
-          <Grid
-            size={{
-              xs: 12,
-              md: 6
-            }}
-          >
+          {/* KANAN: KONEKSI BOT, WEBHOOK & GOOGLE ID */}
+          <Grid size={{ xs: 12, md: 6 }}>
             <CardHeader
               title='Integration Settings'
-              subheader='Kelola akun yang terhubung dengan DISKOP.'
+              subheader='Hubungkan bot, webhook, atau Google ID untuk login.'
             />
 
             <CardContent className='flex flex-col gap-4'>
-              {integrations.map(
-                item => (
-                  <div
-                    key={item.id}
-                    className='flex items-center justify-between gap-4'
-                  >
+              {integrations.map(rawItem => {
+                const item = rawItem as typeof rawItem & AvailabilityAwareItem
+                const isAvailable = item.systemAvailable !== false
+
+                return (
+                  <div key={item.id} className='flex items-center justify-between gap-4'>
                     <div className='flex min-w-0 flex-grow items-center gap-4'>
                       <img
                         height={32}
                         width={32}
                         src={item.logo}
-                        alt={
-                          item.title
-                        }
+                        alt={item.title}
                         className='shrink-0 object-contain'
                       />
 
                       <div className='min-w-0 flex-grow'>
-                        <Typography className='text-textPrimary font-medium'>
-                          {
-                            item.title
-                          }
-                        </Typography>
-
-                        <Typography
-                          variant='body2'
-                          className='truncate'
-                        >
-                          {item.isConnected
-                            ? item.accountName
-                            : 'Not Connected'}
+                        <Typography className='text-textPrimary font-medium'>{item.title}</Typography>
+                        <Typography variant='body2' color='text.secondary' className='truncate'>
+                          {!isAvailable
+                            ? 'Belum tersedia saat ini'
+                            : item.isConnected
+                              ? item.accountLabel || 'Connected'
+                              : 'Not Connected'}
                         </Typography>
                       </div>
                     </div>
 
-                    {item.isConnected ? (
+                    {!isAvailable ? (
+                      <CustomIconButton
+                        variant='tonal'
+                        color='secondary'
+                        disabled
+                        aria-label={`${item.title} belum tersedia saat ini`}
+                      >
+                        <i className='tabler-lock' />
+                      </CustomIconButton>
+                    ) : item.isConnected ? (
                       <CustomIconButton
                         variant='tonal'
                         color='error'
-                        onClick={() =>
-                          handleDisconnect(
-                            item.id
-                          )
-                        }
-                        aria-label={`Remove ${item.title}`}
+                        onClick={() => openDisconnectDialog(item)}
+                        aria-label={`Hapus koneksi ${item.title}`}
                       >
                         <i className='tabler-trash' />
                       </CustomIconButton>
@@ -876,47 +406,85 @@ const Integrations = () => {
                       <CustomIconButton
                         variant='tonal'
                         color='secondary'
-                        onClick={() =>
-                          handleConnect(
-                            item
-                          )
-                        }
-                        aria-label={`Connect ${item.title}`}
+                        onClick={() => openConnectDialog(item)}
+                        aria-label={`Hubungkan ${item.title}`}
                       >
                         <i className='tabler-link' />
                       </CustomIconButton>
                     )}
                   </div>
                 )
-              )}
+              })}
+
+              {/* Google ID */}
+              <div className='flex items-center justify-between gap-4'>
+                <div className='flex min-w-0 flex-grow items-center gap-4'>
+                  <img
+                    height={32}
+                    width={32}
+                    src='/images/logos/google.png'
+                    alt='Google'
+                    className='shrink-0 object-contain'
+                  />
+
+                  <div className='min-w-0 flex-grow'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <Typography className='text-textPrimary font-medium'>Google</Typography>
+                      {googleAccount.isConnected && (
+                        <Chip size='small' label='Connected' color='success' variant='tonal' />
+                      )}
+                    </div>
+
+                    <Typography variant='body2' className='truncate'>
+                      {googleAccount.isConnected
+                        ? `${googleAccount.email} · Login Google aktif`
+                        : googleAccount.email || 'Not Connected'}
+                    </Typography>
+
+                    {!googleError && googleNotice && (
+                      <Typography variant='caption' color='success.main' className='mt-0.5 block'>
+                        {googleNotice}
+                      </Typography>
+                    )}
+                  </div>
+                </div>
+
+                {googleAccount.isConnected ? (
+                  <CustomIconButton
+                    variant='tonal'
+                    color='error'
+                    disabled={isGoogleLoading}
+                    onClick={() => openGoogleDialog('disconnect')}
+                    aria-label='Putuskan Google ID'
+                  >
+                    <i className='tabler-trash' />
+                  </CustomIconButton>
+                ) : (
+                  <CustomIconButton
+                    variant='tonal'
+                    color='secondary'
+                    disabled={isGoogleLoading}
+                    onClick={() => openGoogleDialog('connect')}
+                    aria-label='Buka pengaturan hubungkan Google ID'
+                  >
+                    <i className='tabler-link' />
+                  </CustomIconButton>
+                )}
+              </div>
             </CardContent>
           </Grid>
         </Grid>
       </Card>
 
-      {/* =====================================================
-          DIALOG
-      ====================================================== */}
-
-      <Dialog
-        open={dialogOpen}
-        onClose={
-          handleCloseDialog
-        }
-        fullWidth
-        maxWidth='sm'
-      >
+      {/* DIALOG HUBUNGKAN BOT / DISCORD WEBHOOK */}
+      <Dialog open={dialogOpen} onClose={closeConnectDialog} fullWidth maxWidth='sm'>
         <DialogTitle className='px-6 pb-4 pt-5'>
           <div className='flex items-start justify-between gap-4'>
             <div className='flex min-w-0 items-center gap-3'>
-              {activeIntegration && (
+              {activeItem && (
                 <img
-                  src={
-                    activeIntegration.logo
-                  }
-                  alt={
-                    activeIntegration.title
-                  }
+                  src={activeItem.logo}
+                  alt={activeItem.title}
                   width={40}
                   height={40}
                   className='shrink-0 object-contain'
@@ -924,34 +492,23 @@ const Integrations = () => {
               )}
 
               <div className='min-w-0'>
-                <Typography
-                  variant='h5'
-                  className='text-textPrimary'
-                >
-                  {activeIntegration
-                    ? `Hubungkan ${activeIntegration.title}`
-                    : 'Hubungkan Integrasi'}
+                <Typography variant='h5' className='text-textPrimary'>
+                  {activeItem ? `Hubungkan ${activeItem.title}` : 'Hubungkan Integrasi'}
                 </Typography>
-
-                <Typography
-                  variant='body2'
-                  color='text.secondary'
-                  className='mt-1'
-                >
-                  {activeIntegration?.id ===
-                  'discord'
-                    ? 'Hubungkan Discord menggunakan Webhook.'
-                    : 'Hubungkan akun Anda untuk menerima notifikasi DISKOP.'}
+                <Typography variant='body2' color='text.secondary' className='mt-1'>
+                  {!isActiveItemAvailable
+                    ? 'Belum tersedia saat ini'
+                    : activeItem?.id === 'discord'
+                      ? 'Hubungkan Discord menggunakan Webhook.'
+                      : 'Hubungkan bot untuk menerima notifikasi akun Anda.'}
                 </Typography>
               </div>
             </div>
 
             <IconButton
-              onClick={
-                handleCloseDialog
-              }
+              onClick={closeConnectDialog}
               size='small'
-              disabled={isConnecting}
+              disabled={isConnecting && !waitingTelegramBot}
               className='shrink-0'
             >
               <i className='tabler-x' />
@@ -959,58 +516,216 @@ const Integrations = () => {
           </div>
         </DialogTitle>
 
-        <DialogContent className='px-6 py-5'>
-          {renderDialogContent()}
-        </DialogContent>
+        <DialogContent className='px-6 py-5'>{renderBotDialogContent()}</DialogContent>
 
         <DialogActions
           className='px-6 py-4'
           sx={{
-            borderTop: theme =>
-              `1px solid ${theme.palette.divider}`,
+            borderTop: theme => `1px solid ${theme.palette.divider}`,
             gap: 2
           }}
         >
           <Button
             variant='tonal'
             color='secondary'
-            onClick={
-              handleCloseDialog
-            }
-            disabled={isConnecting}
+            onClick={closeConnectDialog}
+            disabled={isConnecting && !waitingTelegramBot}
           >
+            {waitingTelegramBot ? 'Tutup' : 'Batal'}
+          </Button>
+
+          {isActiveItemAvailable && (
+            <Button
+              variant='contained'
+              onClick={submitConnect}
+              disabled={isConnecting}
+              startIcon={
+                isConnecting ? (
+                  <CircularProgress size={16} color='inherit' />
+                ) : (
+                  <i
+                    className={
+                      activeItem?.id === 'telegram'
+                        ? 'tabler-brand-telegram'
+                        : activeItem?.id === 'whatsapp'
+                          ? 'tabler-brand-whatsapp'
+                          : 'tabler-brand-discord'
+                    }
+                  />
+                )
+              }
+            >
+              {waitingTelegramBot
+                ? 'Menunggu Bot...'
+                : isConnecting
+                  ? 'Menyimpan...'
+                  : activeItem?.id === 'telegram'
+                    ? 'Buat Kode Registrasi'
+                    : activeItem?.id === 'whatsapp'
+                      ? 'Buat Kode'
+                      : 'Simpan Webhook'}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      {/* DIALOG KONFIRMASI HAPUS KONEKSI BOT / DISCORD WEBHOOK */}
+      <Dialog open={Boolean(disconnectTarget)} onClose={closeDisconnectDialog} fullWidth maxWidth='xs'>
+        <DialogTitle className='px-6 pb-3 pt-5'>
+          <div className='flex items-center justify-between gap-3'>
+            <Typography variant='h5' className='text-textPrimary'>
+              Hapus Koneksi {disconnectTarget?.title}
+            </Typography>
+            <IconButton onClick={closeDisconnectDialog} size='small' disabled={isDisconnecting}>
+              <i className='tabler-x' />
+            </IconButton>
+          </div>
+        </DialogTitle>
+
+        <DialogContent className='px-6 py-4'>
+          <div className='flex flex-col gap-3'>
+            <Typography variant='body2' color='text.secondary'>
+              Apakah Anda yakin ingin menghapus data koneksi <strong>{disconnectTarget?.title}</strong>?
+            </Typography>
+            <Typography variant='caption' color='text.secondary'>
+              {disconnectTarget?.id === 'discord'
+                ? 'Webhook URL yang tersimpan akan dihapus dan notifikasi ke channel Discord akan dihentikan.'
+                : 'ID bot dan pengaturan notifikasi untuk channel ini akan dihapus dari akun Anda.'}
+            </Typography>
+          </div>
+        </DialogContent>
+
+        <DialogActions
+          className='px-6 py-4'
+          sx={{
+            borderTop: theme => `1px solid ${theme.palette.divider}`,
+            gap: 2
+          }}
+        >
+          <Button variant='tonal' color='secondary' onClick={closeDisconnectDialog} disabled={isDisconnecting}>
             Batal
           </Button>
 
           <Button
             variant='contained'
-            onClick={
-              handleMockConnect
-            }
-            disabled={isConnecting}
+            color='error'
+            disabled={isDisconnecting}
+            onClick={confirmDisconnect}
             startIcon={
-              <i
-                className={
-                  activeIntegration?.id ===
-                  'telegram'
-                    ? 'tabler-brand-telegram'
-                    : activeIntegration?.id ===
-                    'whatsapp'
-                      ? 'tabler-brand-whatsapp'
-                      : 'tabler-brand-discord'
-                }
-              />
+              isDisconnecting ? <CircularProgress size={16} color='inherit' /> : <i className='tabler-trash' />
             }
           >
-            {isConnecting
-              ? 'Menghubungkan...'
-              : activeIntegration?.id ===
-              'telegram'
-                ? 'Buka Telegram'
-                : activeIntegration?.id ===
-                'whatsapp'
-                  ? 'Buka WhatsApp'
-                  : 'Hubungkan Discord'}
+            {isDisconnecting ? 'Menghapus...' : 'Ya, Hapus'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* DIALOG RESMI GOOGLE ID */}
+      <Dialog open={googleDialogOpen} onClose={closeGoogleDialog} fullWidth maxWidth='sm'>
+        <DialogTitle className='px-6 pb-4 pt-5'>
+          <div className='flex items-start justify-between gap-4'>
+            <div className='flex min-w-0 items-center gap-3'>
+              <img
+                src='/images/logos/google.png'
+                alt='Google'
+                width={40}
+                height={40}
+                className='shrink-0 object-contain'
+              />
+
+              <div className='min-w-0'>
+                <Typography variant='h5' className='text-textPrimary'>
+                  {googleDialogMode === 'disconnect' ? 'Putuskan Google ID' : 'Hubungkan Google ID'}
+                </Typography>
+                <Typography variant='body2' color='text.secondary' className='mt-1'>
+                  {googleDialogMode === 'disconnect'
+                    ? 'Nonaktifkan akses masuk menggunakan akun Google.'
+                    : 'Gunakan alamat Gmail terdaftar untuk mengaktifkan login Google.'}
+                </Typography>
+              </div>
+            </div>
+
+            <IconButton onClick={closeGoogleDialog} size='small' disabled={isGoogleLoading} className='shrink-0'>
+              <i className='tabler-x' />
+            </IconButton>
+          </div>
+        </DialogTitle>
+
+        <DialogContent className='px-6 py-5'>
+          <div className='flex flex-col gap-4'>
+            <div className='rounded border p-4'>
+              <Typography variant='caption' color='text.secondary'>
+                Email Terdaftar di Database
+              </Typography>
+              <Typography className='text-textPrimary mt-1 font-medium'>
+                {googleAccount.email || 'Belum ada email terdaftar'}
+              </Typography>
+            </div>
+
+            {googleDialogMode === 'connect' ? (
+              <div className='flex flex-col gap-3'>
+                <div className='flex items-start gap-3 rounded border p-3'>
+                  <i className='tabler-info-circle mt-0.5 text-textSecondary' />
+                  <Typography variant='body2' color='text.secondary'>
+                    Menghubungkan Google ID <strong>wajib menggunakan alamat Gmail yang sama</strong> dengan email akun
+                    Anda di database agar dapat digunakan untuk login Google.
+                  </Typography>
+                </div>
+
+                <div className='flex items-start gap-3 rounded border p-3'>
+                  <i className='tabler-alert-triangle mt-0.5 text-warning' />
+                  <Typography variant='body2' color='text.secondary'>
+                    Jika Anda mengubah alamat email pada profil di kemudian hari, koneksi Google ID akan otomatis
+                    terputus demi keamanan akun.
+                  </Typography>
+                </div>
+              </div>
+            ) : (
+              <div className='flex items-start gap-3 rounded border p-3'>
+                <i className='tabler-alert-circle mt-0.5 text-error' />
+                <Typography variant='body2' color='text.secondary'>
+                  Setelah diputuskan, Anda tidak dapat lagi login menggunakan Google sampai menghubungkannya kembali.
+                </Typography>
+              </div>
+            )}
+
+            {googleError && (
+              <Typography variant='body2' color='error'>
+                {googleError}
+              </Typography>
+            )}
+          </div>
+        </DialogContent>
+
+        <DialogActions
+          className='px-6 py-4'
+          sx={{
+            borderTop: theme => `1px solid ${theme.palette.divider}`,
+            gap: 2
+          }}
+        >
+          <Button variant='tonal' color='secondary' onClick={closeGoogleDialog} disabled={isGoogleLoading}>
+            Batal
+          </Button>
+
+          <Button
+            variant='contained'
+            color={googleDialogMode === 'disconnect' ? 'error' : 'primary'}
+            disabled={isGoogleLoading || (googleDialogMode === 'connect' && !googleAccount.isGmail)}
+            onClick={confirmGoogleAction}
+            startIcon={
+              isGoogleLoading ? (
+                <CircularProgress size={16} color='inherit' />
+              ) : (
+                <i className={googleDialogMode === 'disconnect' ? 'tabler-unlink' : 'tabler-brand-google'} />
+              )
+            }
+          >
+            {isGoogleLoading
+              ? 'Memproses...'
+              : googleDialogMode === 'disconnect'
+                ? 'Putuskan Google ID'
+                : 'Hubungkan Google ID'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -7,6 +7,16 @@ const adminMenu = [
         label: 'Dashboard',
         href: '/admin',
         icon: 'tabler-dashboard'
+      },
+      {
+        label: 'Pesan & Grup',
+        href: '/admin/chat',
+        icon: 'tabler-messages'
+      },
+      {
+        label: 'Pengumuman',
+        href: '/admin/announcements',
+        icon: 'tabler-speakerphone'
       }
     ]
   },
@@ -47,16 +57,19 @@ const adminMenu = [
         children: [
           {
             label: 'Semua Peserta',
-            href: '/admin/participants'
+            href: '/admin/participants',
+            badgeKey: 'pendingParticipants',
+            badgeColor: 'error'
           },
           {
             label: 'Pendaftaran',
             href: '/admin/registrations',
-            badge: '18'
+            badgeKey: 'pendingRegistrations',
+            badgeColor: 'error'
           },
           {
             label: 'Kehadiran',
-            href: '/admin/attendance'
+            href: '/admin/attendances'
           },
           {
             label: 'Penilaian',
@@ -110,102 +123,103 @@ const adminMenu = [
       }
     ]
   },
-
   {
-    label: 'Kemitraan',
+    label: 'Mitra / Perusahaan',
     type: 'section',
     children: [
       {
-        label: 'Mitra & Kerja Sama',
-        icon: 'tabler-building-community',
-        children: [
-          {
-            label: 'Mitra',
-            href: '/admin/partners'
-          },
-          {
-            label: 'Kerja Sama',
-            href: '/admin/partnerships'
-          }
-        ]
-      },
-      {
-        label: 'Penempatan',
-        icon: 'tabler-briefcase',
-        children: [
-          {
-            label: 'Kebutuhan Tenaga Kerja',
-            href: '/admin/workforce'
-          },
-          {
-            label: 'Kandidat',
-            href: '/admin/candidates'
-          },
-          {
-            label: 'Penempatan & Rekrutmen',
-            href: '/admin/recruitment'
-          }
-        ]
+        label: 'Perusahaan',
+        href: '/admin/vendors',
+        icon: 'tabler-building-community'
       }
     ]
   },
 
+
+
   {
-    label: 'Konten',
+    label: 'Laporan',
     type: 'section',
     children: [
       {
-        label: 'Publikasi',
-        icon: 'tabler-news',
+        label: 'Laporan',
+        icon: 'tabler-printer',
         children: [
           {
-            label: 'Banner',
-            href: '/admin/cms/banners'
+            label: 'Laporan Pelatihan',
+            href: '/admin/reports/trainings'
           },
           {
-            label: 'Program Unggulan',
-            href: '/admin/cms/programs'
+            label: 'Laporan Peserta',
+            href: '/admin/reports/participants'
           },
           {
-            label: 'Berita',
-            href: '/admin/cms/news'
+            label: 'Laporan Pendaftaran',
+            href: '/admin/reports/registrations'
           },
           {
-            label: 'Pengumuman',
-            href: '/admin/cms/announcements'
+            label: 'Laporan Kehadiran',
+            href: '/admin/reports/attendances'
+          },
+          {
+            label: 'Laporan Penilaian',
+            href: '/admin/reports/assessments'
+          },
+          {
+            label: 'Laporan Kelulusan',
+            href: '/admin/reports/graduations'
+          },
+          {
+            label: 'Laporan Sertifikat',
+            href: '/admin/reports/certificates'
+          },
+          {
+            label: 'Laporan Pasca Pelatihan',
+            href: '/admin/reports/post-training'
+          },
+          {
+            label: 'Laporan Rekapitulasi',
+            href: '/admin/reports/recap'
           }
         ]
       }
     ]
   },
-
   {
-    label: 'Laporan & Analitik',
+    label: 'Konten CMS',
     type: 'section',
     children: [
       {
-        label: 'Ringkasan Laporan',
-        href: '/admin/reports',
-        icon: 'tabler-chart-bar'
+        label: 'Landing Page',
+        icon: 'tabler-layout-grid',
+        children: [
+          {
+            label: 'Pengaturan & Section',
+            href: '/admin/cms/landing-page'
+          },
+          {
+            label: 'Hero & Keunggulan',
+            href: '/admin/cms/hero-trust'
+          },
+          {
+            label: 'Pelatihan & Promosi',
+            href: '/admin/cms/trainings-showcase'
+          },
+          {
+            label: 'Alur, Statistik & FAQ',
+            href: '/admin/cms/journey-faq'
+          }
+        ]
       },
       {
-        label: 'Pelatihan',
-        href: '/admin/reports/trainings',
-        icon: 'tabler-chart-line'
-      },
-      {
-        label: 'Peserta',
-        href: '/admin/reports/participants',
-        icon: 'tabler-chart-dots'
-      },
-      {
-        label: 'Penempatan',
-        href: '/admin/reports/employment',
-        icon: 'tabler-chart-arcs'
+        label: 'Pesan Masuk',
+        icon: 'tabler-message-2',
+        href: '/admin/cms/contact-inquiries',
+        badgeKey: 'contactInquiries',
+        badgeColor: 'error'
       }
     ]
   },
-
   {
     label: 'Sistem',
     type: 'section',

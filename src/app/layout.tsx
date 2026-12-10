@@ -3,6 +3,7 @@ import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 
 // Third-party Imports
 import 'react-perfect-scrollbar/dist/css/styles.css'
+import '@fontsource-variable/public-sans'
 
 // Type Imports
 import type { ChildrenType } from '@core/types'

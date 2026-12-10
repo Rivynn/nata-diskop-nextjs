@@ -1,18 +1,19 @@
-// MUI Imports
+'use client'
+
 import Link from 'next/link'
 
 import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
 
-// Next Imports
+import type { UseInstructorFormReturn } from '@/hooks/instructor/useInstructorForm'
 
 type Props = {
-  mode: 'create' | 'edit'
-  instructorId?: string
+  form: UseInstructorFormReturn
 }
 
-const InstructorFormHeader = ({ mode, instructorId }: Props) => {
-  const isEdit = mode === 'edit'
+const InstructorFormHeader = ({ form }: Props) => {
+  const { isEdit, instructorId, submitting, submitForm } = form
 
   return (
     <div className='flex flex-wrap sm:items-center justify-between max-sm:flex-col gap-6'>
@@ -21,7 +22,7 @@ const InstructorFormHeader = ({ mode, instructorId }: Props) => {
           {isEdit ? 'Edit Pelatih' : 'Tambah Pelatih'}
         </Typography>
 
-        <Typography>
+        <Typography color='text.secondary'>
           {isEdit
             ? 'Perbarui data dan informasi tenaga pelatih.'
             : 'Tambahkan data tenaga pelatih baru ke dalam sistem DISKOP.'}
@@ -34,12 +35,28 @@ const InstructorFormHeader = ({ mode, instructorId }: Props) => {
           href={isEdit && instructorId ? `/admin/instructors/${instructorId}` : '/admin/instructors'}
           variant='tonal'
           color='secondary'
+          disabled={submitting}
         >
           Kembali
         </Button>
 
-        <Button variant='contained'>
-          {isEdit ? 'Simpan Perubahan' : 'Simpan Pelatih'}
+        <Button
+          variant='contained'
+          disabled={submitting}
+          onClick={() => void submitForm()}
+          startIcon={
+            submitting ? (
+              <CircularProgress size={16} color='inherit' />
+            ) : (
+              <i className='tabler-device-floppy' />
+            )
+          }
+        >
+          {submitting
+            ? 'Menyimpan...'
+            : isEdit
+              ? 'Simpan Perubahan'
+              : 'Simpan Pelatih'}
         </Button>
       </div>
     </div>

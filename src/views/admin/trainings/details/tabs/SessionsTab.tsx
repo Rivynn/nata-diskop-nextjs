@@ -1,7 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
+import Autocomplete from '@mui/material/Autocomplete'
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -20,100 +21,24 @@ import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
-import type { TrainingRecord } from '@/types/admin/trainingTypes'
+import type {
+  SessionRecord,
+  SessionStatusKey,
+  TrainingDetailRecord
+} from '@/services/training-detail.service'
 
 type SessionsTabProps = {
-  data: TrainingRecord
+  data: TrainingDetailRecord
+  busy?: boolean
+  onSaveSession?: (payload: {
+    editingId: string | null
+    session: Omit<SessionRecord, 'id'>
+  }) => Promise<void> | void
+  onDeleteSession?: (id: string) => Promise<void> | void
 }
 
-type SessionStatus = 'scheduled' | 'ongoing' | 'completed' | 'cancelled'
-
-type TrainingSession = {
-  id: string
-  title: string
-  description: string
-  date: string
-  startTime: string
-  endTime: string
-  location: string
-  instructor: string
-  status: SessionStatus
-}
-
-const initialSessions: TrainingSession[] = [
-  {
-    id: 'SES-001',
-    title: 'Pembukaan dan Pengenalan Program',
-    description:
-      'Orientasi peserta, pengenalan instruktur, penyampaian tujuan, dan alur pelaksanaan pelatihan.',
-    date: '2026-10-20',
-    startTime: '08:00',
-    endTime: '09:00',
-    location: 'Ruang Pelatihan Utama',
-    instructor: 'Aditya Pratama',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-002',
-    title: 'Fundamental Digital Marketing',
-    description:
-      'Memahami konsep pemasaran digital, perilaku konsumen, dan kanal pemasaran untuk UMKM.',
-    date: '2026-10-20',
-    startTime: '09:15',
-    endTime: '12:00',
-    location: 'Ruang Pelatihan Utama',
-    instructor: 'Nadia Putri',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-003',
-    title: 'Strategi Branding dan Konten',
-    description:
-      'Menyusun identitas merek dan merancang strategi konten yang relevan untuk media sosial.',
-    date: '2026-10-20',
-    startTime: '13:00',
-    endTime: '15:30',
-    location: 'Ruang Pelatihan Utama',
-    instructor: 'Nadia Putri',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-004',
-    title: 'Praktik Pembuatan Konten Promosi',
-    description:
-      'Praktik membuat materi promosi dan menyusun konten visual untuk kebutuhan bisnis.',
-    date: '2026-10-21',
-    startTime: '08:00',
-    endTime: '12:00',
-    location: 'Laboratorium Komputer',
-    instructor: 'Aditya Pratama',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-005',
-    title: 'Marketplace dan Strategi Penjualan',
-    description:
-      'Mengenal pengelolaan marketplace, optimasi produk, dan strategi meningkatkan penjualan online.',
-    date: '2026-10-21',
-    startTime: '13:00',
-    endTime: '15:30',
-    location: 'Laboratorium Komputer',
-    instructor: 'Nadia Putri',
-    status: 'scheduled'
-  },
-  {
-    id: 'SES-006',
-    title: 'Evaluasi, Presentasi, dan Penutupan',
-    description:
-      'Presentasi hasil praktik, evaluasi pembelajaran, umpan balik, dan penutupan program.',
-    date: '2026-10-22',
-    startTime: '08:00',
-    endTime: '12:00',
-    location: 'Ruang Pelatihan Utama',
-    instructor: 'Aditya Pratama',
-    status: 'scheduled'
-  }
-]
+type SessionStatus = SessionStatusKey
+type TrainingSession = SessionRecord
 
 const statusConfig: Record<
   SessionStatus,
@@ -156,29 +81,33 @@ const emptyForm = {
   status: 'scheduled' as SessionStatus
 }
 
-const formatDate = (value: string, options?: Intl.DateTimeFormatOptions) => {
+const formatDate = (value?: string | null, options?: Intl.DateTimeFormatOptions) => {
   if (!value) return 'Belum ditentukan'
 
-  const date = new Date(`${value}T00:00:00`)
-
-  if (Number.isNaN(date.getTime())) return 'Belum ditentukan'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return 'Belum ditentukan'
 
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     ...options
-  }).format(date)
+  }).format(parsed)
 }
 
-const getDateKey = (value: string) => value || 'undated'
+const getDateKey = (value: string) => value?.slice(0, 10) || 'undated'
 
 const getDuration = (startTime: string, endTime: string) => {
   const [startHour, startMinute] = startTime.split(':').map(Number)
   const [endHour, endMinute] = endTime.split(':').map(Number)
 
-  const minutes =
-    endHour * 60 + endMinute - (startHour * 60 + startMinute)
+  if (
+    [startHour, startMinute, endHour, endMinute].some(n => Number.isNaN(n))
+  ) {
+    return '0 menit'
+  }
+
+  const minutes = endHour * 60 + endMinute - (startHour * 60 + startMinute)
 
   if (minutes <= 0) return '0 menit'
 
@@ -195,14 +124,29 @@ const getTotalMinutes = (session: TrainingSession) => {
   const [startHour, startMinute] = session.startTime.split(':').map(Number)
   const [endHour, endMinute] = session.endTime.split(':').map(Number)
 
-  return Math.max(
-    0,
-    endHour * 60 + endMinute - (startHour * 60 + startMinute)
-  )
+  if (
+    [startHour, startMinute, endHour, endMinute].some(n => Number.isNaN(n))
+  ) {
+    return 0
+  }
+
+  return Math.max(0, endHour * 60 + endMinute - (startHour * 60 + startMinute))
 }
 
-const SessionsTab = ({ data }: SessionsTabProps) => {
-  const [sessions, setSessions] = useState<TrainingSession[]>(initialSessions)
+const SessionsTab = ({
+                       data,
+                       busy = false,
+                       onSaveSession,
+                       onDeleteSession
+                     }: SessionsTabProps) => {
+  const [sessions, setSessions] = useState<TrainingSession[]>(
+    data.sessions ?? []
+  )
+
+  useEffect(() => {
+    setSessions(data.sessions ?? [])
+  }, [data.sessions])
+
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyForm)
@@ -223,10 +167,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
 
   const totalDuration = useMemo(
     () =>
-      sessions.reduce(
-        (total, session) => total + getTotalMinutes(session),
-        0
-      ),
+      sessions.reduce((total, session) => total + getTotalMinutes(session), 0),
     [sessions]
   )
 
@@ -249,8 +190,8 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
         return matchesSearch && matchesStatus
       })
       .sort((a, b) =>
-        `${a.date} ${a.startTime}`.localeCompare(
-          `${b.date} ${b.startTime}`
+        `${getDateKey(a.date)} ${a.startTime}`.localeCompare(
+          `${getDateKey(b.date)} ${b.startTime}`
         )
       )
 
@@ -277,7 +218,21 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
 
   const openCreateDialog = () => {
     setEditingId(null)
-    setForm({ ...emptyForm })
+    setForm({
+      ...emptyForm,
+      date:
+        data.schedule?.startDate?.slice(0, 10) ||
+        new Date().toISOString().slice(0, 10),
+      location:
+        data.schedule?.venue &&
+        data.schedule.venue !== 'Belum ditentukan'
+          ? data.schedule.venue
+          : '',
+      instructor:
+        data.speakers?.find(s => s.isLead)?.name ??
+        data.speakers?.[0]?.name ??
+        ''
+    })
     setFormError('')
     setDialogOpen(true)
   }
@@ -287,7 +242,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
     setForm({
       title: session.title,
       description: session.description,
-      date: session.date,
+      date: session.date?.slice(0, 10) || '',
       startTime: session.startTime,
       endTime: session.endTime,
       location: session.location,
@@ -311,16 +266,9 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
     setForm(current => ({ ...current, [field]: value }))
   }
 
-  const handleSubmit = () => {
-    if (
-      !form.title.trim() ||
-      !form.date ||
-      !form.startTime ||
-      !form.endTime
-    ) {
-      setFormError(
-        'Judul, tanggal, jam mulai, dan jam selesai wajib diisi.'
-      )
+  const handleSubmit = async () => {
+    if (!form.title.trim() || !form.date || !form.startTime || !form.endTime) {
+      setFormError('Judul, tanggal, jam mulai, dan jam selesai wajib diisi.')
       return
     }
 
@@ -337,33 +285,48 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
       location: form.location.trim()
     }
 
-    if (editingId) {
-      setSessions(current =>
-        current.map(session =>
-          session.id === editingId
-            ? { ...session, ...normalizedForm }
-            : session
+    try {
+      await onSaveSession?.({
+        editingId,
+        session: normalizedForm
+      })
+
+      if (editingId) {
+        setSessions(current =>
+          current.map(session =>
+            session.id === editingId
+              ? { ...session, ...normalizedForm }
+              : session
+          )
         )
-      )
-    } else {
-      const newSession: TrainingSession = {
-        id: `SES-${String(Date.now()).slice(-6)}`,
-        ...normalizedForm
+      } else {
+        const newSession: TrainingSession = {
+          id: `SES-${String(Date.now()).slice(-6)}`,
+          ...normalizedForm
+        }
+
+        setSessions(current => [...current, newSession])
       }
 
-      setSessions(current => [...current, newSession])
+      closeDialog()
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Gagal menyimpan sesi pelatihan.'
+      )
     }
-
-    closeDialog()
   }
 
-  const handleDelete = (id: string) => {
-    const confirmed = window.confirm(
-      'Yakin ingin menghapus sesi pelatihan ini?'
-    )
+  const handleDelete = async (id: string) => {
+    const confirmed = window.confirm('Yakin ingin menghapus sesi pelatihan ini?')
+    if (!confirmed) return
 
-    if (confirmed) {
-      setSessions(current => current.filter(session => session.id !== id))
+    const previous = sessions
+    setSessions(current => current.filter(session => session.id !== id))
+
+    try {
+      await onDeleteSession?.(id)
+    } catch {
+      setSessions(previous)
     }
   }
 
@@ -414,17 +377,14 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
             Jadwal & Sesi
           </Typography>
 
-          <Typography
-            variant='body2'
-            color='text.secondary'
-            className='mt-1'
-          >
+          <Typography variant='body2' color='text.secondary' className='mt-1'>
             Kelola agenda, waktu, lokasi, dan instruktur pelatihan.
           </Typography>
         </Box>
 
         <Button
           variant='contained'
+          disabled={busy}
           onClick={openCreateDialog}
           startIcon={<i className='tabler-plus' />}
           className='shrink-0'
@@ -494,10 +454,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                   PROGRAM PELATIHAN
                 </Typography>
 
-                <Typography
-                  variant='h6'
-                  className='break-words font-semibold'
-                >
+                <Typography variant='h6' className='break-words font-semibold'>
                   {data.title || 'Program pelatihan'}
                 </Typography>
 
@@ -521,11 +478,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                   <Box className='flex items-center gap-2'>
                     <i className='tabler-map-pin text-base text-textSecondary' />
                     <Typography variant='body2' color='text.secondary'>
-                      {data.schedule?.format === 'online'
-                        ? 'Online'
-                        : data.schedule?.format === 'hybrid'
-                          ? 'Hybrid'
-                          : 'Tatap muka'}
+                      {data.formatLabel}
                     </Typography>
                   </Box>
                 </Box>
@@ -576,11 +529,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                 Agenda pelatihan
               </Typography>
 
-              <Typography
-                variant='body2'
-                color='text.secondary'
-                className='mt-1'
-              >
+              <Typography variant='body2' color='text.secondary' className='mt-1'>
                 Susunan kegiatan berdasarkan tanggal dan waktu pelaksanaan.
               </Typography>
             </Box>
@@ -646,27 +595,28 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
           {groupedSessions.length > 0 ? (
             <Box className='flex flex-col gap-7'>
               {groupedSessions.map((group, groupIndex) => {
-                const date = group.date === 'undated'
-                  ? null
-                  : new Date(`${group.date}T00:00:00`)
+                const date =
+                  group.date === 'undated'
+                    ? null
+                    : new Date(`${group.date}T00:00:00`)
 
                 const weekday = date
                   ? new Intl.DateTimeFormat('id-ID', {
-                      weekday: 'long'
-                    }).format(date)
+                    weekday: 'long'
+                  }).format(date)
                   : 'Tanggal belum ditentukan'
 
                 const dayNumber = date
                   ? new Intl.DateTimeFormat('id-ID', {
-                      day: '2-digit'
-                    }).format(date)
+                    day: '2-digit'
+                  }).format(date)
                   : '—'
 
                 const monthYear = date
                   ? new Intl.DateTimeFormat('id-ID', {
-                      month: 'short',
-                      year: 'numeric'
-                    }).format(date)
+                    month: 'short',
+                    year: 'numeric'
+                  }).format(date)
                   : ''
 
                 const dayDuration = group.items.reduce(
@@ -692,8 +642,8 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                         >
                           {date
                             ? new Intl.DateTimeFormat('id-ID', {
-                                month: 'short'
-                              }).format(date)
+                              month: 'short'
+                            }).format(date)
                             : '—'}
                         </Typography>
                       </Box>
@@ -876,13 +826,15 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                                   color='text.secondary'
                                   className='lg:hidden'
                                 >
-                                  Sesi {String(sessionIndex + 1).padStart(2, '0')}
+                                  Sesi{' '}
+                                  {String(sessionIndex + 1).padStart(2, '0')}
                                 </Typography>
 
                                 <Box className='flex items-center gap-1'>
                                   <Tooltip title='Edit sesi'>
                                     <IconButton
                                       size='small'
+                                      disabled={busy}
                                       aria-label={`Edit ${session.title}`}
                                       onClick={() => openEditDialog(session)}
                                     >
@@ -894,6 +846,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                                     <IconButton
                                       size='small'
                                       color='error'
+                                      disabled={busy}
                                       aria-label={`Hapus ${session.title}`}
                                       onClick={() => handleDelete(session.id)}
                                     >
@@ -952,6 +905,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                 <Button
                   size='small'
                   variant='contained'
+                  disabled={busy}
                   onClick={openCreateDialog}
                   startIcon={<i className='tabler-plus' />}
                 >
@@ -964,12 +918,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
       </Card>
 
       {/* Create / edit dialog */}
-      <Dialog
-        open={dialogOpen}
-        onClose={closeDialog}
-        fullWidth
-        maxWidth='sm'
-      >
+      <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth='sm'>
         <DialogTitle className='flex items-start gap-3 pb-2'>
           <Avatar
             variant='rounded'
@@ -977,8 +926,8 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
           >
             <i
               className={`${
-  editingId ? 'tabler-edit' : 'tabler-calendar-plus'
-} text-xl`}
+                editingId ? 'tabler-edit' : 'tabler-calendar-plus'
+              } text-xl`}
             />
           </Avatar>
 
@@ -1019,9 +968,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
               label='Deskripsi sesi'
               placeholder='Jelaskan materi atau kegiatan yang akan dilakukan...'
               value={form.description}
-              onChange={event =>
-                updateField('description', event.target.value)
-              }
+              onChange={event => updateField('description', event.target.value)}
               fullWidth
               multiline
               rows={3}
@@ -1052,9 +999,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                 label='Jam mulai'
                 type='time'
                 value={form.startTime}
-                onChange={event =>
-                  updateField('startTime', event.target.value)
-                }
+                onChange={event => updateField('startTime', event.target.value)}
                 required
                 fullWidth
                 slotProps={{ inputLabel: { shrink: true } }}
@@ -1064,9 +1009,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
                 label='Jam selesai'
                 type='time'
                 value={form.endTime}
-                onChange={event =>
-                  updateField('endTime', event.target.value)
-                }
+                onChange={event => updateField('endTime', event.target.value)}
                 required
                 fullWidth
                 slotProps={{ inputLabel: { shrink: true } }}
@@ -1083,23 +1026,36 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
               Detail pelaksanaan
             </Typography>
 
-            <TextField
-              label='Instruktur'
-              placeholder='Nama instruktur'
+            <Autocomplete
+              freeSolo
+              options={(data.speakers ?? []).map(s => s.name)}
               value={form.instructor}
-              onChange={event =>
-                updateField('instructor', event.target.value)
+              onInputChange={(_, newValue) =>
+                updateField('instructor', newValue ?? '')
               }
-              fullWidth
+              onChange={(_, newValue) =>
+                updateField('instructor', typeof newValue === 'string' ? newValue : '')
+              }
+              renderInput={params => (
+                <TextField
+                  {...params}
+                  label='Instruktur sesi'
+                  placeholder='Pilih dari instruktur pelatihan atau ketik nama'
+                  helperText={
+                    data.speakers?.length
+                      ? 'Terhubung dengan daftar instruktur pelatihan.'
+                      : 'Tambahkan instruktur pada tab Instruktur terlebih dahulu.'
+                  }
+                  fullWidth
+                />
+              )}
             />
 
             <TextField
               label='Lokasi / ruang / tautan'
               placeholder='Contoh: Ruang Pelatihan Utama'
               value={form.location}
-              onChange={event =>
-                updateField('location', event.target.value)
-              }
+              onChange={event => updateField('location', event.target.value)}
               fullWidth
             />
 
@@ -1144,6 +1100,7 @@ const SessionsTab = ({ data }: SessionsTabProps) => {
 
           <Button
             variant='contained'
+            disabled={busy}
             onClick={handleSubmit}
             startIcon={
               <i className={editingId ? 'tabler-device-floppy' : 'tabler-plus'} />

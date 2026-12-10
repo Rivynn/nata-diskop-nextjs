@@ -1,53 +1,64 @@
+'use client'
+
 // MUI Imports
 import Grid from '@mui/material/Grid2'
 
 // Type Imports
 import type { UserDataType } from '@components/card-statistics/HorizontalWithSubtitle'
+import type { UserStatsSummary } from '@/services/user-management.service'
 
 // Component Imports
 import HorizontalWithSubtitle from '@components/card-statistics/HorizontalWithSubtitle'
 
-// Vars
-const data: UserDataType[] = [
-  {
-    title: 'Total Pengguna',
-    stats: '1,284',
-    avatarIcon: 'tabler-users',
-    avatarColor: 'primary',
-    trend: 'positive',
-    trendNumber: '12.5%',
-    subtitle: 'Seluruh akun terdaftar'
-  },
-  {
-    title: 'Pengguna Aktif',
-    stats: '1,176',
-    avatarIcon: 'tabler-user-check',
-    avatarColor: 'success',
-    trend: 'positive',
-    trendNumber: '8.4%',
-    subtitle: 'Akun aktif saat ini'
-  },
-  {
-    title: 'Menunggu Verifikasi',
-    stats: '18',
-    avatarIcon: 'tabler-user-search',
-    avatarColor: 'warning',
-    trend: 'negative',
-    trendNumber: '4.2%',
-    subtitle: 'Perlu ditindaklanjuti'
-  },
-  {
-    title: 'Pengguna Baru',
-    stats: '94',
-    avatarIcon: 'tabler-user-plus',
-    avatarColor: 'info',
-    trend: 'positive',
-    trendNumber: '16.8%',
-    subtitle: 'Bulan ini'
-  }
-]
+type Props = {
+  stats?: UserStatsSummary
+}
 
-const UserListCards = () => {
+const UserListCards = ({ stats }: Props) => {
+  const total = stats?.totalUsers ?? 0
+  const active = stats?.activeUsers ?? 0
+  const pending = stats?.pendingUsers ?? 0
+  const newThisMonth = stats?.newUsersThisMonth ?? 0
+
+  const data: UserDataType[] = [
+    {
+      title: 'Total Pengguna',
+      stats: total.toLocaleString('id-ID'),
+      avatarIcon: 'tabler-users',
+      avatarColor: 'primary',
+      trend: stats?.totalTrend?.startsWith('-') ? 'negative' : 'positive',
+      trendNumber: stats?.totalTrend ?? '0%',
+      subtitle: 'Seluruh akun terdaftar'
+    },
+    {
+      title: 'Pengguna Aktif',
+      stats: active.toLocaleString('id-ID'),
+      avatarIcon: 'tabler-user-check',
+      avatarColor: 'success',
+      trend: 'positive',
+      trendNumber: stats?.activeTrend ?? '0%',
+      subtitle: 'Akun aktif saat ini'
+    },
+    {
+      title: 'Menunggu Verifikasi',
+      stats: pending.toLocaleString('id-ID'),
+      avatarIcon: 'tabler-user-search',
+      avatarColor: 'warning',
+      trend: pending > 0 ? 'negative' : 'positive',
+      trendNumber: stats?.pendingTrend ?? '0%',
+      subtitle: 'Perlu ditindaklanjuti'
+    },
+    {
+      title: 'Pengguna Baru',
+      stats: newThisMonth.toLocaleString('id-ID'),
+      avatarIcon: 'tabler-user-plus',
+      avatarColor: 'info',
+      trend: stats?.newTrend?.startsWith('-') ? 'negative' : 'positive',
+      trendNumber: stats?.newTrend ?? '0%',
+      subtitle: 'Bulan ini'
+    }
+  ]
+
   return (
     <Grid container spacing={6}>
       {data.map((item, i) => (

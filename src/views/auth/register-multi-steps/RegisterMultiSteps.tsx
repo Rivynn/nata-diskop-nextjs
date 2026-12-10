@@ -1,10 +1,11 @@
 'use client'
 
 // React Imports
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 // Next Imports
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 // MUI Imports
 import useMediaQuery from '@mui/material/useMediaQuery'
@@ -13,6 +14,7 @@ import Stepper from '@mui/material/Stepper'
 import MuiStep from '@mui/material/Step'
 import StepLabel from '@mui/material/StepLabel'
 import Typography from '@mui/material/Typography'
+import Alert from '@mui/material/Alert'
 import type { StepProps } from '@mui/material/Step'
 
 // Third-party Imports
@@ -37,6 +39,10 @@ import StepPurpose from './StepPurpose'
 // Hook Imports
 import { useImageVariant } from '@core/hooks/useImageVariant'
 import { useSettings } from '@core/hooks/useSettings'
+import {
+  useParticipantRegister,
+  type RegisterFieldErrors
+} from '@/hooks/useParticipantRegister'
 
 // Style Imports
 import styles from './styles.module.css'
@@ -75,6 +81,37 @@ const steps = [
     subtitle: 'Minat & tujuan'
   }
 ]
+
+const FIELD_STEP_MAP: Record<keyof RegisterFieldErrors, number> = {
+  username: 0,
+  email: 0,
+  phone: 0,
+  password: 0,
+  confirmPassword: 0,
+  nik: 1,
+  fullName: 1,
+  birthPlace: 1,
+  birthDate: 1,
+  gender: 1,
+  provinceCode: 2,
+  regencyCode: 2,
+  districtCode: 2,
+  villageCode: 2,
+  fullAddress: 2,
+  postalCode: 2,
+  education: 2,
+  institution: 2,
+  major: 2,
+  graduationYear: 2,
+  employmentStatus: 2,
+  companyName: 2,
+  position: 2,
+  businessName: 2,
+  businessField: 2,
+  interest: 3,
+  purpose: 3,
+  motivation: 3
+}
 
 // Styled Step
 const Step = styled(MuiStep)<StepProps>(({ theme }) => ({
@@ -124,108 +161,24 @@ const Step = styled(MuiStep)<StepProps>(({ theme }) => ({
   }
 }))
 
-// Step Content
-const getStepContent = (
-  step: number,
-  formData: RegisterFormData,
-  updateForm: <T extends keyof RegisterFormData>(
-    section: T,
-    data: Partial<RegisterFormData[T]>
-  ) => void,
-  handleNext: () => void,
-  handlePrev: () => void,
-  animationKey: number,
-  direction: 'next' | 'prev'
-) => {
-  let content = null
+const RegisterMultiSteps = ({ mode }: { mode: SystemMode }) => {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const rawCallbackUrl = searchParams.get('callbackUrl') ?? ''
+  const callbackUrl =
+    rawCallbackUrl.startsWith('/') && !rawCallbackUrl.startsWith('//') ? rawCallbackUrl : ''
+  const loginHref = callbackUrl
+    ? `/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+    : '/auth/login'
 
-  switch (step) {
-    case 0:
-      content = (
-        <StepAccountDetails
-          value={formData.account}
-          onChange={data => updateForm('account', data)}
-          handleNext={handleNext}
-        />
-      )
-      break
-
-    case 1:
-      content = (
-        <StepPersonalInfo
-          value={formData.personal}
-          onChange={data => updateForm('personal', data)}
-          handleNext={handleNext}
-          handlePrev={handlePrev}
-        />
-      )
-      break
-
-    case 2:
-      content = (
-        <StepProfile
-          value={formData.profile}
-          onChange={data => updateForm('profile', data)}
-          handleNext={handleNext}
-          handlePrev={handlePrev}
-        />
-      )
-      break
-
-    case 3:
-      content = (
-        <StepPurpose
-          value={formData.purpose}
-          onChange={data => updateForm('purpose', data)}
-          handlePrev={handlePrev}
-        />
-      )
-      break
-
-    default:
-      content = null
-  }
-
-  return (
-    <div
-      key={animationKey}
-      className={classnames(
-        styles.stepContent,
-        direction === 'next'
-          ? styles.stepNext
-          : styles.stepPrev
-      )}
-    >
-      {content}
-    </div>
-  )
-}
-
-const RegisterMultiSteps = ({
-                              mode
-                            }: {
-  mode: SystemMode
-}) => {
   // =========================================================
   // States
   // =========================================================
 
   const [activeStep, setActiveStep] = useState(0)
-
-  const [direction, setDirection] =
-    useState<'next' | 'prev'>('next')
-
+  const [direction, setDirection] = useState<'next' | 'prev'>('next')
   const [animationKey, setAnimationKey] = useState(0)
 
-  /**
-   * Semua data registrasi disimpan di parent.
-   *
-   * Dengan cara ini:
-   * - pindah step tidak menghapus data
-   * - kembali ke step sebelumnya tetap mempertahankan input
-   * - setiap Step menjadi controlled component
-   * - data siap dikirim saat registrasi selesai
-   */
   const [formData, setFormData] = useState<RegisterFormData>({
     account: {
       username: '',
@@ -272,18 +225,82 @@ const RegisterMultiSteps = ({
   })
 
   // =========================================================
-  // Update Form
+  // Registration Hook & Field Errors
   // =========================================================
 
-  const updateForm = <T extends keyof RegisterFormData>(
-    section: T,
-    data: Partial<RegisterFormData[T]>
-  ) => {
+  const {
+    usernameStatus,
+    usernameMessage,
+    checkUsername,
+    resetUsernameCheck,
+    submitRegistration,
+    isSubmitting,
+    submitError,
+    submitSuccess,
+    fieldErrors,
+    clearSubmitFeedback
+  } = useParticipantRegister()
+
+  const [clearedFields, setClearedFields] = useState<
+    Partial<Record<keyof RegisterFieldErrors, true>>
+  >({})
+
+  const mergedFieldErrors: RegisterFieldErrors = Object.fromEntries(
+    Object.entries(fieldErrors ?? {}).filter(
+      ([key]) => !clearedFields[key as keyof RegisterFieldErrors]
+    )
+  ) as RegisterFieldErrors
+
+  const clearFieldError = (field: keyof RegisterFieldErrors) => {
+    setClearedFields(prev => {
+      if (prev[field]) return prev
+
+      return {
+        ...prev,
+        [field]: true
+      }
+    })
+  }
+
+  // =========================================================
+  // Update Form Handlers per Section
+  // =========================================================
+
+  const handleAccountChange = (data: Partial<RegisterFormData['account']>) => {
     setFormData(prev => ({
       ...prev,
+      account: {
+        ...prev.account,
+        ...data
+      }
+    }))
+  }
 
-      [section]: {
-        ...prev[section],
+  const handlePersonalChange = (data: Partial<RegisterFormData['personal']>) => {
+    setFormData(prev => ({
+      ...prev,
+      personal: {
+        ...prev.personal,
+        ...data
+      }
+    }))
+  }
+
+  const handleProfileChange = (data: Partial<RegisterFormData['profile']>) => {
+    setFormData(prev => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        ...data
+      }
+    }))
+  }
+
+  const handlePurposeChange = (data: Partial<RegisterFormData['purpose']>) => {
+    setFormData(prev => ({
+      ...prev,
+      purpose: {
+        ...prev.purpose,
         ...data
       }
     }))
@@ -293,11 +310,8 @@ const RegisterMultiSteps = ({
   // Images
   // =========================================================
 
-  const darkImg =
-    '/images/pages/auth-reg-multi-mask-dark.png'
-
-  const lightImg =
-    '/images/pages/auth-reg-multi-mask-light.png'
+  const darkImg = '/images/pages/auth-reg-multi-mask-dark.png'
+  const lightImg = '/images/pages/auth-reg-multi-mask-light.png'
 
   // =========================================================
   // Hooks
@@ -305,32 +319,36 @@ const RegisterMultiSteps = ({
 
   const { settings } = useSettings()
   const theme = useTheme()
-
-  const isSmallScreen = useMediaQuery(
-    theme.breakpoints.down('md')
-  )
-
-  const authBackground = useImageVariant(
-    mode,
-    lightImg,
-    darkImg
-  )
+  const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'))
+  const authBackground = useImageVariant(mode, lightImg, darkImg)
 
   // =========================================================
-  // Handle Stepper
+  // Handle Stepper & Submit
   // =========================================================
+
+  const goToStep = (targetStep: number) => {
+    if (
+      targetStep === activeStep ||
+      targetStep < 0 ||
+      targetStep >= steps.length
+    ) {
+      return
+    }
+
+    setDirection(targetStep < activeStep ? 'prev' : 'next')
+
+    requestAnimationFrame(() => {
+      setActiveStep(targetStep)
+      setAnimationKey(prev => prev + 1)
+    })
+  }
 
   const handleNext = () => {
     if (activeStep >= steps.length - 1) {
       return
     }
 
-    setDirection('next')
-
-    requestAnimationFrame(() => {
-      setActiveStep(prev => prev + 1)
-      setAnimationKey(prev => prev + 1)
-    })
+    goToStep(activeStep + 1)
   }
 
   const handlePrev = () => {
@@ -338,20 +356,124 @@ const RegisterMultiSteps = ({
       return
     }
 
-    setDirection('prev')
+    goToStep(activeStep - 1)
+  }
 
-    requestAnimationFrame(() => {
-      setActiveStep(prev => prev - 1)
-      setAnimationKey(prev => prev + 1)
-    })
+  const handleSubmitRegistration = async () => {
+    setClearedFields({})
+    const result = await submitRegistration(formData)
+
+    if (!result.ok) {
+      const errorKeys = result.fieldErrors
+        ? (Object.keys(result.fieldErrors) as (keyof RegisterFieldErrors)[])
+        : []
+
+      const firstErrorField = errorKeys[0]
+
+      if (firstErrorField && firstErrorField in FIELD_STEP_MAP) {
+        goToStep(FIELD_STEP_MAP[firstErrorField])
+      }
+
+      return
+    }
+
+    const target = callbackUrl
+      ? `/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+      : result.redirectTo || '/auth/login'
+
+    window.setTimeout(() => {
+      router.push(target)
+      router.refresh()
+    }, 900)
   }
 
   // =========================================================
   // Progress
   // =========================================================
 
-  const progress =
-    ((activeStep + 1) / steps.length) * 100
+  const progress = ((activeStep + 1) / steps.length) * 100
+
+  // =========================================================
+  // Step Content Renderer
+  // =========================================================
+
+  const renderStepContent = () => {
+    let stepComponent: ReactNode = null
+
+    switch (activeStep) {
+      case 0:
+        stepComponent = (
+          <StepAccountDetails
+            value={formData.account}
+            onChange={handleAccountChange}
+            handleNext={handleNext}
+            usernameStatus={usernameStatus}
+            usernameMessage={usernameMessage}
+            checkUsername={checkUsername}
+            resetUsernameCheck={resetUsernameCheck}
+            externalErrors={mergedFieldErrors}
+            clearExternalError={clearFieldError}
+          />
+        )
+        break
+
+      case 1:
+        stepComponent = (
+          <StepPersonalInfo
+            value={formData.personal}
+            onChange={handlePersonalChange}
+            handleNext={handleNext}
+            handlePrev={handlePrev}
+            externalErrors={mergedFieldErrors}
+            clearExternalError={clearFieldError}
+          />
+        )
+        break
+
+      case 2:
+        // @ts-ignore
+        stepComponent = (
+          <StepProfile
+            value={formData.profile}
+            onChange={handleProfileChange}
+            handleNext={handleNext}
+            handlePrev={handlePrev}
+            externalErrors={mergedFieldErrors}
+            clearExternalError={clearFieldError}
+          />
+        )
+        break
+
+      case 3:
+        stepComponent = (
+          <StepPurpose
+            value={formData.purpose}
+            onChange={handlePurposeChange}
+            handlePrev={handlePrev}
+            onSubmit={handleSubmitRegistration}
+            isSubmitting={isSubmitting}
+            externalErrors={mergedFieldErrors}
+            clearExternalError={clearFieldError}
+          />
+        )
+        break
+
+      default:
+        stepComponent = null
+    }
+
+    return (
+      <div
+        key={animationKey}
+        className={classnames(
+          styles.stepContent,
+          direction === 'next' ? styles.stepNext : styles.stepPrev
+        )}
+      >
+        {stepComponent}
+      </div>
+    )
+  }
 
   // =========================================================
   // Render
@@ -368,61 +490,42 @@ const RegisterMultiSteps = ({
           ===================================================== */}
 
       <div
-        className={classnames(
-          styles.illustrationPanel,
-          {
-            'border-ie':
-              settings.skin === 'bordered'
-          }
-        )}
+        className={classnames(styles.illustrationPanel, {
+          'border-ie': settings.skin === 'bordered'
+        })}
       >
         <div className={styles.illustrationGrid} />
 
         <div className={styles.illustrationContent}>
           <div className={styles.eyebrow}>
             <span className={styles.eyebrowDot} />
-
-            <span>
-              PENDAFTARAN PESERTA DISKOP
-            </span>
+            <span>PENDAFTARAN PESERTA DISKOP</span>
           </div>
 
-          <Typography
-            component='h1'
-            className={styles.heroTitle}
-          >
+          <Typography component='h1' className={styles.heroTitle}>
             Tingkatkan kompetensi.
             <br />
             <span>Bangun masa depan.</span>
           </Typography>
 
-          <Typography
-            className={styles.heroDescription}
-          >
-            Lengkapi data Anda untuk menjadi peserta
-            DISKOP dan akses berbagai program
-            pelatihan yang tersedia.
+          <Typography className={styles.heroDescription}>
+            Lengkapi data Anda untuk menjadi peserta DISKOP dan akses berbagai
+            program pelatihan yang tersedia.
           </Typography>
 
           {/* Progress */}
           <div className={styles.progressWrapper}>
             <div className={styles.progressHeader}>
               <span>
-                Langkah {activeStep + 1} dari{' '}
-                {steps.length}
+                Langkah {activeStep + 1} dari {steps.length}
               </span>
-
-              <span>
-                {Math.round(progress)}%
-              </span>
+              <span>{Math.round(progress)}%</span>
             </div>
 
             <div className={styles.progressTrack}>
               <div
                 className={styles.progressBar}
-                style={{
-                  width: `${progress}%`
-                }}
+                style={{ width: `${progress}%` }}
               />
             </div>
           </div>
@@ -433,13 +536,9 @@ const RegisterMultiSteps = ({
           <MaskImg
             alt=''
             src={authBackground}
-            className={classnames(
-              styles.mask,
-              {
-                'scale-x-[-1]':
-                  theme.direction === 'rtl'
-              }
-            )}
+            className={classnames(styles.mask, {
+              'scale-x-[-1]': theme.direction === 'rtl'
+            })}
           />
         )}
       </div>
@@ -463,28 +562,34 @@ const RegisterMultiSteps = ({
         <div className={styles.formContainer}>
           {/* Mobile Heading */}
           <div className={styles.mobileHeading}>
-            <Typography
-              component='div'
-              className={styles.mobileEyebrow}
-            >
+            <Typography component='div' className={styles.mobileEyebrow}>
               PENDAFTARAN PESERTA
             </Typography>
 
-            <Typography
-              component='h1'
-              className={styles.mobileTitle}
-            >
+            <Typography component='h1' className={styles.mobileTitle}>
               Daftar sebagai Peserta DISKOP
             </Typography>
           </div>
+
+          {/* Submit Feedback Alert */}
+          {(submitError || submitSuccess) && (
+            <div className='mb-5'>
+              {submitError && (
+                <Alert severity='error' onClose={clearSubmitFeedback}>
+                  {submitError}
+                </Alert>
+              )}
+              {submitSuccess && (
+                <Alert severity='success'>{submitSuccess}</Alert>
+              )}
+            </div>
+          )}
 
           {/* =================================================
               Stepper
               ================================================= */}
 
-          <StepperWrapper
-            className={styles.stepperWrapper}
-          >
+          <StepperWrapper className={styles.stepperWrapper}>
             <Stepper
               activeStep={activeStep}
               connector={
@@ -499,51 +604,32 @@ const RegisterMultiSteps = ({
               className={styles.stepper}
             >
               {steps.map((step, index) => {
-                const isActive =
-                  activeStep === index
-
-                const isCompleted =
-                  activeStep > index
+                const isActive = activeStep === index
+                const isCompleted = activeStep > index
 
                 return (
                   <Step
                     key={step.title}
                     className={classnames({
-                      [styles.activeStep]:
-                      isActive,
-
-                      [styles.completedStep]:
-                      isCompleted
+                      [styles.activeStep]: isActive,
+                      [styles.completedStep]: isCompleted
                     })}
                   >
                     <StepLabel>
                       <div className='step-label'>
                         <CustomAvatar
                           variant='rounded'
-                          skin={
-                            isActive
-                              ? 'filled'
-                              : 'light'
-                          }
-                          {...((isActive ||
-                            isCompleted) && {
+                          skin={isActive ? 'filled' : 'light'}
+                          {...((isActive || isCompleted) && {
                             color: 'primary'
                           })}
-                          {...(isActive && {
-                            className:
-                              'shadow-primarySm'
-                          })}
+                          {...(isActive && { className: 'shadow-primarySm' })}
                           size={38}
                         >
                           {isCompleted ? (
                             <i className='tabler-check text-[20px]' />
                           ) : (
-                            <i
-                              className={classnames(
-                                step.icon,
-                                'text-[21px]'
-                              )}
-                            />
+                            <i className={classnames(step.icon, 'text-[21px]')} />
                           )}
                         </CustomAvatar>
 
@@ -570,15 +656,7 @@ const RegisterMultiSteps = ({
                 Step Content
                 ================================================= */}
 
-            {getStepContent(
-              activeStep,
-              formData,
-              updateForm,
-              handleNext,
-              handlePrev,
-              animationKey,
-              direction
-            )}
+            {renderStepContent()}
           </StepperWrapper>
         </div>
 
@@ -587,25 +665,15 @@ const RegisterMultiSteps = ({
             ===================================================== */}
 
         <div className={styles.footer}>
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
+          <Typography variant='body2' color='text.secondary'>
             Sudah memiliki akun?{' '}
-            <Link
-              href='/auth/login'
-              className={styles.loginLink}
-            >
+            <Link href={loginHref} className={styles.loginLink}>
               Masuk
             </Link>
           </Typography>
 
-          <Typography
-            variant='caption'
-            color='text.disabled'
-          >
-            © {new Date().getFullYear()} DISKOP ·
-            Pemerintah Kota Banjarbaru
+          <Typography variant='caption' color='text.disabled'>
+            © {new Date().getFullYear()} DISKOP · Pemerintah Kota Banjarbaru
           </Typography>
         </div>
       </div>

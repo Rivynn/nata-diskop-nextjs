@@ -1,4 +1,7 @@
-// MUI Imports
+'use client'
+
+import Link from 'next/link'
+
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
@@ -6,32 +9,73 @@ import Divider from '@mui/material/Divider'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 
-// Type Imports
-import type { InstructorCardType } from '../types'
-
-// Component Imports
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
 
 type Props = {
-  instructorData?: InstructorCardType
+  instructorId: string
+  detailsState: UseInstructorDetailsReturn
 }
 
-const InstructorEngagement = ({
-                                instructorData
-                              }: Props) => {
+const formatEngagementType = (type?: string) => {
+  switch (type) {
+    case 'contract':
+      return { label: 'Kontrak', color: 'warning' as const }
+    case 'unattached':
+      return { label: 'Tidak Terikat', color: 'secondary' as const }
+    default:
+      return { label: 'Pegawai Tetap', color: 'primary' as const }
+  }
+}
+
+const formatEngagementStatus = (status?: string) => {
+  switch (status) {
+    case 'inactive':
+      return { label: 'Tidak Aktif', color: 'warning' as const }
+    case 'ended':
+      return { label: 'Berakhir', color: 'error' as const }
+    default:
+      return { label: 'Aktif', color: 'success' as const }
+  }
+}
+
+const formatDateShort = (iso?: string | null) => {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  })
+}
+
+const InstructorEngagement = ({ instructorId, detailsState }: Props) => {
+  const { detail } = detailsState
+  const engagement = detail?.engagement
+
+  const typeCfg = formatEngagementType(engagement?.type)
+  const statusCfg = formatEngagementStatus(engagement?.status)
+
+  const startLabel = formatDateShort(engagement?.startDate)
+  const endLabel = formatDateShort(engagement?.endDate)
+  const periodText =
+    startLabel && endLabel
+      ? `${startLabel} — ${endLabel}`
+      : startLabel
+        ? `Mulai ${startLabel}`
+        : '-'
+
+  const org = engagement?.organization
+
   return (
     <Card>
       <CardContent className='flex flex-col gap-6'>
         {/* Header */}
         <div className='flex items-start justify-between gap-4'>
           <div className='flex flex-col gap-1'>
-            <Typography variant='h5'>
-              Keterikatan
-            </Typography>
-
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
+            <Typography variant='h5'>Keterikatan</Typography>
+            <Typography variant='body2' color='text.secondary'>
               Informasi hubungan kerja dan keterikatan pelatih.
             </Typography>
           </div>
@@ -46,61 +90,33 @@ const InstructorEngagement = ({
         {/* Employment */}
         <div className='flex flex-col gap-3'>
           <div className='flex items-center justify-between gap-3'>
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
+            <Typography variant='body2' color='text.secondary'>
               Jenis Keterikatan
             </Typography>
-
-            <Chip
-              label='Kontrak'
-              size='small'
-              variant='tonal'
-              color='warning'
-            />
+            <Chip label={typeCfg.label} size='small' variant='tonal' color={typeCfg.color} />
           </div>
 
           <div className='flex items-center justify-between gap-3'>
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
+            <Typography variant='body2' color='text.secondary'>
               Periode
             </Typography>
-
-            <Typography
-              variant='body2'
-              className='font-medium'
-            >
-              01 Jan 2026 — 31 Des 2026
+            <Typography variant='body2' className='font-medium'>
+              {periodText}
             </Typography>
           </div>
 
           <div className='flex items-center justify-between gap-3'>
-            <Typography
-              variant='body2'
-              color='text.secondary'
-            >
+            <Typography variant='body2' color='text.secondary'>
               Status
             </Typography>
-
-            <Chip
-              label='Aktif'
-              size='small'
-              variant='tonal'
-              color='success'
-            />
+            <Chip label={statusCfg.label} size='small' variant='tonal' color={statusCfg.color} />
           </div>
         </div>
 
         {/* Partner */}
         <div className='flex flex-col gap-3'>
-          <Typography
-            variant='body2'
-            className='font-medium'
-          >
-            Keterikatan Mitra
+          <Typography variant='body2' className='font-medium'>
+            Keterikatan Mitra / Instansi
           </Typography>
 
           <div className='rounded-lg border border-divider p-4'>
@@ -110,18 +126,14 @@ const InstructorEngagement = ({
               </div>
 
               <div className='flex flex-col gap-1 min-is-0'>
-                <Typography
-                  variant='body2'
-                  className='font-medium'
-                >
-                  Tidak ada mitra
+                <Typography variant='body2' className='font-medium'>
+                  {org?.name || 'Tidak ada mitra / instansi'}
                 </Typography>
 
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  Pelatih belum memiliki keterikatan dengan mitra.
+                <Typography variant='caption' color='text.secondary'>
+                  {org
+                    ? `${org.type}${org.city && org.city !== '-' ? ` · ${org.city}` : ''}`
+                    : 'Pelatih belum memiliki keterikatan dengan mitra atau instansi.'}
                 </Typography>
               </div>
             </div>
@@ -130,6 +142,8 @@ const InstructorEngagement = ({
 
         {/* Action */}
         <Button
+          component={Link}
+          href={`/admin/instructors/${encodeURIComponent(instructorId)}/edit`}
           variant='tonal'
           color='primary'
           startIcon={<i className='tabler-settings' />}

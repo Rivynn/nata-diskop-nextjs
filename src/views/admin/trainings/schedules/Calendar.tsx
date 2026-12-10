@@ -1,3 +1,5 @@
+'use client'
+
 // React Imports
 import { useEffect, useRef } from 'react'
 
@@ -37,6 +39,14 @@ type CalendarProps = {
   dispatch: Dispatch
   handleLeftSidebarToggle: () => void
   handleAddEventSidebarToggle: () => void
+  onPersistEventDrop?: (eventPayload: {
+    id: string | number
+    title: string
+    start: Date | string
+    end: Date | string | null
+    allDay: boolean
+    extendedProps?: Record<string, any>
+  }) => Promise<unknown>
 }
 
 // Blank Event
@@ -47,7 +57,11 @@ const blankEvent: AddEventType = {
   allDay: false,
   url: '',
   extendedProps: {
-    calendar: '',
+    calendar: 'Pelatihan',
+    instructor: '',
+    location: '',
+    room: '',
+    capacity: 30,
     guests: [],
     description: ''
   }
@@ -62,7 +76,8 @@ const Calendar = (props: CalendarProps) => {
     calendarsColor,
     dispatch,
     handleAddEventSidebarToggle,
-    handleLeftSidebarToggle
+    handleLeftSidebarToggle,
+    onPersistEventDrop
   } = props
 
   // Refs
@@ -79,9 +94,33 @@ const Calendar = (props: CalendarProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const syncCalendarChangeToBackend = async (fcEvent: any) => {
+    const serialized = {
+      id: fcEvent.id,
+      title: fcEvent.title,
+      start: fcEvent.start ?? new Date(),
+      end: fcEvent.end ?? fcEvent.start ?? new Date(),
+      allDay: Boolean(fcEvent.allDay),
+      extendedProps: {
+        ...(fcEvent.extendedProps || {}),
+        calendar: fcEvent.extendedProps?.calendar || 'Pelatihan'
+      }
+    }
+
+    dispatch(updateEvent(serialized))
+    dispatch(filterEvents())
+
+    if (onPersistEventDrop) {
+      try {
+        await onPersistEventDrop(serialized)
+      } catch {
+        // Error ditangani di hook
+      }
+    }
+  }
+
   // Calendar Options
   const calendarOptions: CalendarOptions = {
-    // Data jadwal sementara berasal dari fake-db/apps/calendar
     events: calendarStore.events,
 
     plugins: [
@@ -108,123 +147,70 @@ const Calendar = (props: CalendarProps) => {
       }
     },
 
-    // Enable dragging and resizing event
     editable: true,
-
-    // Enable resizing event from start
     eventResizableFromStart: true,
-
-    // Automatically scroll during event drag/drop
     dragScroll: true,
-
-    // Maximum number of events displayed per day
     dayMaxEvents: 2,
-
-    // Make day names clickable
     navLinks: true,
 
-    // Event color berdasarkan kategori jadwal
     eventClassNames({ event: calendarEvent }: any) {
       const calendarType =
         calendarEvent.extendedProps?.calendar as keyof CalendarColors
 
       const colorName = calendarsColor[calendarType]
 
-      return [
-        `event-bg-${colorName || 'primary'}`
-      ]
+      return [`event-bg-${colorName || 'primary'}`]
     },
 
-    // Click event
-    eventClick({
-                 event: clickedEvent,
-                 jsEvent
-               }: any) {
+    eventClick({ event: clickedEvent, jsEvent }: any) {
       jsEvent.preventDefault()
 
       dispatch(selectedEvent(clickedEvent))
-
       handleAddEventSidebarToggle()
 
       if (clickedEvent.url) {
-        window.open(
-          clickedEvent.url,
-          '_blank'
-        )
+        window.open(clickedEvent.url, '_blank')
       }
     },
 
-    // Sidebar toggle
     customButtons: {
       sidebarToggle: {
         icon: 'tabler tabler-menu-2',
-
         click() {
           handleLeftSidebarToggle()
         }
       }
     },
 
-    // Click empty date
     dateClick(info: any) {
       const ev = {
         ...blankEvent,
-
         start: info.date,
         end: info.date,
-
         allDay: true,
-
         extendedProps: {
           ...blankEvent.extendedProps,
-
-          // Default kategori ketika membuat
-          // jadwal baru dari kalender
           calendar: 'Pelatihan'
         }
       }
 
       dispatch(selectedEvent(ev))
-
       handleAddEventSidebarToggle()
     },
 
-    // Handle event drop
-    eventDrop({
-                event: droppedEvent
-              }: any) {
-      dispatch(
-        updateEvent(droppedEvent)
-      )
-
-      dispatch(
-        filterEvents()
-      )
+    async eventDrop({ event: droppedEvent }: any) {
+      await syncCalendarChangeToBackend(droppedEvent)
     },
 
-    // Handle event resize
-    eventResize({
-                  event: resizedEvent
-                }: any) {
-      dispatch(
-        updateEvent(resizedEvent)
-      )
-
-      dispatch(
-        filterEvents()
-      )
+    async eventResize({ event: resizedEvent }: any) {
+      await syncCalendarChangeToBackend(resizedEvent)
     },
 
     ref: calendarRef,
-
     direction: theme.direction
   }
 
-  return (
-    <FullCalendar
-      {...calendarOptions}
-    />
-  )
+  return <FullCalendar {...calendarOptions} />
 }
 
 export default Calendar

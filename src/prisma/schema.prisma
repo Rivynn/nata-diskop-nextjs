@@ -1,5 +1,5 @@
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -44,6 +44,47 @@ model User {
   accounts      Account[]
   sessions      Session[]
 }
+model Profile {
+  id           String    @id @default(cuid())
+  userId       String    @unique @map("user_id")
+  phone        String?   @db.VarChar(30)
+  birthPlace   String?   @map("birth_place") @db.VarChar(120)
+  birthDate    DateTime? @map("birth_date")
+  gender       String?   @db.VarChar(20)
+  provinceCode String?   @map("province_code") @db.VarChar(20)
+  provinceName String?   @map("province_name") @db.VarChar(120)
+  regencyCode  String?   @map("regency_code") @db.VarChar(20)
+  regencyName  String?   @map("regency_name") @db.VarChar(120)
+  districtCode String?   @map("district_code") @db.VarChar(20)
+  districtName String?   @map("district_name") @db.VarChar(120)
+  villageCode  String?   @map("village_code") @db.VarChar(20)
+  villageName  String?   @map("village_name") @db.VarChar(120)
+  address      String?   @db.Text
+  postalCode   String?   @map("postal_code") @db.VarChar(10)
+  avatarUrl    String?   @map("avatar_url") @db.VarChar(255)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model ParticipantProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique @map("user_id")
+  participantCode String?  @unique @map("participant_code") @db.VarChar(50)
+  institution     String?  @db.VarChar(150)
+  education       String?  @db.VarChar(100)
+  graduationYear  String?  @map("graduation_year") @db.VarChar(4)
+  batchLabel      String?  @map("batch_label") @db.VarChar(80)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("participant_profiles")
+}
 
 model VerificationToken {
   identifier String
@@ -51,4 +92,22 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+
+model Pelatih {
+  id String @id @default(cuid())
+  name String?
+  email String?
+  parent_name String?
+  address String
+  age Int?
+}
+
+model Participants {
+  id String @id @default(cuid(1))
+  name String
+  nik String @unique
+  address String?
+  Ijazah String?
 }

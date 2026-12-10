@@ -10,108 +10,76 @@ import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
 import Divider from '@mui/material/Divider'
 import Rating from '@mui/material/Rating'
+import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
 
-// -----------------------------------------------------------------------------
-// Types
-// -----------------------------------------------------------------------------
+// Hook Imports
+import {
+  useInstructorEvaluations,
+  type InstructorEvaluationProfileDTO
+} from '@/hooks/useInstructorEvaluations'
 
 type Props = {
   instructorId: string
+  instructor?: InstructorEvaluationProfileDTO | null
+  loading?: boolean
 }
-
-type InstructorData = {
-  id: string
-  name: string
-  username: string
-  avatar: string
-  position: string
-  expertise: string[]
-  rating: number
-  totalReviews: number
-  totalTrainings: number
-  totalParticipants: number
-  status: 'active' | 'inactive'
-}
-
-// -----------------------------------------------------------------------------
-// Temporary Data
-// -----------------------------------------------------------------------------
-
-const instructors: Record<string, InstructorData> = {
-  '1': {
-    id: '1',
-    name: 'Ahmad Fauzan',
-    username: '@ahmad.fauzan',
-    avatar: '/images/avatars/1.png',
-    position: 'Pelatih',
-    expertise: [
-      'Programming',
-      'Web Development'
-    ],
-    rating: 4.8,
-    totalReviews: 684,
-    totalTrainings: 24,
-    totalParticipants: 684,
-    status: 'active'
-  },
-
-  '2': {
-    id: '2',
-    name: 'Siti Rahma',
-    username: '@siti.rahma',
-    avatar: '/images/avatars/2.png',
-    position: 'Pelatih',
-    expertise: [
-      'Digital Marketing',
-      'Kewirausahaan'
-    ],
-    rating: 4.9,
-    totalReviews: 521,
-    totalTrainings: 18,
-    totalParticipants: 521,
-    status: 'active'
-  }
-}
-
-// -----------------------------------------------------------------------------
-// Component
-// -----------------------------------------------------------------------------
 
 const InstructorEvaluationHeader = ({
-                                      instructorId
+                                      instructorId,
+                                      instructor: instructorProp,
+                                      loading: loadingProp
                                     }: Props) => {
-  const instructor =
-    instructors[instructorId] ??
-    instructors['1']
+  const hookState = useInstructorEvaluations(instructorId, 'peserta')
+
+  const instructor = instructorProp ?? hookState.instructor
+  const loading = loadingProp ?? (!instructorProp && hookState.loading)
+
+  if (loading && !instructor) {
+    return (
+      <Card className='overflow-hidden'>
+        <div className='bs-1 bg-primary opacity-80' />
+        <CardContent className='p-6 flex flex-col gap-5'>
+          <div className='flex items-center gap-5'>
+            <Skeleton variant='circular' width={72} height={72} />
+            <div className='flex flex-col gap-2 flex-1'>
+              <Skeleton variant='text' width={220} height={32} />
+              <Skeleton variant='text' width={140} height={20} />
+              <Skeleton variant='rounded' width={180} height={24} />
+            </div>
+          </div>
+          <Divider />
+          <div className='flex gap-8'>
+            <Skeleton variant='rounded' width={130} height={38} />
+            <Skeleton variant='rounded' width={110} height={38} />
+            <Skeleton variant='rounded' width={110} height={38} />
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!instructor) {
+    return (
+      <Card className='overflow-hidden'>
+        <CardContent className='p-6'>
+          <Typography color='text.secondary'>
+            Data pelatih tidak ditemukan.
+          </Typography>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <Card className='overflow-hidden'>
-
-      {/* =================================================================== */}
-      {/* Top Accent */}
-      {/* =================================================================== */}
-
       <div className='bs-1 bg-primary opacity-80' />
 
       <CardContent className='p-6'>
-
-        {/* ================================================================= */}
-        {/* Profile */}
-        {/* ================================================================= */}
-
         <div className='flex flex-col gap-6'>
-
           <div className='flex flex-col sm:flex-row sm:items-center gap-5'>
-
-            {/* ------------------------------------------------------------- */}
-            {/* Avatar */}
-            {/* ------------------------------------------------------------- */}
-
             <div className='relative shrink-0'>
-
               <div className='absolute -inset-1 rounded-full bg-primary/10' />
-
               <Avatar
                 src={instructor.avatar}
                 alt={instructor.name}
@@ -119,221 +87,123 @@ const InstructorEvaluationHeader = ({
                   width: 72,
                   height: 72,
                   position: 'relative',
-                  border:
-                    '3px solid var(--mui-palette-background-paper)'
+                  border: '3px solid var(--mui-palette-background-paper)'
                 }}
               />
-
               {instructor.status === 'active' && (
                 <span
                   className='absolute bottom-0 end-0 block bs-4 is-4 rounded-full bg-success border-2 border-backgroundPaper'
                   title='Pelatih aktif'
                 />
               )}
-
             </div>
 
-            {/* ------------------------------------------------------------- */}
-            {/* Identity */}
-            {/* ------------------------------------------------------------- */}
-
             <div className='flex flex-col gap-1 min-is-0 flex-1'>
-
               <div className='flex flex-wrap items-center gap-2'>
-
-                <Typography
-                  variant='h5'
-                  className='font-semibold'
-                >
+                <Typography variant='h5' className='font-semibold'>
                   {instructor.name}
                 </Typography>
 
                 <Chip
-                  label={
-                    instructor.status === 'active'
-                      ? 'Aktif'
-                      : 'Nonaktif'
-                  }
+                  label={instructor.status === 'active' ? 'Aktif' : 'Nonaktif'}
                   size='small'
                   variant='tonal'
-                  color={
-                    instructor.status === 'active'
-                      ? 'success'
-                      : 'secondary'
-                  }
+                  color={instructor.status === 'active' ? 'success' : 'secondary'}
                 />
-
               </div>
 
-              <Typography
-                variant='body2'
-                color='text.secondary'
-              >
-                {instructor.username}
-              </Typography>
+              {instructor.username && (
+                <Typography variant='body2' color='text.secondary'>
+                  {instructor.username}
+                </Typography>
+              )}
 
               <div className='flex flex-wrap items-center gap-2 mt-2'>
-
                 <span className='inline-flex items-center gap-1.5 text-sm text-textSecondary'>
                   <i className='tabler-chalkboard text-[17px]' />
                   {instructor.position}
                 </span>
 
-                <span className='text-textDisabled'>
-                  •
-                </span>
-
-                {instructor.expertise.map(
-                  expertise => (
-                    <Chip
-                      key={expertise}
-                      label={expertise}
-                      size='small'
-                      variant='tonal'
-                      color='primary'
-                    />
-                  )
+                {instructor.expertise.length > 0 && (
+                  <>
+                    <span className='text-textDisabled'>•</span>
+                    {instructor.expertise.map(exp => (
+                      <Chip
+                        key={exp}
+                        label={exp}
+                        size='small'
+                        variant='tonal'
+                        color='primary'
+                      />
+                    ))}
+                  </>
                 )}
-
               </div>
-
             </div>
 
-            {/* ------------------------------------------------------------- */}
-            {/* Profile Action */}
-            {/* ------------------------------------------------------------- */}
-
-            <Link
-              href={`/admin/instructors/${instructor.id}`}
-              className='shrink-0'
-            >
-              <Button
-                variant='tonal'
-                startIcon={
-                  <i className='tabler-user' />
-                }
-              >
+            <Link href={`/admin/instructors/${instructor.id}`} className='shrink-0'>
+              <Button variant='tonal' startIcon={<i className='tabler-user' />}>
                 Lihat Profil
               </Button>
             </Link>
-
           </div>
 
           <Divider />
 
-          {/* ================================================================= */}
-          {/* Summary */}
-          {/* ================================================================= */}
-
           <div className='flex flex-wrap items-center gap-x-8 gap-y-4'>
-
-            {/* Rating */}
-
             <div className='flex items-center gap-2'>
-
               <div className='flex items-center justify-center bs-9 is-9 rounded-lg bg-warning/10'>
                 <i className='tabler-star-filled text-warning text-[19px]' />
               </div>
-
               <div className='flex flex-col'>
-
                 <div className='flex items-center gap-1.5'>
-
-                  <Typography
-                    variant='body2'
-                    className='font-semibold'
-                  >
-                    {instructor.rating}
+                  <Typography variant='body2' className='font-semibold'>
+                    {instructor.rating.toFixed(1)}
                   </Typography>
-
                   <Rating
                     value={instructor.rating}
                     precision={0.1}
                     readOnly
                     size='small'
-                    sx={{
-                      '& .MuiRating-icon': {
-                        fontSize: '1rem'
-                      }
-                    }}
-                    emptyIcon={
-                      <i className='tabler-star-filled text-[16px]' />
-                    }
+                    sx={{ '& .MuiRating-icon': { fontSize: '1rem' } }}
+                    emptyIcon={<i className='tabler-star-filled text-[16px]' />}
                   />
-
                 </div>
-
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
-                  {instructor.totalReviews} evaluasi
+                <Typography variant='caption' color='text.secondary'>
+                  {instructor.totalReviews.toLocaleString('id-ID')} evaluasi
                 </Typography>
-
               </div>
-
             </div>
 
-            {/* Trainings */}
-
             <div className='flex items-center gap-2'>
-
               <div className='flex items-center justify-center bs-9 is-9 rounded-lg bg-primary/10'>
                 <i className='tabler-school text-primary text-[19px]' />
               </div>
-
               <div className='flex flex-col'>
-
-                <Typography
-                  variant='body2'
-                  className='font-semibold'
-                >
-                  {instructor.totalTrainings}
+                <Typography variant='body2' className='font-semibold'>
+                  {instructor.totalTrainings.toLocaleString('id-ID')}
                 </Typography>
-
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Pelatihan
                 </Typography>
-
               </div>
-
             </div>
 
-            {/* Participants */}
-
             <div className='flex items-center gap-2'>
-
               <div className='flex items-center justify-center bs-9 is-9 rounded-lg bg-info/10'>
                 <i className='tabler-users text-info text-[19px]' />
               </div>
-
               <div className='flex flex-col'>
-
-                <Typography
-                  variant='body2'
-                  className='font-semibold'
-                >
-                  {instructor.totalParticipants}
+                <Typography variant='body2' className='font-semibold'>
+                  {instructor.totalParticipants.toLocaleString('id-ID')}
                 </Typography>
-
-                <Typography
-                  variant='caption'
-                  color='text.secondary'
-                >
+                <Typography variant='caption' color='text.secondary'>
                   Peserta
                 </Typography>
-
               </div>
-
             </div>
-
           </div>
-
         </div>
-
       </CardContent>
     </Card>
   )

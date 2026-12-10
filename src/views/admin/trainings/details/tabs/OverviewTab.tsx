@@ -12,118 +12,18 @@ import Grid from '@mui/material/Grid2'
 import LinearProgress from '@mui/material/LinearProgress'
 import Typography from '@mui/material/Typography'
 
-const training = {
-  code: 'PLT-DISKOP-2026-001',
-  title: 'Digital Marketing untuk Pengembangan UMKM',
-  subtitle: 'Strategi digital untuk mengembangkan bisnis lokal',
-  category: 'Kewirausahaan',
-  level: 'Pemula',
-  format: 'Hybrid',
-  status: 'Dipublikasikan',
-  featured: true,
-  cover:
-    'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1600&q=90',
+import type { TrainingDetailRecord } from '@/services/training-detail.service'
 
-  description:
-    'Program pelatihan untuk membantu pelaku UMKM memanfaatkan pemasaran digital, membangun identitas merek, dan menjangkau pelanggan melalui kanal digital yang sesuai dengan kebutuhan usaha.',
-
-  objectives: [
-    'Memilih kanal pemasaran digital sesuai target pelanggan.',
-    'Menyusun konten promosi yang konsisten dengan identitas merek.',
-    'Membaca metrik dasar untuk mengevaluasi performa pemasaran.'
-  ],
-
-  advantages: [
-    {
-      icon: 'tabler-tool',
-      title: 'Latihan langsung',
-      description: 'Peserta menerapkan materi melalui studi kasus usaha.'
-    },
-    {
-      icon: 'tabler-message-circle',
-      title: 'Diskusi bersama instruktur',
-      description: 'Peserta dapat membahas tantangan pemasaran yang dihadapi.'
-    },
-    {
-      icon: 'tabler-file-check',
-      title: 'Hasil yang bisa diterapkan',
-      description: 'Peserta menyusun rencana pemasaran untuk usahanya.'
-    }
-  ],
-
-  target:
-    'Pelaku UMKM, calon wirausaha, dan pengelola usaha yang ingin meningkatkan pemasaran digital.',
-
-  requirements: [
-    'Memiliki minat dalam pengembangan usaha.',
-    'Mampu menggunakan komputer atau smartphone.',
-    'Bersedia mengikuti rangkaian pelatihan.'
-  ],
-
-  registration: {
-    isOpen: true,
-    openAt: '2026-10-01',
-    closeAt: '2026-10-18',
-    quota: 40,
-    registered: 32,
-    waitingList: 5
-  },
-
-  schedule: {
-    startDate: '2026-10-20',
-    endDate: '2026-10-22',
-    startTime: '08:00',
-    endTime: '16:00',
-    timezone: 'WITA',
-    format: 'Hybrid',
-    venue: 'Aula Pelatihan Diskop Banjarbaru',
-    address: 'Banjarbaru, Kalimantan Selatan'
-  },
-
-  instructor: {
-    name: 'Andi Pratama, S.Kom.',
-    position: 'Digital Marketing Consultant',
-    organization: 'Digital Business Academy',
-    avatar: 'https://i.pravatar.cc/240?img=12',
-    rating: 4.8,
-    reviewCount: 126,
-    expertise: ['Digital Marketing', 'SEO', 'Social Media']
-  },
-
-  certificate: {
-    available: true,
-    issuer: 'Dinas Koperasi dan UKM Kota Banjarbaru',
-    requirements: [
-      'Kehadiran minimal 80%.',
-      'Menyelesaikan evaluasi pelatihan.'
-    ]
-  },
-
-  timeline: [
-    {
-      title: 'Program dipublikasikan',
-      date: '2026-09-25',
-      completed: true
-    },
-    {
-      title: 'Pendaftaran berakhir',
-      date: '2026-10-18',
-      completed: false
-    },
-    {
-      title: 'Pelatihan dimulai',
-      date: '2026-10-20',
-      completed: false
-    }
-  ],
-
-  updatedAt: '2026-10-05'
+type OverviewTabProps = {
+  data: TrainingDetailRecord
 }
 
-const formatDate = (value: string) => {
-  const date = new Date(`${value}T00:00:00`)
+const formatDate = (value?: string | Date | null) => {
+  if (!value) return 'Belum ditentukan'
 
-  if (Number.isNaN(date.getTime())) return value
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return String(value)
 
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
@@ -132,8 +32,10 @@ const formatDate = (value: string) => {
   }).format(date)
 }
 
-const formatNumber = (value: number) =>
-  new Intl.NumberFormat('id-ID').format(value)
+const formatNumber = (value?: number | null) =>
+  new Intl.NumberFormat('id-ID').format(
+    typeof value === 'number' && Number.isFinite(value) ? value : 0
+  )
 
 const SectionTitle = ({
                         title,
@@ -185,36 +87,69 @@ const InfoRow = ({
   </div>
 )
 
-const OverviewTab = () => {
-  const { registration, schedule, instructor } = training
+const OverviewTab = ({ data }: OverviewTabProps) => {
+  const registration = data.registration
+  const schedule = data.schedule
+  const leadSpeaker =
+    data.speakers.find(speaker => speaker.isLead) ?? data.speakers[0] ?? null
 
-  const progress = useMemo(
-    () =>
-      registration.quota > 0
-        ? Math.min(
-          (registration.registered / registration.quota) * 100,
-          100
-        )
-        : 0,
-    []
-  )
+  const objectives = useMemo(() => {
+    if (data.skills.length > 0) return data.skills
+    if (data.outcomes.length > 0) return data.outcomes
+    return []
+  }, [data.skills, data.outcomes])
 
-  const remaining = Math.max(
-    registration.quota - registration.registered,
-    0
-  )
+  const advantages = useMemo(() => {
+    if (data.advantages.length > 0) return data.advantages
+    return data.outcomes.map((benefit, index) => ({
+      icon:
+        index === 0
+          ? 'tabler-tool'
+          : index === 1
+            ? 'tabler-message-circle'
+            : 'tabler-file-check',
+      title: benefit,
+      description:
+        data.shortDescription ||
+        'Disusun untuk mendukung penerapan kompetensi secara langsung.'
+    }))
+  }, [data.advantages, data.outcomes, data.shortDescription])
+
+  const progress = useMemo(() => {
+    const quota = Number(registration.quota) || 0
+    const registered = Number(registration.registered) || 0
+
+    if (quota <= 0) return 0
+    return Math.min(Math.max((registered / quota) * 100, 0), 100)
+  }, [registration.quota, registration.registered])
+
+  const remaining = useMemo(() => {
+    const quota = Number(registration.quota) || 0
+    const registered = Number(registration.registered) || 0
+
+    if (quota <= 0) return 0
+    return Math.max(quota - registered, 0)
+  }, [registration.quota, registration.registered])
+
+  const durationDays = Math.max(1, Number(schedule.durationDays) || 1)
 
   return (
     <Box className='flex flex-col gap-5'>
       {/* Program header */}
       <Card className='overflow-hidden'>
         <Box className='relative h-48 overflow-hidden bg-actionHover sm:h-60'>
-          <Box
-            component='img'
-            src={training.cover}
-            alt={training.title}
-            className='h-full w-full object-cover'
-          />
+          {data.cover ? (
+            <Box
+              component='img'
+              src={data.cover}
+              alt={data.title}
+              className='h-full w-full object-cover'
+            />
+          ) : (
+            <div className='flex h-full items-center justify-center bg-primaryLight'>
+              <i className='tabler-school text-6xl text-primary' />
+            </div>
+          )}
 
           <div className='absolute inset-0 bg-gradient-to-r from-black/85 via-black/50 to-transparent' />
 
@@ -222,17 +157,17 @@ const OverviewTab = () => {
             <div className='mb-3 flex flex-wrap gap-2'>
               <Chip
                 size='small'
-                label={training.category}
+                label={data.category}
                 className='border border-white/20 bg-white/15 text-white'
               />
 
               <Chip
                 size='small'
-                label={training.status}
-                color='success'
+                label={data.statusLabel}
+                color={data.status === 'published' ? 'success' : 'default'}
               />
 
-              {training.featured && (
+              {data.featured && (
                 <Chip
                   size='small'
                   icon={<i className='tabler-star-filled text-sm' />}
@@ -246,33 +181,29 @@ const OverviewTab = () => {
               variant='h4'
               className='max-w-3xl font-bold leading-tight text-white'
             >
-              {training.title}
+              {data.title}
             </Typography>
 
             <Typography variant='body2' className='mt-2 text-white/80'>
-              {training.subtitle}
+              {data.subtitle}
             </Typography>
           </div>
         </Box>
 
         <CardContent className='p-4 sm:p-5'>
           <div className='flex flex-wrap items-center gap-x-5 gap-y-3'>
-            <InfoRow
-              icon='tabler-id'
-              label='Kode program'
-              value={training.code}
-            />
+            <InfoRow icon='tabler-id' label='Kode program' value={data.code} />
 
             <InfoRow
               icon='tabler-signal'
               label='Tingkat'
-              value={training.level}
+              value={data.levelLabel}
             />
 
             <InfoRow
               icon='tabler-device-laptop'
               label='Metode'
-              value={training.format}
+              value={data.formatLabel}
             />
           </div>
         </CardContent>
@@ -298,7 +229,10 @@ const OverviewTab = () => {
                     variant='body2'
                     color='text.secondary'
                   >
-                    {' '}/ {formatNumber(registration.quota)}
+                    {' '}/{' '}
+                    {registration.quota > 0
+                      ? formatNumber(registration.quota)
+                      : '0'}
                   </Typography>
                 </Typography>
 
@@ -345,7 +279,7 @@ const OverviewTab = () => {
 
               <div className='min-w-0'>
                 <Typography variant='h5' className='font-bold'>
-                  3 hari
+                  {durationDays} hari
                 </Typography>
 
                 <Typography variant='body2' color='text.secondary'>
@@ -371,38 +305,49 @@ const OverviewTab = () => {
                   color='text.secondary'
                   className='leading-8'
                 >
-                  {training.description}
+                  {data.description ||
+                    data.shortDescription ||
+                    'Deskripsi program belum tersedia.'}
                 </Typography>
 
                 <Divider />
 
                 <SectionTitle title='Fokus Pembelajaran' />
 
-                <div className='flex flex-col gap-3'>
-                  {training.objectives.map((objective, index) => (
-                    <div key={objective} className='flex items-start gap-3'>
-                      <Avatar
-                        variant='rounded'
-                        className='bs-8 is-8 shrink-0 bg-primaryLight text-primary'
+                {objectives.length > 0 ? (
+                  <div className='flex flex-col gap-3'>
+                    {objectives.map((objective, index) => (
+                      <div
+                        key={`${objective}-${index}`}
+                        className='flex items-start gap-3'
                       >
-                        <Typography variant='caption' className='font-bold'>
-                          {index + 1}
-                        </Typography>
-                      </Avatar>
+                        <Avatar
+                          variant='rounded'
+                          className='bs-8 is-8 shrink-0 bg-primaryLight text-primary'
+                        >
+                          <Typography variant='caption' className='font-bold'>
+                            {index + 1}
+                          </Typography>
+                        </Avatar>
 
-                      <Typography
-                        variant='body2'
-                        className='flex-1 pt-1 leading-relaxed'
-                      >
-                        {objective}
-                      </Typography>
-                    </div>
-                  ))}
-                </div>
+                        <Typography
+                          variant='body2'
+                          className='flex-1 pt-1 leading-relaxed'
+                        >
+                          {objective}
+                        </Typography>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Typography variant='body2' color='text.secondary'>
+                    Fokus pembelajaran belum ditambahkan.
+                  </Typography>
+                )}
               </CardContent>
             </Card>
 
-            {/* Advantages: compact list, not multiple cards */}
+            {/* Advantages */}
             <Card>
               <CardContent className='flex flex-col gap-4 p-5 sm:p-6'>
                 <SectionTitle
@@ -410,36 +355,45 @@ const OverviewTab = () => {
                   description='Pendekatan yang membedakan pengalaman pelatihan ini.'
                 />
 
-                <div className='flex flex-col'>
-                  {training.advantages.map((item, index) => (
-                    <div key={item.title}>
-                      {index > 0 && <Divider className='my-3' />}
+                {advantages.length > 0 ? (
+                  <div className='flex flex-col'>
+                    {advantages.map((item, index) => (
+                      <div key={`${item.title}-${index}`}>
+                        {index > 0 && <Divider className='my-3' />}
 
-                      <div className='flex items-start gap-3'>
-                        <Avatar
-                          variant='rounded'
-                          className='bs-10 is-10 shrink-0 bg-actionHover text-primary'
-                        >
-                          <i className={`${item.icon} text-xl`} />
-                        </Avatar>
-
-                        <div className='min-w-0 flex-1'>
-                          <Typography variant='body2' className='font-semibold'>
-                            {item.title}
-                          </Typography>
-
-                          <Typography
-                            variant='body2'
-                            color='text.secondary'
-                            className='mt-1 leading-relaxed'
+                        <div className='flex items-start gap-3'>
+                          <Avatar
+                            variant='rounded'
+                            className='bs-10 is-10 shrink-0 bg-actionHover text-primary'
                           >
-                            {item.description}
-                          </Typography>
+                            <i className={`${item.icon} text-xl`} />
+                          </Avatar>
+
+                          <div className='min-w-0 flex-1'>
+                            <Typography
+                              variant='body2'
+                              className='font-semibold'
+                            >
+                              {item.title}
+                            </Typography>
+
+                            <Typography
+                              variant='body2'
+                              color='text.secondary'
+                              className='mt-1 leading-relaxed'
+                            >
+                              {item.description}
+                            </Typography>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Typography variant='body2' color='text.secondary'>
+                    Keunggulan program belum ditambahkan.
+                  </Typography>
+                )}
               </CardContent>
             </Card>
 
@@ -453,20 +407,30 @@ const OverviewTab = () => {
                   color='text.secondary'
                   className='leading-relaxed'
                 >
-                  {training.target}
+                  {data.target.audience ||
+                    'Sasaran peserta belum ditentukan secara khusus.'}
                 </Typography>
 
                 <Divider />
 
-                {training.requirements.map(requirement => (
-                  <div key={requirement} className='flex items-start gap-2.5'>
-                    <i className='tabler-circle-check mt-0.5 text-lg text-success' />
+                {data.target.requirements.length > 0 ? (
+                  data.target.requirements.map((requirement, index) => (
+                    <div
+                      key={`${requirement}-${index}`}
+                      className='flex items-start gap-2.5'
+                    >
+                      <i className='tabler-circle-check mt-0.5 text-lg text-success' />
 
-                    <Typography variant='body2' className='leading-relaxed'>
-                      {requirement}
-                    </Typography>
-                  </div>
-                ))}
+                      <Typography variant='body2' className='leading-relaxed'>
+                        {requirement}
+                      </Typography>
+                    </div>
+                  ))
+                ) : (
+                  <Typography variant='body2' color='text.secondary'>
+                    Persyaratan peserta belum ditambahkan.
+                  </Typography>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -480,58 +444,76 @@ const OverviewTab = () => {
               <CardContent className='flex flex-col gap-4 p-5'>
                 <SectionTitle title='Instruktur Utama' />
 
-                <div className='flex items-start gap-3'>
-                  <Avatar
-                    src={instructor.avatar}
-                    alt={instructor.name}
-                    className='bs-[68px] is-[68px] shrink-0'
-                  />
+                {leadSpeaker ? (
+                  <>
+                    <div className='flex items-start gap-3'>
+                      <Avatar
+                        src={leadSpeaker.avatar || undefined}
+                        alt={leadSpeaker.name}
+                        className='bs-[68px] is-[68px] shrink-0'
+                      >
+                        {leadSpeaker.name?.charAt(0)}
+                      </Avatar>
 
-                  <div className='min-w-0 flex-1'>
-                    <Typography variant='subtitle1' className='font-bold'>
-                      {instructor.name}
-                    </Typography>
+                      <div className='min-w-0 flex-1'>
+                        <Typography variant='subtitle1' className='font-bold'>
+                          {leadSpeaker.name}
+                        </Typography>
 
-                    <Typography
-                      variant='body2'
-                      color='text.secondary'
-                      className='mt-1'
-                    >
-                      {instructor.position}
-                    </Typography>
+                        <Typography
+                          variant='body2'
+                          color='text.secondary'
+                          className='mt-1'
+                        >
+                          {leadSpeaker.position || 'Instruktur Pelatihan'}
+                        </Typography>
 
-                    <Typography variant='caption' color='text.secondary'>
-                      {instructor.organization}
-                    </Typography>
-                  </div>
-                </div>
+                        {leadSpeaker.organization && (
+                          <Typography variant='caption' color='text.secondary'>
+                            {leadSpeaker.organization}
+                          </Typography>
+                        )}
+                      </div>
+                    </div>
 
-                <div className='flex flex-wrap items-center gap-2'>
-                  <div className='flex items-center gap-1 rounded-lg bg-warningLight px-2.5 py-1.5 text-warning'>
-                    <i className='tabler-star-filled text-sm' />
+                    {leadSpeaker.rating != null && (
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <div className='flex items-center gap-1 rounded-lg bg-warningLight px-2.5 py-1.5 text-warning'>
+                          <i className='tabler-star-filled text-sm' />
 
-                    <Typography variant='body2' className='font-bold'>
-                      {instructor.rating.toFixed(1)}
-                    </Typography>
-                  </div>
+                          <Typography variant='body2' className='font-bold'>
+                            {Number(leadSpeaker.rating).toFixed(1)}
+                          </Typography>
+                        </div>
 
-                  <Typography variant='caption' color='text.secondary'>
-                    {formatNumber(instructor.reviewCount)} ulasan
+                        <Typography variant='caption' color='text.secondary'>
+                          {formatNumber(leadSpeaker.reviewCount)} ulasan
+                        </Typography>
+                      </div>
+                    )}
+
+                    {leadSpeaker.expertise.length > 0 && (
+                      <>
+                        <Divider />
+
+                        <div className='flex flex-wrap gap-2'>
+                          {leadSpeaker.expertise.map(item => (
+                            <Chip
+                              key={item}
+                              size='small'
+                              variant='outlined'
+                              label={item}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Typography variant='body2' color='text.secondary'>
+                    Belum ada instruktur utama yang ditetapkan.
                   </Typography>
-                </div>
-
-                <Divider />
-
-                <div className='flex flex-wrap gap-2'>
-                  {instructor.expertise.map(item => (
-                    <Chip
-                      key={item}
-                      size='small'
-                      variant='outlined'
-                      label={item}
-                    />
-                  ))}
-                </div>
+                )}
               </CardContent>
             </Card>
 
@@ -548,36 +530,39 @@ const OverviewTab = () => {
                     Periode
                   </Typography>
 
-                  <Typography variant='h6' className='mt-1 font-bold text-primary'>
-                    {formatDate(training.schedule.startDate)}
+                  <Typography
+                    variant='h6'
+                    className='mt-1 font-bold text-primary'
+                  >
+                    {formatDate(schedule.startDate)}
                   </Typography>
 
                   <Typography variant='body2' color='text.secondary'>
-                    sampai {formatDate(training.schedule.endDate)}
+                    sampai {formatDate(schedule.endDate)}
                   </Typography>
                 </div>
 
                 <InfoRow
                   icon='tabler-clock'
                   label='Jam pelaksanaan'
-                  value={`${schedule.startTime}–${schedule.endTime} ${schedule.timezone}`}
+                  value={`${schedule.startTime || 'Belum ditentukan'}–${schedule.endTime || 'Belum ditentukan'}${schedule.timezone ? ` ${schedule.timezone}` : ''}`}
                 />
 
                 <InfoRow
                   icon='tabler-device-laptop'
                   label='Metode'
-                  value={schedule.format}
+                  value={data.formatLabel}
                 />
 
                 <InfoRow
                   icon='tabler-map-pin'
                   label='Lokasi'
-                  value={schedule.venue}
+                  value={schedule.venue || 'Belum ditentukan'}
                 />
               </CardContent>
             </Card>
 
-            {/* Registration: one progress block */}
+            {/* Registration */}
             <Card>
               <CardContent className='flex flex-col gap-4 p-5'>
                 <SectionTitle
@@ -601,7 +586,10 @@ const OverviewTab = () => {
                         variant='body2'
                         color='text.secondary'
                       >
-                        {' '}/ {formatNumber(registration.quota)}
+                        {' '}/{' '}
+                        {registration.quota > 0
+                          ? formatNumber(registration.quota)
+                          : '0'}
                       </Typography>
                     </Typography>
 
@@ -610,7 +598,10 @@ const OverviewTab = () => {
                     </Typography>
                   </div>
 
-                  <Typography variant='body2' className='font-semibold text-primary'>
+                  <Typography
+                    variant='body2'
+                    className='font-semibold text-primary'
+                  >
                     {Math.round(progress)}%
                   </Typography>
                 </div>
@@ -626,7 +617,9 @@ const OverviewTab = () => {
                     <i className='tabler-user-check text-lg text-success' />
 
                     <Typography variant='caption' color='text.secondary'>
-                      {remaining} kuota tersisa
+                      {registration.quota > 0
+                        ? `${remaining} kuota tersisa`
+                        : 'Kuota belum diatur'}
                     </Typography>
                   </div>
 

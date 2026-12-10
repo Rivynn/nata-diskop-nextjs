@@ -11,6 +11,7 @@ import PerfectScrollbar from 'react-perfect-scrollbar'
 
 // Type Imports
 import type { VerticalMenuContextProps } from '@menu/components/vertical-menu/Menu'
+import type { MenuBadgeKey, MenuBadgesMap } from '@/hooks/layout/useMenuBadges'
 
 // Component Imports
 import { Menu, SubMenu, MenuItem, MenuSection } from '@menu/vertical-menu'
@@ -33,6 +34,7 @@ type MenuItemData = {
   href?: string
   icon?: string | ReactNode
   badge?: string | number
+  badgeKey?: MenuBadgeKey
   badgeColor?: 'primary' | 'secondary' | 'success' | 'error' | 'warning' | 'info'
   children?: MenuItemData[]
 }
@@ -48,6 +50,7 @@ type MenuData = MenuSectionData[]
 type Props = {
   scrollMenu: (container: any, isPerfectScrollbar: boolean) => void
   menuData: MenuData
+  badges?: MenuBadgesMap
 }
 
 type RenderExpandIconProps = {
@@ -71,66 +74,107 @@ const renderIcon = (icon?: string | ReactNode) => {
   if (!icon) return null
 
   if (typeof icon === 'string') {
-    return <i className={icon} />
+    return <i className={`${icon} shrink-0`} />
   }
 
   return icon
 }
 
+const formatBadgeValue = (value?: string | number): string | null => {
+  if (value === undefined || value === null || value === '') return null
+
+  if (typeof value === 'number') {
+    if (value <= 0) return null
+
+    return value > 99 ? '99+' : String(value)
+  }
+
+  const trimmed = String(value).trim()
+
+  if (!trimmed || trimmed === '0') return null
+
+  const numeric = Number(trimmed)
+
+  if (!Number.isNaN(numeric)) {
+    if (numeric <= 0) return null
+
+    return numeric > 99 ? '99+' : String(numeric)
+  }
+
+  return trimmed
+}
+
 const renderBadge = (
-  badge?: string | number,
-  badgeColor: MenuItemData['badgeColor'] = 'error'
+  badgeValue: string | number | undefined,
+  badgeColor: MenuItemData['badgeColor'] = 'error',
+  hideBadge: boolean
 ) => {
-  if (badge === undefined) return null
+  if (hideBadge) return null
+
+  const formatted = formatBadgeValue(badgeValue)
+
+  if (!formatted) return null
 
   return (
-    <CustomChip
-      size='small'
-      label={badge}
-      color={badgeColor}
-      round='true'
-    />
+    <span className='inline-flex items-center shrink-0 mis-2'>
+      <CustomChip
+        size='small'
+        label={formatted}
+        color={badgeColor}
+        round='true'
+      />
+    </span>
   )
 }
 
-const renderMenuItems = (items: MenuItemData[]): ReactNode =>
-  items.map((item, index) => {
-    const key = `${item.label}-${item.href ?? index}`
-
-    if (item.children?.length) {
-      return (
-        <SubMenu
-          key={key}
-          label={item.label}
-          icon={renderIcon(item.icon)}
-        >
-          {renderMenuItems(item.children)}
-        </SubMenu>
-      )
-    }
-
-    return (
-      <MenuItem
-        key={key}
-        href={item.href}
-        icon={renderIcon(item.icon)}
-        suffix={renderBadge(item.badge, item.badgeColor)}
-      >
-        {item.label}
-      </MenuItem>
-    )
-  })
-
-const VerticalMenu = ({ scrollMenu, menuData }: Props) => {
+const VerticalMenu = ({ scrollMenu, menuData, badges }: Props) => {
   // Hooks
   const theme = useTheme()
   const verticalNavOptions = useVerticalNav()
 
   // Vars
   const {
+    isCollapsed,
+    isHovered,
     isBreakpointReached,
     transitionDuration
   } = verticalNavOptions
+
+  const hideBadge = Boolean(isCollapsed && !isHovered && !isBreakpointReached)
+
+  const renderMenuItems = (items: MenuItemData[]): ReactNode =>
+    items.map((item, index) => {
+      const key = `${item.label}-${item.href ?? index}`
+
+      const resolvedBadge =
+        item.badgeKey && badges?.[item.badgeKey] !== undefined
+          ? badges[item.badgeKey]
+          : item.badge
+
+      if (item.children?.length) {
+        return (
+          <SubMenu
+            key={key}
+            label={<span className='min-w-0 flex-1 truncate'>{item.label}</span>}
+            icon={renderIcon(item.icon)}
+            suffix={renderBadge(resolvedBadge, item.badgeColor, hideBadge)}
+          >
+            {renderMenuItems(item.children)}
+          </SubMenu>
+        )
+      }
+
+      return (
+        <MenuItem
+          key={key}
+          href={item.href}
+          icon={renderIcon(item.icon)}
+          suffix={renderBadge(resolvedBadge, item.badgeColor, hideBadge)}
+        >
+          <span className='min-w-0 flex-1 truncate'>{item.label}</span>
+        </MenuItem>
+      )
+    })
 
   const ScrollWrapper = isBreakpointReached
     ? 'div'
@@ -138,22 +182,20 @@ const VerticalMenu = ({ scrollMenu, menuData }: Props) => {
 
   return (
     <ScrollWrapper
-      {...(
-        isBreakpointReached
-          ? {
-            className: 'bs-full overflow-y-auto overflow-x-hidden',
-            onScroll: (container: any) =>
-              scrollMenu(container, false)
-          }
-          : {
-            options: {
-              wheelPropagation: false,
-              suppressScrollX: true
-            },
-            onScrollY: (container: any) =>
-              scrollMenu(container, true)
-          }
-      )}
+      {...(isBreakpointReached
+        ? {
+          className: 'bs-full overflow-y-auto overflow-x-hidden',
+          onScroll: (container: any) =>
+            scrollMenu(container, false)
+        }
+        : {
+          options: {
+            wheelPropagation: false,
+            suppressScrollX: true
+          },
+          onScrollY: (container: any) =>
+            scrollMenu(container, true)
+        })}
     >
       <Menu
         popoutMenuOffset={{ mainAxis: 23 }}

@@ -1,0 +1,169 @@
+.accountWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.accountAlert {
+  border-radius: 10px;
+}
+
+.accountCard {
+  overflow: hidden;
+}
+
+.avatarSection {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.75rem;
+}
+
+.avatarPreviewWrapper {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+}
+
+.avatarGlow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  opacity: 0.45;
+  background: var(--mui-palette-primary-main);
+  filter: blur(16px);
+}
+
+.avatarPreview {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: block;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid var(--mui-palette-background-paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.avatarEditButton {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--mui-palette-background-paper);
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--mui-palette-primary-contrastText);
+  background: var(--mui-palette-primary-main);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.avatarEditButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.avatarEditButton:active {
+  transform: translateY(0);
+}
+
+.avatarEditButton i {
+  font-size: 17px;
+}
+
+.avatarContent {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.avatarTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.avatarTitle {
+  font-weight: 600;
+}
+
+.avatarDescription {
+  max-width: 680px;
+  line-height: 1.6;
+}
+
+.avatarActions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: var(--mui-palette-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.helperText {
+  display: block;
+  margin-top: 5px !important;
+  color: var(--mui-palette-text-secondary);
+  font-size: 0.71rem !important;
+  line-height: 1.45 !important;
+}
+
+@media (max-width: 600px) {
+  .avatarSection {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 1.5rem;
+  }
+
+  .avatarContent {
+    width: 100%;
+  }
+
+  .avatarPreviewWrapper {
+    width: 96px;
+    height: 96px;
+  }
+
+  .avatarPreview {
+    width: 96px;
+    height: 96px;
+  }
+
+  .avatarEditButton {
+    width: 32px;
+    height: 32px;
+  }
+
+  .avatarActions {
+    width: 100%;
+  }
+
+  .avatarActions button {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatarEditButton {
+    transition: none !important;
+  }
+}

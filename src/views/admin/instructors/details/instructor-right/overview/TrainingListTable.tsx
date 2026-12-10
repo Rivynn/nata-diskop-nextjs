@@ -1,12 +1,8 @@
 'use client'
 
-// React Imports
 import { useState, useEffect, useMemo } from 'react'
-
-// Next Imports
 import Link from 'next/link'
 
-// MUI Imports
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Typography from '@mui/material/Typography'
@@ -14,7 +10,6 @@ import Chip from '@mui/material/Chip'
 import TablePagination from '@mui/material/TablePagination'
 import type { TextFieldProps } from '@mui/material/TextField'
 
-// Third-party Imports
 import classnames from 'classnames'
 import { rankItem } from '@tanstack/match-sorter-utils'
 import {
@@ -29,15 +24,12 @@ import {
 import type { ColumnDef, FilterFn } from '@tanstack/react-table'
 import type { RankingInfo } from '@tanstack/match-sorter-utils'
 
-// Type Imports
 import type { ThemeColor } from '@core/types'
-
-// Component Imports
 import OptionMenu from '@core/components/option-menu'
 import TablePaginationComponent from '@components/TablePaginationComponent'
 import CustomTextField from '@core/components/mui/TextField'
+import type { UseInstructorDetailsReturn } from '@/hooks/instructor/useInstructorDetails'
 
-// Style Imports
 import tableStyles from '@core/styles/table.module.css'
 
 declare module '@tanstack/table-core' {
@@ -50,58 +42,63 @@ declare module '@tanstack/table-core' {
   }
 }
 
-type TrainingStatus = {
+type TrainingStatusConfig = {
   text: string
   color: ThemeColor
 }
 
-type InstructorTrainingType = {
-  id: number
+type InstructorTrainingRow = {
+  id: string
+  trainingId: string
   title: string
-  category: string
-  status: 'active' | 'completed' | 'cancelled'
+  code: string
+  role: string
+  status: string
   participants: number
-  startDate: string
-  endDate: string
+  startDate: string | null
+  endDate: string | null
 }
 
-type InstructorTrainingTypeWithAction =
-  InstructorTrainingType & {
+type InstructorTrainingRowWithAction = InstructorTrainingRow & {
   action?: string
 }
 
-const trainingStatus: {
-  [key: string]: TrainingStatus
-} = {
-  active: {
-    text: 'Berlangsung',
-    color: 'primary'
-  },
-  completed: {
-    text: 'Selesai',
-    color: 'success'
-  },
-  cancelled: {
-    text: 'Dibatalkan',
-    color: 'error'
-  }
+const DEFAULT_TRAINING_STATUS: TrainingStatusConfig = {
+  text: 'Terjadwal',
+  color: 'info'
 }
 
-const fuzzyFilter: FilterFn<any> = (
-  row,
-  columnId,
-  value,
-  addMeta
-) => {
-  const itemRank = rankItem(
-    row.getValue(columnId),
-    value
-  )
+const TRAINING_STATUS_MAP: Record<string, TrainingStatusConfig> = {
+  ACTIVE: { text: 'Berlangsung', color: 'primary' },
+  ONGOING: { text: 'Berlangsung', color: 'primary' },
+  IN_PROGRESS: { text: 'Berlangsung', color: 'primary' },
+  COMPLETED: { text: 'Selesai', color: 'success' },
+  DONE: { text: 'Selesai', color: 'success' },
+  CANCELLED: { text: 'Dibatalkan', color: 'error' },
+  CANCELED: { text: 'Dibatalkan', color: 'error' },
+  DRAFT: { text: 'Draft', color: 'secondary' }
+}
 
-  addMeta({
-    itemRank
+const resolveTrainingStatus = (rawStatus?: string): TrainingStatusConfig => {
+  const key = (rawStatus || '').trim().toUpperCase()
+  return TRAINING_STATUS_MAP[key] || DEFAULT_TRAINING_STATUS
+}
+
+const formatShortDate = (iso?: string | null) => {
+  if (!iso) return '-'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '-'
+
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
   })
+}
 
+const fuzzyFilter: FilterFn<any> = (row, columnId, value, addMeta) => {
+  const itemRank = rankItem(row.getValue(columnId), value)
+  addMeta({ itemRank })
   return itemRank.passed
 }
 
@@ -127,7 +124,6 @@ const DebouncedInput = ({
     }, debounce)
 
     return () => clearTimeout(timeout)
-
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
 
@@ -140,115 +136,48 @@ const DebouncedInput = ({
   )
 }
 
-// Column Definitions
-const columnHelper =
-  createColumnHelper<InstructorTrainingTypeWithAction>()
+const columnHelper = createColumnHelper<InstructorTrainingRowWithAction>()
 
-const TrainingListTable = () => {
-  // Dummy data
-  const trainingData: InstructorTrainingType[] = [
-    {
-      id: 101,
-      title: 'Digital Marketing untuk UMKM',
-      category: 'Digital Marketing',
-      status: 'completed',
-      participants: 32,
-      startDate: '2026-01-12',
-      endDate: '2026-01-16'
-    },
-    {
-      id: 102,
-      title: 'Strategi Konten Media Sosial',
-      category: 'Digital Marketing',
-      status: 'completed',
-      participants: 28,
-      startDate: '2026-02-02',
-      endDate: '2026-02-05'
-    },
-    {
-      id: 103,
-      title: 'Branding dan Identitas Usaha',
-      category: 'Kewirausahaan',
-      status: 'completed',
-      participants: 35,
-      startDate: '2026-03-09',
-      endDate: '2026-03-13'
-    },
-    {
-      id: 104,
-      title: 'Pemasaran Digital untuk Pemula',
-      category: 'Digital Marketing',
-      status: 'completed',
-      participants: 30,
-      startDate: '2026-04-06',
-      endDate: '2026-04-10'
-    },
-    {
-      id: 105,
-      title: 'Optimasi Instagram Bisnis',
-      category: 'Social Media',
-      status: 'completed',
-      participants: 26,
-      startDate: '2026-05-04',
-      endDate: '2026-05-08'
-    },
-    {
-      id: 106,
-      title: 'Strategi Promosi Produk UMKM',
-      category: 'UMKM',
-      status: 'active',
-      participants: 40,
-      startDate: '2026-09-28',
-      endDate: '2026-10-09'
-    },
-    {
-      id: 107,
-      title: 'Content Creation dan Copywriting',
-      category: 'Digital Marketing',
-      status: 'active',
-      participants: 24,
-      startDate: '2026-10-12',
-      endDate: '2026-10-16'
-    },
-    {
-      id: 108,
-      title: 'Personal Branding untuk Pelaku Usaha',
-      category: 'Branding',
-      status: 'cancelled',
-      participants: 0,
-      startDate: '2026-11-02',
-      endDate: '2026-11-06'
-    }
-  ]
+type TrainingListTableProps = {
+  instructorId: string
+  detailsState?: UseInstructorDetailsReturn
+}
 
-  const [data, setData] =
-    useState<InstructorTrainingType[]>(trainingData)
+const TrainingListTable = ({ detailsState }: TrainingListTableProps) => {
+  const rows = useMemo<InstructorTrainingRow[]>(() => {
+    const assignments = detailsState?.detail?.trainings ?? []
+    return assignments.map(item => ({
+      id: item.id,
+      trainingId: item.trainingId,
+      title: item.title,
+      code: item.code,
+      role: item.role || (item.isLead ? 'Instruktur Utama' : 'Instruktur'),
+      status: item.status,
+      participants: item.quota ?? 0,
+      startDate: item.startDate,
+      endDate: item.endDate
+    }))
+  }, [detailsState?.detail?.trainings])
 
   const [globalFilter, setGlobalFilter] = useState('')
 
-  const columns = useMemo<
-    ColumnDef<InstructorTrainingTypeWithAction, any>[]
-  >(
+  const columns = useMemo<ColumnDef<InstructorTrainingRowWithAction, any>[]>(
     () => [
       columnHelper.accessor('title', {
         header: 'Pelatihan',
-
         cell: ({ row }) => (
           <div className='flex flex-col'>
             <Typography
               component={Link}
-              href={`/admin/trainings/${row.original.id}`}
+              href={`/admin/trainings/${encodeURIComponent(row.original.trainingId)}`}
               color='primary.main'
               className='font-medium'
             >
               {row.original.title}
             </Typography>
 
-            <Typography
-              variant='caption'
-              color='text.secondary'
-            >
-              {row.original.category}
+            <Typography variant='caption' color='text.secondary'>
+              {[row.original.code, row.original.role].filter(Boolean).join(' · ') || '-'}
             </Typography>
           </div>
         )
@@ -256,61 +185,34 @@ const TrainingListTable = () => {
 
       columnHelper.accessor('startDate', {
         header: 'Periode',
-
         cell: ({ row }) => (
           <div className='flex flex-col'>
-            <Typography variant='body2'>
-              {new Date(
-                row.original.startDate
-              ).toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-              })}
-            </Typography>
-
-            <Typography
-              variant='caption'
-              color='text.secondary'
-            >
-              s/d{' '}
-              {new Date(
-                row.original.endDate
-              ).toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-              })}
+            <Typography variant='body2'>{formatShortDate(row.original.startDate)}</Typography>
+            <Typography variant='caption' color='text.secondary'>
+              s/d {formatShortDate(row.original.endDate)}
             </Typography>
           </div>
         )
       }),
 
       columnHelper.accessor('participants', {
-        header: 'Peserta',
-
+        header: 'Kuota Peserta',
         cell: ({ row }) => (
           <div className='flex items-center gap-2'>
             <i className='tabler-users text-textSecondary' />
-
-            <Typography>
-              {row.original.participants}
-            </Typography>
+            <Typography>{row.original.participants}</Typography>
           </div>
         )
       }),
 
       columnHelper.accessor('status', {
         header: 'Status',
-
         cell: ({ row }) => {
-          const status =
-            trainingStatus[row.original.status]
-
+          const statusCfg = resolveTrainingStatus(row.original.status)
           return (
             <Chip
-              label={status.text}
-              color={status.color}
+              label={statusCfg.text}
+              color={statusCfg.color}
               variant='tonal'
               size='small'
             />
@@ -321,29 +223,24 @@ const TrainingListTable = () => {
       columnHelper.display({
         id: 'action',
         header: 'Aksi',
-
         cell: ({ row }) => (
           <div className='flex items-center'>
             <OptionMenu
-              iconButtonProps={{
-                size: 'medium'
-              }}
+              iconButtonProps={{ size: 'medium' }}
               iconClassName='text-textSecondary text-[22px]'
               options={[
                 {
                   text: 'Lihat Pelatihan',
                   icon: 'tabler-eye',
-                  href: `/admin/trainings/${row.original.id}`,
+                  href: `/admin/trainings/${encodeURIComponent(row.original.trainingId)}`,
                   linkProps: {
-                    className:
-                      'flex items-center is-full plb-1.5 pli-4'
+                    className: 'flex items-center is-full plb-1.5 pli-4'
                   }
                 }
               ]}
             />
           </div>
         ),
-
         enableSorting: false
       })
     ],
@@ -351,26 +248,21 @@ const TrainingListTable = () => {
   )
 
   const table = useReactTable({
-    data,
+    data: rows,
     columns,
-
     filterFns: {
       fuzzy: fuzzyFilter
     },
-
     state: {
       globalFilter
     },
-
     initialState: {
       pagination: {
         pageSize: 6
       }
     },
-
     globalFilterFn: fuzzyFilter,
     onGlobalFilterChange: setGlobalFilter,
-
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -382,24 +274,15 @@ const TrainingListTable = () => {
       {/* Header */}
       <CardContent className='flex justify-between flex-col items-start sm:flex-row sm:items-center gap-y-4'>
         <div className='flex flex-col gap-1'>
-          <Typography variant='h5'>
-            Pelatihan yang Ditangani
-          </Typography>
-
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
-            Daftar pelatihan yang pernah dan sedang
-            ditangani pelatih.
+          <Typography variant='h5'>Pelatihan yang Ditangani</Typography>
+          <Typography variant='body2' color='text.secondary'>
+            Daftar pelatihan yang pernah dan sedang ditangani pelatih.
           </Typography>
         </div>
 
         <DebouncedInput
           value={globalFilter ?? ''}
-          onChange={value =>
-            setGlobalFilter(String(value))
-          }
+          onChange={value => setGlobalFilter(String(value))}
           placeholder='Cari Pelatihan'
           className='max-sm:is-full'
         />
@@ -416,30 +299,16 @@ const TrainingListTable = () => {
                   {header.isPlaceholder ? null : (
                     <div
                       className={classnames({
-                        'flex items-center':
-                          header.column.getIsSorted(),
-                        'cursor-pointer select-none':
-                          header.column.getCanSort()
+                        'flex items-center': header.column.getIsSorted(),
+                        'cursor-pointer select-none': header.column.getCanSort()
                       })}
                       onClick={header.column.getToggleSortingHandler()}
                     >
-                      {flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )}
-
+                      {flexRender(header.column.columnDef.header, header.getContext())}
                       {{
-                        asc: (
-                          <i className='tabler-chevron-up text-xl' />
-                        ),
-                        desc: (
-                          <i className='tabler-chevron-down text-xl' />
-                        )
-                      }[
-                        header.column.getIsSorted() as
-                          | 'asc'
-                          | 'desc'
-                        ] ?? null}
+                        asc: <i className='tabler-chevron-up text-xl' />,
+                        desc: <i className='tabler-chevron-down text-xl' />
+                      }[header.column.getIsSorted() as 'asc' | 'desc'] ?? null}
                     </div>
                   )}
                 </th>
@@ -451,12 +320,7 @@ const TrainingListTable = () => {
           {table.getFilteredRowModel().rows.length === 0 ? (
             <tbody>
             <tr>
-              <td
-                colSpan={
-                  table.getVisibleFlatColumns().length
-                }
-                className='text-center'
-              >
+              <td colSpan={table.getVisibleFlatColumns().length} className='text-center'>
                 Tidak ada data pelatihan
               </td>
             </tr>
@@ -471,12 +335,7 @@ const TrainingListTable = () => {
                 })}
               >
                 {row.getVisibleCells().map(cell => (
-                  <td key={cell.id}>
-                    {flexRender(
-                      cell.column.columnDef.cell,
-                      cell.getContext()
-                    )}
-                  </td>
+                  <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
                 ))}
               </tr>
             ))}
@@ -487,13 +346,9 @@ const TrainingListTable = () => {
 
       {/* Pagination */}
       <TablePagination
-        component={() => (
-          <TablePaginationComponent table={table} />
-        )}
+        component={() => <TablePaginationComponent table={table} />}
         count={table.getFilteredRowModel().rows.length}
-        rowsPerPage={
-          table.getState().pagination.pageSize
-        }
+        rowsPerPage={table.getState().pagination.pageSize}
         page={table.getState().pagination.pageIndex}
         onPageChange={(_, page) => {
           table.setPageIndex(page)

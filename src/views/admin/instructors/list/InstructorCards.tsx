@@ -1,7 +1,7 @@
 'use client'
 
 // React Imports
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 // MUI Imports
 import Grid from '@mui/material/Grid2'
@@ -16,6 +16,11 @@ import Chip from '@mui/material/Chip'
 import InputAdornment from '@mui/material/InputAdornment'
 import MenuItem from '@mui/material/MenuItem'
 import Button from '@mui/material/Button'
+import Skeleton from '@mui/material/Skeleton'
+import Alert from '@mui/material/Alert'
+
+// Third-party Imports
+import Swal from 'sweetalert2'
 
 // Component Imports
 import OptionMenu from '@core/components/option-menu'
@@ -23,446 +28,217 @@ import CustomTextField from '@core/components/mui/TextField'
 import Link from '@components/Link'
 import ManageInstructorExpertiseDialog from './ManageInstructorExpertiseDialog'
 
-// -----------------------------------------------------------------------------
-// Types
-// -----------------------------------------------------------------------------
+// Hook & Type Imports
+import {
+  useInstructors,
+  type ExpertiseOptionDTO,
+  type InstructorCardType
+} from '@/hooks/useInstructors'
 
-export type InstructorCardType = {
-  id: number
-  name: string
-  username: string
-  avatar: string
-  position: string
-  description: string
-
-  rating: number
-  totalReviews: number
-  totalTrainings: number
-  totalParticipants: number
-
-  status: 'active' | 'inactive'
-
-  expertise: {
-    title: string
-    color:
-      | 'primary'
-      | 'secondary'
-      | 'success'
-      | 'error'
-      | 'warning'
-      | 'info'
-  }[]
-
-  participants: {
-    name: string
-    avatar: string
-  }[]
-}
-
-// -----------------------------------------------------------------------------
-// Fake Data
-// -----------------------------------------------------------------------------
-
-const defaultInstructors: InstructorCardType[] = [
-  {
-    id: 1,
-    name: 'Ahmad Fauzan',
-    username: '@ahmad.fauzan',
-    avatar: '/images/avatars/1.png',
-    position: 'Pelatih Teknologi & Digital',
-    description:
-      'Pelatih dengan fokus pada pengembangan kompetensi digital, pemrograman, pengembangan aplikasi web, dan transformasi teknologi.',
-    rating: 4.9,
-    totalReviews: 128,
-    totalTrainings: 24,
-    totalParticipants: 386,
-    status: 'active',
-
-    expertise: [
-      {
-        title: 'Programming',
-        color: 'primary'
-      },
-      {
-        title: 'Laravel',
-        color: 'success'
-      },
-      {
-        title: 'Web Development',
-        color: 'info'
-      },
-      {
-        title: 'Database',
-        color: 'warning'
-      }
-    ],
-
-    participants: [
-      {
-        name: 'Muhammad Rizki',
-        avatar: '/images/avatars/7.png'
-      },
-      {
-        name: 'Fajar Hidayat',
-        avatar: '/images/avatars/8.png'
-      },
-      {
-        name: 'Dimas Pratama',
-        avatar: '/images/avatars/9.png'
-      }
-    ]
-  },
-
-  {
-    id: 2,
-    name: 'Siti Rahma',
-    username: '@siti.rahma',
-    avatar: '/images/avatars/2.png',
-    position: 'Pelatih Kewirausahaan',
-    description:
-      'Berfokus pada pengembangan kewirausahaan, pengelolaan usaha, strategi bisnis, dan pengembangan kapasitas pelaku UMKM.',
-    rating: 4.8,
-    totalReviews: 96,
-    totalTrainings: 18,
-    totalParticipants: 312,
-    status: 'active',
-
-    expertise: [
-      {
-        title: 'Kewirausahaan',
-        color: 'success'
-      },
-      {
-        title: 'UMKM',
-        color: 'warning'
-      },
-      {
-        title: 'Business Planning',
-        color: 'primary'
-      },
-      {
-        title: 'Manajemen',
-        color: 'info'
-      }
-    ],
-
-    participants: [
-      {
-        name: 'Aulia Putri',
-        avatar: '/images/avatars/10.png'
-      },
-      {
-        name: 'Nanda Saputra',
-        avatar: '/images/avatars/11.png'
-      },
-      {
-        name: 'Rina Amelia',
-        avatar: '/images/avatars/12.png'
-      }
-    ]
-  },
-
-  {
-    id: 3,
-    name: 'Budi Santoso',
-    username: '@budi.santoso',
-    avatar: '/images/avatars/3.png',
-    position: 'Pelatih Digital Marketing',
-    description:
-      'Pelatih bidang pemasaran digital dengan pengalaman pada strategi branding, media sosial, pemasaran konten, dan pengembangan bisnis.',
-    rating: 4.8,
-    totalReviews: 87,
-    totalTrainings: 16,
-    totalParticipants: 287,
-    status: 'active',
-
-    expertise: [
-      {
-        title: 'Digital Marketing',
-        color: 'primary'
-      },
-      {
-        title: 'SEO',
-        color: 'success'
-      },
-      {
-        title: 'Branding',
-        color: 'secondary'
-      },
-      {
-        title: 'Social Media',
-        color: 'info'
-      }
-    ],
-
-    participants: [
-      {
-        name: 'Andi Setiawan',
-        avatar: '/images/avatars/13.png'
-      },
-      {
-        name: 'Maya Sari',
-        avatar: '/images/avatars/14.png'
-      },
-      {
-        name: 'Rafi Pratama',
-        avatar: '/images/avatars/15.png'
-      }
-    ]
-  },
-
-  {
-    id: 4,
-    name: 'Dewi Lestari',
-    username: '@dewi.lestari',
-    avatar: '/images/avatars/4.png',
-    position: 'Pelatih Administrasi',
-    description:
-      'Pelatih administrasi dan perkantoran yang berfokus pada pengelolaan dokumen, tata kelola administrasi, dan produktivitas kerja.',
-    rating: 4.7,
-    totalReviews: 72,
-    totalTrainings: 14,
-    totalParticipants: 241,
-    status: 'active',
-
-    expertise: [
-      {
-        title: 'Administrasi',
-        color: 'info'
-      },
-      {
-        title: 'Perkantoran',
-        color: 'primary'
-      },
-      {
-        title: 'Microsoft Office',
-        color: 'success'
-      }
-    ],
-
-    participants: [
-      {
-        name: 'Salsa Maharani',
-        avatar: '/images/avatars/16.png'
-      },
-      {
-        name: 'Putri Ananda',
-        avatar: '/images/avatars/17.png'
-      },
-      {
-        name: 'Rizal Akbar',
-        avatar: '/images/avatars/18.png'
-      }
-    ]
-  },
-
-  {
-    id: 5,
-    name: 'Rizky Pratama',
-    username: '@rizky.pratama',
-    avatar: '/images/avatars/5.png',
-    position: 'Pelatih Industri & Manufaktur',
-    description:
-      'Pelatih bidang industri dan manufaktur dengan fokus pada keselamatan kerja, proses produksi, dan peningkatan kompetensi teknis.',
-    rating: 4.6,
-    totalReviews: 64,
-    totalTrainings: 11,
-    totalParticipants: 198,
-    status: 'active',
-
-    expertise: [
-      {
-        title: 'Manufaktur',
-        color: 'warning'
-      },
-      {
-        title: 'K3',
-        color: 'error'
-      },
-      {
-        title: 'Produksi',
-        color: 'primary'
-      }
-    ],
-
-    participants: [
-      {
-        name: 'Fauzan Ramadhan',
-        avatar: '/images/avatars/19.png'
-      },
-      {
-        name: 'Agus Setiawan',
-        avatar: '/images/avatars/20.png'
-      },
-      {
-        name: 'Doni Kurniawan',
-        avatar: '/images/avatars/21.png'
-      }
-    ]
-  },
-
-  {
-    id: 6,
-    name: 'Nadia Putri',
-    username: '@nadia.putri',
-    avatar: '/images/avatars/6.png',
-    position: 'Pelatih Keuangan',
-    description:
-      'Pelatih pengelolaan keuangan dan pembukuan dengan fokus pada literasi keuangan dan pengelolaan keuangan usaha.',
-    rating: 4.9,
-    totalReviews: 54,
-    totalTrainings: 13,
-    totalParticipants: 176,
-    status: 'active',
-
-    expertise: [
-      {
-        title: 'Keuangan',
-        color: 'success'
-      },
-      {
-        title: 'Pembukuan',
-        color: 'primary'
-      },
-      {
-        title: 'Literasi Keuangan',
-        color: 'warning'
-      }
-    ],
-
-    participants: [
-      {
-        name: 'Novi Anggraini',
-        avatar: '/images/avatars/22.png'
-      },
-      {
-        name: 'Ilham Maulana',
-        avatar: '/images/avatars/23.png'
-      },
-      {
-        name: 'Sarah Aulia',
-        avatar: '/images/avatars/24.png'
-      }
-    ]
-  }
-]
-
-// -----------------------------------------------------------------------------
-// Props
-// -----------------------------------------------------------------------------
+export type { InstructorCardType } from '@/hooks/useInstructors'
 
 type Props = {
   data?: InstructorCardType[]
+  expertiseCatalog?: ExpertiseOptionDTO[]
+  skipInitialFetch?: boolean
+  onSaveExpertises?: (
+    trainerProfileId: string,
+    expertiseIds: number[]
+  ) => Promise<void> | void
+  onToggleStatus?: (
+    trainerProfileId: string,
+    nextStatus: 'active' | 'inactive'
+  ) => Promise<void> | void
+  onDeleteInstructor?: (trainerProfileId: string) => Promise<void> | void
 }
 
-// -----------------------------------------------------------------------------
-// Component
-// -----------------------------------------------------------------------------
+const InstructorCardSkeleton = () => (
+  <Grid size={{ xs: 12, md: 6, lg: 4 }}>
+    <Card className='h-full'>
+      <CardContent className='flex flex-col gap-4 h-full'>
+        <div className='flex items-center gap-3'>
+          <Skeleton variant='circular' width={42} height={42} />
+          <div className='flex-1'>
+            <Skeleton variant='text' width='60%' height={24} />
+            <Skeleton variant='text' width='40%' height={18} />
+          </div>
+        </div>
+        <Skeleton variant='text' height={18} />
+        <Skeleton variant='text' height={18} />
+        <Skeleton variant='text' width='75%' height={18} />
+        <div className='flex gap-2 mt-auto pt-2'>
+          <Skeleton variant='rounded' width={72} height={24} />
+          <Skeleton variant='rounded' width={84} height={24} />
+          <Skeleton variant='rounded' width={64} height={24} />
+        </div>
+      </CardContent>
+    </Card>
+  </Grid>
+)
 
-const InstructorCards = ({ data = defaultInstructors }: Props) => {
+const InstructorCards = ({
+                           data,
+                           expertiseCatalog: initialCatalog = [],
+                           skipInitialFetch = false,
+                           onSaveExpertises,
+                           onToggleStatus,
+                           onDeleteInstructor
+                         }: Props) => {
+  const {
+    instructors,
+    expertiseCatalog,
+    loading,
+    error,
+    refresh,
+    toggleFavorite,
+    saveExpertises,
+    toggleStatus,
+    deleteInstructor
+  } = useInstructors({
+    initialData: data ?? [],
+    initialExpertiseCatalog: initialCatalog,
+    skipInitialFetch: skipInitialFetch || Boolean(data && data.length > 0)
+  })
+
   const [search, setSearch] = useState('')
   const [expertiseFilter, setExpertiseFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [sortBy, setSortBy] = useState('popular')
 
   const [expertiseModalOpen, setExpertiseModalOpen] = useState(false)
+  const [selectedInstructorId, setSelectedInstructorId] = useState<string | null>(
+    null
+  )
 
-  const [selectedInstructor, setSelectedInstructor] =
-    useState<InstructorCardType | null>(null)
+  const selectedInstructor = useMemo(() => {
+    if (!selectedInstructorId) return null
+    return instructors.find(item => item.id === selectedInstructorId) ?? null
+  }, [instructors, selectedInstructorId])
 
-  // ---------------------------------------------------------------------------
-  // Expertise Modal
-  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (expertiseModalOpen && selectedInstructorId && !selectedInstructor) {
+      setExpertiseModalOpen(false)
+      setSelectedInstructorId(null)
+    }
+  }, [expertiseModalOpen, selectedInstructorId, selectedInstructor])
 
-  const handleManageExpertise = (
-    instructor: InstructorCardType
-  ) => {
-    setSelectedInstructor(instructor)
+  const handleManageExpertise = (instructor: InstructorCardType) => {
+    setSelectedInstructorId(instructor.id)
     setExpertiseModalOpen(true)
   }
 
   const handleCloseExpertiseModal = () => {
     setExpertiseModalOpen(false)
-    setSelectedInstructor(null)
+    setSelectedInstructorId(null)
   }
 
-  // ---------------------------------------------------------------------------
-  // Expertise Options
-  // ---------------------------------------------------------------------------
+  const handleToggleInstructorStatus = async (
+    instructor: InstructorCardType,
+    nextStatus: 'active' | 'inactive'
+  ) => {
+    try {
+      if (onToggleStatus) {
+        await onToggleStatus(instructor.id, nextStatus)
+        await refresh({ silent: true })
+      } else {
+        await toggleStatus(instructor.id, nextStatus)
+      }
+    } catch {
+      // Error sudah ditangani / dinotifikasi oleh handler
+    }
+  }
 
-  const expertiseOptions = useMemo(() => {
-    const expertiseSet = new Set<string>()
+  const handleDeleteInstructorClick = async (instructor: InstructorCardType) => {
+    const confirm = await Swal.fire({
+      title: 'Hapus Pelatih?',
+      text: `Data pelatih "${instructor.name}" akan dihapus dari sistem.`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, Hapus',
+      cancelButtonText: 'Batal'
+    })
 
-    data.forEach(instructor => {
-      instructor.expertise.forEach(item => {
-        expertiseSet.add(item.title)
+    if (!confirm.isConfirmed) return
+
+    try {
+      if (onDeleteInstructor) {
+        await onDeleteInstructor(instructor.id)
+        await refresh({ silent: true })
+      } else {
+        await deleteInstructor(instructor.id)
+      }
+    } catch {
+      // Error sudah ditangani / dinotifikasi oleh handler
+    }
+  }
+
+  const resolvedExpertiseOptions = useMemo(() => {
+    const map = new Map<string, ExpertiseOptionDTO>()
+
+    expertiseCatalog.forEach(item => {
+      map.set(item.name, item)
+    })
+
+    instructors.forEach(instructor => {
+      ;(instructor.expertise ?? []).forEach(item => {
+        if (!map.has(item.title)) {
+          map.set(item.title, {
+            id: item.id,
+            name: item.title,
+            color: item.color
+          })
+        }
       })
     })
 
-    return Array.from(expertiseSet).sort()
-  }, [data])
-
-  // ---------------------------------------------------------------------------
-  // Filter & Sort
-  // ---------------------------------------------------------------------------
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  }, [expertiseCatalog, instructors])
 
   const filteredData = useMemo(() => {
     const keyword = search.trim().toLowerCase()
 
-    const filtered = data.filter(instructor => {
+    const filtered = instructors.filter(instructor => {
+      const expertiseList = instructor.expertise ?? []
+
       const matchesSearch =
         !keyword ||
-        instructor.name.toLowerCase().includes(keyword) ||
-        instructor.username.toLowerCase().includes(keyword) ||
-        instructor.position.toLowerCase().includes(keyword) ||
-        instructor.expertise.some(item =>
-          item.title.toLowerCase().includes(keyword)
+        (instructor.name ?? '').toLowerCase().includes(keyword) ||
+        (instructor.username ?? '').toLowerCase().includes(keyword) ||
+        (instructor.position ?? '').toLowerCase().includes(keyword) ||
+        expertiseList.some(item =>
+          (item.title ?? '').toLowerCase().includes(keyword)
         )
 
       const matchesExpertise =
         expertiseFilter === 'all' ||
-        instructor.expertise.some(
-          item => item.title === expertiseFilter
-        )
+        expertiseList.some(item => item.title === expertiseFilter)
 
       const matchesStatus =
-        statusFilter === 'all' ||
-        instructor.status === statusFilter
+        statusFilter === 'all' || instructor.status === statusFilter
 
-      return (
-        matchesSearch &&
-        matchesExpertise &&
-        matchesStatus
-      )
+      return matchesSearch && matchesExpertise && matchesStatus
     })
 
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
         case 'rating':
-          return b.rating - a.rating
-
+          return (b.rating ?? 0) - (a.rating ?? 0)
         case 'trainings':
-          return b.totalTrainings - a.totalTrainings
-
+          return (b.totalTrainings ?? 0) - (a.totalTrainings ?? 0)
         case 'participants':
-          return b.totalParticipants - a.totalParticipants
-
+          return (b.totalParticipants ?? 0) - (a.totalParticipants ?? 0)
         case 'popular':
         default:
-          return b.totalParticipants - a.totalParticipants
+          if (Boolean(a.isPopular) !== Boolean(b.isPopular)) {
+            return a.isPopular ? -1 : 1
+          }
+          return (b.totalParticipants ?? 0) - (a.totalParticipants ?? 0)
       }
     })
-  }, [
-    data,
-    search,
-    expertiseFilter,
-    statusFilter,
-    sortBy
-  ])
+  }, [instructors, search, expertiseFilter, statusFilter, sortBy])
 
-  // ---------------------------------------------------------------------------
-  // Reset Filters
-  // ---------------------------------------------------------------------------
+  const hasActiveFilter =
+    search.trim() !== '' || expertiseFilter !== 'all' || statusFilter !== 'all'
 
   const handleResetFilters = () => {
     setSearch('')
@@ -471,24 +247,15 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
     setSortBy('popular')
   }
 
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
-
   return (
     <div className='flex flex-col gap-6'>
       {/* Filters */}
-
       <Card>
         <CardContent>
           <div className='flex flex-wrap items-center justify-between gap-4'>
-            {/* Search */}
-
             <CustomTextField
               value={search}
-              onChange={event => {
-                setSearch(event.target.value)
-              }}
+              onChange={event => setSearch(event.target.value)}
               placeholder='Cari pelatih, keahlian, atau bidang...'
               className='max-sm:is-full sm:is-[320px]'
               slotProps={{
@@ -502,17 +269,11 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
               }}
             />
 
-            {/* Filter Controls */}
-
             <div className='flex flex-wrap items-center gap-3 max-sm:is-full'>
-              {/* Expertise */}
-
               <CustomTextField
                 select
                 value={expertiseFilter}
-                onChange={event => {
-                  setExpertiseFilter(event.target.value)
-                }}
+                onChange={event => setExpertiseFilter(event.target.value)}
                 label='Keahlian'
                 className='max-sm:is-full sm:is-[190px]'
                 slotProps={{
@@ -521,80 +282,43 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                   }
                 }}
               >
-                <MenuItem value='all'>
-                  Semua Keahlian
-                </MenuItem>
-
-                {expertiseOptions.map(expertise => (
-                  <MenuItem
-                    key={expertise}
-                    value={expertise}
-                  >
-                    {expertise}
+                <MenuItem value='all'>Semua Keahlian</MenuItem>
+                {resolvedExpertiseOptions.map(expertise => (
+                  <MenuItem key={expertise.id} value={expertise.name}>
+                    {expertise.name}
                   </MenuItem>
                 ))}
               </CustomTextField>
 
-              {/* Status */}
-
               <CustomTextField
                 select
                 value={statusFilter}
-                onChange={event => {
-                  setStatusFilter(event.target.value)
-                }}
+                onChange={event => setStatusFilter(event.target.value)}
                 label='Status'
                 className='max-sm:is-full sm:is-[150px]'
               >
-                <MenuItem value='all'>
-                  Semua Status
-                </MenuItem>
-
-                <MenuItem value='active'>
-                  Aktif
-                </MenuItem>
-
-                <MenuItem value='inactive'>
-                  Nonaktif
-                </MenuItem>
+                <MenuItem value='all'>Semua Status</MenuItem>
+                <MenuItem value='active'>Aktif</MenuItem>
+                <MenuItem value='inactive'>Nonaktif</MenuItem>
               </CustomTextField>
-
-              {/* Sort */}
 
               <CustomTextField
                 select
                 value={sortBy}
-                onChange={event => {
-                  setSortBy(event.target.value)
-                }}
+                onChange={event => setSortBy(event.target.value)}
                 label='Urutkan'
                 className='max-sm:is-full sm:is-[180px]'
               >
-                <MenuItem value='popular'>
-                  Paling Populer
-                </MenuItem>
-
-                <MenuItem value='rating'>
-                  Rating Tertinggi
-                </MenuItem>
-
-                <MenuItem value='trainings'>
-                  Pelatihan Terbanyak
-                </MenuItem>
-
-                <MenuItem value='participants'>
-                  Peserta Terbanyak
-                </MenuItem>
+                <MenuItem value='popular'>Paling Populer</MenuItem>
+                <MenuItem value='rating'>Rating Tertinggi</MenuItem>
+                <MenuItem value='trainings'>Pelatihan Terbanyak</MenuItem>
+                <MenuItem value='participants'>Peserta Terbanyak</MenuItem>
               </CustomTextField>
-
-              {/* Reset */}
 
               <Button
                 variant='text'
                 color='secondary'
-                startIcon={
-                  <i className='tabler-refresh' />
-                }
+                startIcon={<i className='tabler-refresh' />}
                 onClick={handleResetFilters}
                 className='max-sm:is-full'
               >
@@ -605,41 +329,49 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
         </CardContent>
       </Card>
 
-      {/* Result Info */}
+      {error && (
+        <Alert
+          severity='error'
+          action={
+            <Button color='inherit' size='small' onClick={() => void refresh()}>
+              Muat Ulang
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
 
+      {/* Result Info */}
       <div className='flex items-center justify-between gap-4'>
         <div>
-          <Typography
-            variant='h5'
-            className='font-semibold'
-          >
+          <Typography variant='h5' className='font-semibold'>
             SDM Pelatih
           </Typography>
-
-          <Typography
-            variant='body2'
-            color='text.secondary'
-          >
-            Kelola tenaga pelatih dan kompetensi yang
-            tersedia untuk program pelatihan.
+          <Typography variant='body2' color='text.secondary'>
+            Kelola tenaga pelatih dan kompetensi yang tersedia untuk program pelatihan.
           </Typography>
         </div>
 
-        <Typography
-          variant='body2'
-          color='text.secondary'
-        >
-          {filteredData.length} pelatih
+        <Typography variant='body2' color='text.secondary'>
+          {loading ? 'Memuat...' : `${filteredData.length} pelatih`}
         </Typography>
       </div>
 
-      {/* Instructor Cards */}
-
-      {filteredData.length > 0 ? (
+      {/* Skeleton saat loading */}
+      {loading ? (
+        <Grid container spacing={6}>
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <InstructorCardSkeleton key={idx} />
+          ))}
+        </Grid>
+      ) : filteredData.length > 0 ? (
         <Grid container spacing={6}>
           {filteredData.map(instructor => {
-            const isPopular =
-              instructor.totalParticipants >= 300
+            const nextStatus =
+              instructor.status === 'active' ? 'inactive' : 'active'
+            const expertiseList = instructor.expertise ?? []
+            const ratingValue = instructor.rating ?? 0
 
             return (
               <Grid
@@ -653,11 +385,14 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                 <Card className='h-full'>
                   <CardContent className='flex flex-col gap-4 h-full'>
                     {/* Header */}
-
                     <div className='flex items-center justify-between gap-2'>
                       <div className='flex items-center gap-2 min-is-0'>
                         <Tooltip
-                          title={`${instructor.name} ${instructor.username}`}
+                          title={
+                            instructor.username
+                              ? `${instructor.name} (${instructor.username})`
+                              : instructor.name
+                          }
                         >
                           <Avatar
                             src={instructor.avatar}
@@ -675,8 +410,8 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                               {instructor.name}
                             </Typography>
 
-                            {isPopular && (
-                              <Tooltip title='Pelatih populer berdasarkan jumlah peserta'>
+                            {instructor.isPopular && (
+                              <Tooltip title='Pelatih sedang populer berdasarkan tren aktivitas terbaru'>
                                 <i className='tabler-flame text-warning text-base shrink-0' />
                               </Tooltip>
                             )}
@@ -693,16 +428,29 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                       </div>
 
                       <div className='flex items-center'>
-                        <Tooltip title='Favorit'>
-                          <IconButton size='small'>
-                            <i className='tabler-star text-textDisabled' />
+                        <Tooltip
+                          title={
+                            instructor.isFavorite
+                              ? 'Hapus dari Favorit'
+                              : 'Tambahkan ke Favorit'
+                          }
+                        >
+                          <IconButton
+                            size='small'
+                            onClick={() => void toggleFavorite(instructor.id)}
+                          >
+                            <i
+                              className={
+                                instructor.isFavorite
+                                  ? 'tabler-star-filled text-warning'
+                                  : 'tabler-star text-textDisabled'
+                              }
+                            />
                           </IconButton>
                         </Tooltip>
 
                         <OptionMenu
-                          iconButtonProps={{
-                            size: 'medium'
-                          }}
+                          iconButtonProps={{ size: 'medium' }}
                           iconClassName='text-textDisabled'
                           options={[
                             {
@@ -715,14 +463,17 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                             },
                             {
                               text: 'Edit Pelatih',
-                              icon: 'tabler-edit'
+                              icon: 'tabler-edit',
+                              menuItemProps: {
+                                component: Link,
+                                href: `/admin/instructors/${instructor.id}/edit`
+                              }
                             },
                             {
                               text: 'Kelola Keahlian',
                               icon: 'tabler-sparkles',
                               menuItemProps: {
-                                onClick: () =>
-                                  handleManageExpertise(instructor)
+                                onClick: () => handleManageExpertise(instructor)
                               }
                             },
                             {
@@ -741,9 +492,7 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                                 href: `/admin/instructors/${instructor.id}/evaluations`
                               }
                             },
-                            {
-                              divider: true
-                            },
+                            { divider: true },
                             {
                               text:
                                 instructor.status === 'active'
@@ -752,14 +501,23 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                               icon:
                                 instructor.status === 'active'
                                   ? 'tabler-user-off'
-                                  : 'tabler-user-check'
+                                  : 'tabler-user-check',
+                              menuItemProps: {
+                                onClick: () =>
+                                  void handleToggleInstructorStatus(
+                                    instructor,
+                                    nextStatus
+                                  )
+                              }
                             },
                             {
                               text: 'Hapus Pelatih',
                               icon: 'tabler-trash',
                               menuItemProps: {
                                 className:
-                                  'text-error hover:bg-[var(--mui-palette-error-lightOpacity)]'
+                                  'text-error hover:bg-[var(--mui-palette-error-lightOpacity)]',
+                                onClick: () =>
+                                  void handleDeleteInstructorClick(instructor)
                               }
                             }
                           ]}
@@ -768,137 +526,123 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                     </div>
 
                     {/* Description */}
-
-                    <Tooltip
-                      title={
-                        <div
-                          style={{
-                            maxWidth: 360,
-                            whiteSpace: 'normal',
-                            lineHeight: 1.6
-                          }}
+                    {instructor.description ? (
+                      <Tooltip
+                        title={
+                          <div
+                            style={{
+                              maxWidth: 360,
+                              whiteSpace: 'normal',
+                              lineHeight: 1.6
+                            }}
+                          >
+                            {instructor.description}
+                          </div>
+                        }
+                        arrow
+                        placement='top-start'
+                      >
+                        <Typography
+                          className='line-clamp-3 cursor-help'
+                          color='text.secondary'
                         >
                           {instructor.description}
-                        </div>
-                      }
-                      arrow
-                      placement='top-start'
-                    >
+                        </Typography>
+                      </Tooltip>
+                    ) : (
                       <Typography
-                        className='line-clamp-3 cursor-help'
-                        color='text.secondary'
+                        variant='body2'
+                        color='text.disabled'
+                        className='italic'
                       >
-                        {instructor.description}
+                        Belum ada deskripsi pelatih.
                       </Typography>
-                    </Tooltip>
+                    )}
 
                     {/* Statistics */}
-
                     <div className='flex items-center flex-wrap gap-x-5 gap-y-3'>
-                      {/* Rating */}
-
                       <Tooltip
-                        title={`${instructor.rating.toFixed(
-                          1
-                        )} dari ${instructor.totalReviews} evaluasi`}
+                        title={`${ratingValue.toFixed(1)} dari ${instructor.totalReviews ?? 0} evaluasi`}
                       >
                         <div className='flex items-center gap-1.5 cursor-help'>
                           <i className='tabler-star-filled text-warning text-lg' />
-
-                          <Typography
-                            variant='body2'
-                            className='font-medium'
-                          >
-                            {instructor.rating.toFixed(1)}
+                          <Typography variant='body2' className='font-medium'>
+                            {ratingValue.toFixed(1)}
                           </Typography>
-
-                          <Typography
-                            variant='caption'
-                            color='text.secondary'
-                          >
-                            ({instructor.totalReviews})
+                          <Typography variant='caption' color='text.secondary'>
+                            ({instructor.totalReviews ?? 0})
                           </Typography>
                         </div>
                       </Tooltip>
 
-                      {/* Trainings */}
-
                       <Tooltip
-                        title={`${instructor.totalTrainings} pelatihan yang telah ditangani`}
+                        title={`${instructor.totalTrainings ?? 0} pelatihan yang telah ditangani`}
                       >
                         <div className='flex items-center gap-1.5 cursor-help'>
                           <i className='tabler-school text-textSecondary' />
-
-                          <Typography
-                            variant='body2'
-                            color='text.secondary'
-                          >
-                            {instructor.totalTrainings} Pelatihan
+                          <Typography variant='body2' color='text.secondary'>
+                            {instructor.totalTrainings ?? 0} Pelatihan
                           </Typography>
                         </div>
                       </Tooltip>
 
-                      {/* Participants */}
+                      {(instructor.totalParticipants ?? 0) > 0 && (
+                        <Tooltip
+                          title={`${instructor.totalParticipants} peserta telah mengikuti pelatihan`}
+                          arrow
+                        >
+                          <div className='flex items-center gap-2 min-h-[36px] cursor-help'>
+                            <AvatarGroup
+                              total={instructor.totalParticipants}
+                              className='items-center'
+                              sx={{
+                                '& .MuiAvatar-root': {
+                                  width: '1.9rem',
+                                  height: '1.9rem',
+                                  fontSize: '0.7rem',
+                                  border:
+                                    '2px solid var(--mui-palette-background-paper)',
+                                  transition: 'transform 180ms ease'
+                                },
+                                '& .MuiAvatar-root:hover': {
+                                  transform: 'translateY(-3px)'
+                                }
+                              }}
+                            >
+                              {(instructor.participants ?? [])
+                                .slice(0, 2)
+                                .map((participant, index) => (
+                                  <Tooltip
+                                    key={`${participant.name}-${index}`}
+                                    title={participant.name}
+                                    arrow
+                                    placement='top'
+                                  >
+                                    <Avatar
+                                      src={participant.avatar}
+                                      alt={participant.name}
+                                    />
+                                  </Tooltip>
+                                ))}
+                            </AvatarGroup>
 
-                      <Tooltip
-                        title={`${instructor.totalParticipants} peserta telah mengikuti pelatihan`}
-                        arrow
-                      >
-                        <div className='flex items-center gap-2 min-h-[36px] cursor-help'>
-                          <AvatarGroup
-                            total={instructor.totalParticipants}
-                            className='items-center'
-                            sx={{
-                              '& .MuiAvatar-root': {
-                                width: '1.9rem',
-                                height: '1.9rem',
-                                fontSize: '0.7rem',
-                                border:
-                                  '2px solid var(--mui-palette-background-paper)',
-                                transition: 'transform 180ms ease'
-                              },
-                              '& .MuiAvatar-root:hover': {
-                                transform: 'translateY(-3px)'
-                              }
-                            }}
-                          >
-                            {instructor.participants
-                              .slice(0, 2)
-                              .map((participant, index) => (
-                                <Tooltip
-                                  key={`${participant.name}-${index}`}
-                                  title={participant.name}
-                                  arrow
-                                  placement='top'
-                                >
-                                  <Avatar
-                                    src={participant.avatar}
-                                    alt={participant.name}
-                                  />
-                                </Tooltip>
-                              ))}
-                          </AvatarGroup>
-
-                          <Typography
-                            variant='body2'
-                            color='text.secondary'
-                            className='font-medium'
-                          >
-                            Peserta
-                          </Typography>
-                        </div>
-                      </Tooltip>
+                            <Typography
+                              variant='body2'
+                              color='text.secondary'
+                              className='font-medium'
+                            >
+                              Peserta
+                            </Typography>
+                          </div>
+                        </Tooltip>
+                      )}
                     </div>
 
                     {/* Expertise & Status */}
-
                     <div className='mt-auto flex flex-col gap-3'>
-                      {/* Expertise */}
-
                       <div className='flex flex-col gap-2'>
                         <div className='flex items-center gap-1.5'>
                           <i className='tabler-sparkles text-textSecondary text-sm' />
-
                           <Typography
                             variant='caption'
                             color='text.secondary'
@@ -909,52 +653,50 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                         </div>
 
                         <div className='flex items-center gap-2 flex-wrap'>
-                          {instructor.expertise
-                            .slice(0, 3)
-                            .map((expertise, index) => (
-                              <Chip
-                                key={index}
-                                variant='tonal'
-                                size='small'
-                                label={expertise.title}
-                                color={expertise.color}
-                              />
-                            ))}
+                          {expertiseList.length > 0 ? (
+                            <>
+                              {expertiseList.slice(0, 3).map(expertise => (
+                                <Chip
+                                  key={expertise.id}
+                                  variant='tonal'
+                                  size='small'
+                                  label={expertise.title}
+                                  color={expertise.color}
+                                />
+                              ))}
 
-                          {instructor.expertise.length > 3 && (
-                            <Tooltip
-                              title={
-                                <div
-                                  className='flex flex-col gap-1'
-                                  style={{
-                                    lineHeight: 1.6
-                                  }}
+                              {expertiseList.length > 3 && (
+                                <Tooltip
+                                  title={
+                                    <div
+                                      className='flex flex-col gap-1'
+                                      style={{ lineHeight: 1.6 }}
+                                    >
+                                      {expertiseList.slice(3).map(item => (
+                                        <span key={item.id}>- {item.title}</span>
+                                      ))}
+                                    </div>
+                                  }
+                                  arrow
+                                  placement='top'
                                 >
-                                  {instructor.expertise
-                                    .slice(3)
-                                    .map((item, index) => (
-                                      <span key={index}>
-                                        • {item.title}
-                                      </span>
-                                    ))}
-                                </div>
-                              }
-                              arrow
-                              placement='top'
-                            >
-                              <Chip
-                                variant='tonal'
-                                size='small'
-                                label={`+${instructor.expertise.length - 3}`}
-                                color='secondary'
-                                className='cursor-help'
-                              />
-                            </Tooltip>
+                                  <Chip
+                                    variant='tonal'
+                                    size='small'
+                                    label={`+${expertiseList.length - 3}`}
+                                    color='secondary'
+                                    className='cursor-help'
+                                  />
+                                </Tooltip>
+                              )}
+                            </>
+                          ) : (
+                            <Typography variant='caption' color='text.disabled'>
+                              Belum ada keahlian terdaftar
+                            </Typography>
                           )}
                         </div>
                       </div>
-
-                      {/* Status */}
 
                       <div className='flex items-center justify-between gap-3 pt-3 border-t border-divider'>
                         <div className='flex items-center gap-1.5'>
@@ -965,7 +707,6 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                                 : 'tabler-shield-off text-textSecondary'
                             }
                           />
-
                           <Typography
                             variant='caption'
                             color='text.secondary'
@@ -979,9 +720,7 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                           size='small'
                           variant='tonal'
                           color={
-                            instructor.status === 'active'
-                              ? 'success'
-                              : 'secondary'
+                            instructor.status === 'active' ? 'success' : 'secondary'
                           }
                           icon={
                             <i
@@ -993,9 +732,7 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
                             />
                           }
                           label={
-                            instructor.status === 'active'
-                              ? 'Aktif'
-                              : 'Nonaktif'
+                            instructor.status === 'active' ? 'Aktif' : 'Nonaktif'
                           }
                         />
                       </div>
@@ -1013,29 +750,28 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
               <i className='tabler-user-search text-3xl text-textSecondary' />
             </div>
 
-            <Typography
-              variant='h6'
-              className='mbe-1'
-            >
-              Pelatih tidak ditemukan
+            <Typography variant='h6' className='mbe-1'>
+              {hasActiveFilter
+                ? 'Pelatih tidak ditemukan'
+                : 'Belum ada data pelatih'}
             </Typography>
 
-            <Typography
-              variant='body2'
-              color='text.secondary'
-              className='mbe-4'
-            >
-              Coba ubah kata pencarian atau filter yang digunakan.
+            <Typography variant='body2' color='text.secondary' className='mbe-4'>
+              {hasActiveFilter
+                ? 'Coba ubah kata pencarian atau filter yang digunakan.'
+                : 'Data pelatih di database masih kosong.'}
             </Typography>
 
-            <Button
-              variant='outlined'
-              color='secondary'
-              startIcon={<i className='tabler-refresh' />}
-              onClick={handleResetFilters}
-            >
-              Reset Filter
-            </Button>
+            {hasActiveFilter && (
+              <Button
+                variant='outlined'
+                color='secondary'
+                startIcon={<i className='tabler-refresh' />}
+                onClick={handleResetFilters}
+              >
+                Reset Filter
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -1043,8 +779,24 @@ const InstructorCards = ({ data = defaultInstructors }: Props) => {
       <ManageInstructorExpertiseDialog
         open={expertiseModalOpen}
         instructor={selectedInstructor}
-        expertiseOptions={expertiseOptions}
+        expertiseOptions={resolvedExpertiseOptions}
         onClose={handleCloseExpertiseModal}
+        onSave={async (expertiseIds: number[]) => {
+          if (!selectedInstructor) return
+
+          try {
+            if (onSaveExpertises) {
+              await onSaveExpertises(selectedInstructor.id, expertiseIds)
+              await refresh({ silent: true })
+            } else {
+              await saveExpertises(selectedInstructor.id, expertiseIds)
+            }
+
+            handleCloseExpertiseModal()
+          } catch {
+            // Error sudah ditangani / dinotifikasi oleh handler
+          }
+        }}
       />
     </div>
   )
