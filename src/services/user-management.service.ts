@@ -238,6 +238,39 @@ export class UserManagementService {
     )
   }
 
+  static async isAdminOrStaff(userId: string): Promise<boolean> {
+    const userRoles = await prisma.userRole.findMany({
+      where: { userId },
+      include: {
+        role: {
+          select: {
+            name: true,
+            panel: true,
+            isActive: true
+          }
+        }
+      }
+    })
+
+    return userRoles.some(ur => {
+      if (!ur.role.isActive) return false
+      const name = ur.role.name.toUpperCase()
+      const panel = ur.role.panel.toUpperCase()
+
+      return (
+        panel === 'ADMIN' ||
+        panel === 'STAFF' ||
+        panel === 'PEGAWAI' ||
+        name === 'ADMIN' ||
+        name === 'SUPER_ADMIN' ||
+        name === 'ADMINISTRATOR' ||
+        name === 'STAFF' ||
+        name === 'PEGAWAI' ||
+        name === 'EMPLOYEE'
+      )
+    })
+  }
+
   static async getPrimaryAdminId(): Promise<string | null> {
     const admins = await prisma.user.findMany({
       where: {

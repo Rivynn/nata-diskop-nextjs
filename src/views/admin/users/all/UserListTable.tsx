@@ -99,6 +99,8 @@ type TableProps = {
   tableData?: UsersType[]
   currentUserId?: string | number | null
   loading?: boolean
+  readOnly?: boolean
+  detailBasePath?: string
   onDataChange?: (data: UsersType[]) => void
   onCreateUser?: (
     payload: Record<string, unknown>
@@ -268,6 +270,8 @@ const UserListTable = ({
                          tableData,
                          currentUserId,
                          loading = false,
+                         readOnly = false,
+                         detailBasePath = '/admin/users',
                          onDataChange,
                          onCreateUser,
                          onPatchUser,
@@ -985,23 +989,25 @@ return { ok: true, message: 'Data pengguna berhasil diperbarui.' }
           return (
             <div className='flex items-center justify-end gap-1'>
               <Tooltip title='Lihat detail'>
-                <IconButton size='small' component={Link} href={`/admin/users/${user.id}`}>
+                <IconButton size='small' component={Link} href={`${detailBasePath}/${user.id}`}>
                   <i className='tabler-eye text-textSecondary' />
                 </IconButton>
               </Tooltip>
 
-              <OptionMenu
-                iconButtonProps={{ size: 'small' }}
-                iconClassName='text-textSecondary'
-                options={getUserActions(user)}
-              />
+              {!readOnly && (
+                <OptionMenu
+                  iconButtonProps={{ size: 'small' }}
+                  iconClassName='text-textSecondary'
+                  options={getUserActions(user)}
+                />
+              )}
             </div>
           )
         },
         enableSorting: false
       })
     ],
-    [getUserActions]
+    [detailBasePath, getUserActions, readOnly]
   )
 
   const table = useReactTable({
@@ -1078,14 +1084,16 @@ return { ok: true, message: 'Data pengguna berhasil diperbarui.' }
               Export
             </Button>
 
-            <Button
-              variant='contained'
-              startIcon={<i className='tabler-plus' />}
-              onClick={handleAddUser}
-              className='max-sm:is-full'
-            >
-              Tambah Pengguna
-            </Button>
+            {!readOnly && (
+              <Button
+                variant='contained'
+                startIcon={<i className='tabler-plus' />}
+                onClick={handleAddUser}
+                className='max-sm:is-full'
+              >
+                Tambah Pengguna
+              </Button>
+            )}
           </div>
         </div>
 

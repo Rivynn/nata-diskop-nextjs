@@ -379,7 +379,20 @@ const InstructorAccount = ({ form }: Props) => {
                         ))}
                       </div>
 
-                      <Typography variant='caption' color='text.secondary'>
+                      <Typography
+                        variant='caption'
+                        sx={{
+                          fontWeight: 600,
+                          color:
+                            passwordStrength <= 1
+                              ? 'error.main'
+                              : passwordStrength === 2
+                                ? 'warning.main'
+                                : passwordStrength === 3
+                                  ? 'info.main'
+                                  : 'success.main'
+                        }}
+                      >
                         {passwordStrengthLabel}
                       </Typography>
                     </div>
@@ -409,11 +422,39 @@ const InstructorAccount = ({ form }: Props) => {
 
                       <Typography
                         variant='caption'
+                        color={/[a-z]/.test(values.password) ? 'success.main' : 'text.secondary'}
+                        className={styles.passwordRequirement}
+                      >
+                        <i
+                          className={
+                            /[a-z]/.test(values.password) ? 'tabler-check' : 'tabler-circle'
+                          }
+                        />
+                        Huruf kecil
+                      </Typography>
+
+                      <Typography
+                        variant='caption'
                         color={/\d/.test(values.password) ? 'success.main' : 'text.secondary'}
                         className={styles.passwordRequirement}
                       >
                         <i className={/\d/.test(values.password) ? 'tabler-check' : 'tabler-circle'} />
                         Angka
+                      </Typography>
+
+                      <Typography
+                        variant='caption'
+                        color={/[^A-Za-z0-9]/.test(values.password) ? 'success.main' : 'text.secondary'}
+                        className={styles.passwordRequirement}
+                      >
+                        <i
+                          className={
+                            /[^A-Za-z0-9]/.test(values.password)
+                              ? 'tabler-check'
+                              : 'tabler-circle'
+                          }
+                        />
+                        Simbol
                       </Typography>
                     </div>
                   </>

@@ -15,7 +15,15 @@ import type { UsersType } from '@/types/apps/userTypes'
 import UserListTable from './UserListTable'
 import UserListCards from './UserListCards'
 
-const UserList = ({ userData }: { userData?: UsersType[] }) => {
+const UserList = ({
+  userData,
+  readOnly = false,
+  detailBasePath = '/admin/users'
+}: {
+  userData?: UsersType[]
+  readOnly?: boolean
+  detailBasePath?: string
+}) => {
   const {
     users,
     setUsers,
@@ -51,10 +59,12 @@ const UserList = ({ userData }: { userData?: UsersType[] }) => {
       <Grid size={{ xs: 12 }}>
         <UserListTable
           tableData={users as unknown as UsersType[]}
+          readOnly={readOnly}
+          detailBasePath={detailBasePath}
           onDataChange={setUsers as unknown as (data: UsersType[]) => void}
-          onCreateUser={createUser as any}
-          onPatchUser={patchUser}
-          onRemoveUser={removeUser}
+          onCreateUser={readOnly ? undefined : (createUser as any)}
+          onPatchUser={readOnly ? undefined : patchUser}
+          onRemoveUser={readOnly ? undefined : removeUser}
         />
       </Grid>
     </Grid>

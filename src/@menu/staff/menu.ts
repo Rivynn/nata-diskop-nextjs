@@ -40,7 +40,7 @@ const staffMenu = [
         ]
       },
       {
-        label: 'Peserta',
+        label: 'Peserta & Pengguna',
         icon: 'tabler-users',
         children: [
           {
@@ -48,6 +48,10 @@ const staffMenu = [
             href: '/staff/participants',
             badgeKey: 'pendingParticipants',
             badgeColor: 'error'
+          },
+          {
+            label: 'Semua Pengguna',
+            href: '/staff/users'
           },
           {
             label: 'Pendaftaran',

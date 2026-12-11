@@ -113,6 +113,12 @@ export const SHORTCUTS_BY_PANEL: Record<NavPanelKey, ShortcutsType[]> = {
       subtitle: 'Kelengkapan & Dokumen'
     },
     {
+      url: '/staff/users',
+      icon: 'tabler-users-group',
+      title: 'Seluruh Pengguna',
+      subtitle: 'Profil Semua Akun'
+    },
+    {
       url: '/staff/registrations',
       icon: 'tabler-clipboard-check',
       title: 'Pendaftaran',

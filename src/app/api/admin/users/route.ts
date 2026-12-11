@@ -13,11 +13,11 @@ export async function GET() {
       return NextResponse.json({ success: false, message: 'Sesi tidak valid.' }, { status: 401 })
     }
 
-    const canAccess = await UserManagementService.isAdmin(userId)
+    const canAccess = await UserManagementService.isAdminOrStaff(userId)
 
     if (!canAccess) {
       return NextResponse.json(
-        { success: false, message: 'Akses ditolak. Khusus administrator.' },
+        { success: false, message: 'Akses ditolak. Khusus administrator atau pegawai.' },
         { status: 403 }
       )
     }

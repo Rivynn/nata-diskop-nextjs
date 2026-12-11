@@ -386,10 +386,10 @@ export const NavbarSearchService = {
           } else if (u.employee?.id) {
             href = `/admin/employees/${u.employee.id}`
           } else {
-            href = `/admin/users?search=${encodeURIComponent(u.email || u.fullName)}`
+            href = `/admin/users/${u.id}`
           }
         } else {
-          href = isParticipant ? `/staff/participants/${u.id}` : '/staff/chat'
+          href = isParticipant ? `/staff/participants/${u.id}` : `/staff/users/${u.id}`
         }
 
         const code =
