@@ -274,9 +274,9 @@ export class TrainerTasksService {
             categoryLabel: 'Sertifikat Kelulusan',
             urgency: training.status === 'COMPLETED' ? 'URGENT' : 'NORMAL',
             urgencyLabel: 'Menunggu Penerbitan',
-            title: `Penerbitan Sertifikat Peserta Lulus (${training.code})`,
+            title: `Pantau Penerbitan Sertifikat (${training.code})`,
             description:
-              'Terdapat peserta yang telah dinyatakan lulus namun sertifikatnya belum diterbitkan.',
+              'Terdapat peserta lulus yang menunggu penerbitan sertifikat oleh Admin/Pegawai.',
             trainingId: training.id,
             trainingCode: training.code,
             trainingTitle: training.title,
@@ -286,8 +286,8 @@ export class TrainerTasksService {
             dueDate: null,
             progressText: `${issuedCount}/${passedCount} sertifikat terbit`,
             progressPercent: pct,
-            actionLabel: 'Kelola Sertifikat',
-            actionHref: `/trainer/trainings/${training.id}/certificates`
+            actionLabel: 'Pantau Sertifikat',
+            actionHref: '/trainer/certificates'
           })
         }
       }

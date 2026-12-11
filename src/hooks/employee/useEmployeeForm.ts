@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useRouter } from 'next/navigation'
-import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
 
 export type EmployeeFormMode = 'create' | 'edit'
 
@@ -300,11 +300,7 @@ export function useEmployeeForm({ mode, employeeId }: UseEmployeeFormOptions) {
         if (!isMountedRef.current || controller.signal.aborted) return
         if (err instanceof DOMException && err.name === 'AbortError') return
 
-        await Swal.fire({
-          title: 'Gagal Memuat Data',
-          text: err instanceof Error ? err.message : 'Terjadi kesalahan.',
-          icon: 'error'
-        })
+        notify.error(err instanceof Error ? err.message : 'Gagal memuat data pegawai.')
       } finally {
         if (isMountedRef.current && !controller.signal.aborted) {
           setLoadingInitial(false)
@@ -476,11 +472,7 @@ export function useEmployeeForm({ mode, employeeId }: UseEmployeeFormOptions) {
           passwordConfirmation: confirmErr || prev.passwordConfirmation
         }))
 
-        await Swal.fire({
-          title: 'Data Belum Lengkap',
-          text: 'Periksa kembali kolom wajib yang ditandai error.',
-          icon: 'warning'
-        })
+        notify.warning('Data belum lengkap. Periksa kembali kolom wajib yang ditandai error.')
         return
       }
     } else if (nameErr || startErr || endErr) {
@@ -491,11 +483,7 @@ export function useEmployeeForm({ mode, employeeId }: UseEmployeeFormOptions) {
         endDate: endErr || prev.endDate
       }))
 
-      await Swal.fire({
-        title: 'Data Belum Lengkap',
-        text: 'Periksa kembali kolom wajib yang ditandai error.',
-        icon: 'warning'
-      })
+      notify.warning('Data belum lengkap. Periksa kembali kolom wajib yang ditandai error.')
       return
     }
 
@@ -632,29 +620,22 @@ export function useEmployeeForm({ mode, employeeId }: UseEmployeeFormOptions) {
 
       if (!isMountedRef.current) return
 
-      await Swal.fire({
-        title: isEdit ? 'Perubahan Disimpan' : 'Pegawai Ditambahkan',
-        text:
-          json?.message ||
+      notify.success(
+        json?.message ||
           (isEdit
             ? 'Data pegawai berhasil diperbarui.'
-            : 'Data pegawai baru berhasil disimpan.'),
-        icon: 'success',
-        confirmButtonText: 'Selesai'
-      })
+            : 'Data pegawai baru berhasil disimpan.')
+      )
 
       router.push('/admin/employees')
       router.refresh()
     } catch (err) {
       if (!isMountedRef.current) return
-      await Swal.fire({
-        title: 'Gagal',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Terjadi kesalahan saat menyimpan.',
-        icon: 'error'
-      })
+      notify.error(
+        err instanceof Error
+          ? err.message
+          : 'Terjadi kesalahan saat menyimpan.'
+      )
     } finally {
       if (isMountedRef.current) {
         setSubmitting(false)

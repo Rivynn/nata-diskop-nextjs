@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
 import { ZodError } from 'zod'
@@ -30,9 +31,18 @@ export async function POST(req: NextRequest) {
       sessionId: user.sessionId
     })
 
-    const response = apiResponse.success(
-      { roles: user.roles, redirectTo: user.redirectTo },
-      'Autentikasi berhasil. Selamat datang kembali.'
+    const response = NextResponse.json(
+      {
+        success: true,
+        status: 'success',
+        message: 'Autentikasi berhasil. Selamat datang kembali.',
+        data: {
+          token,
+          roles: user.roles,
+          redirectTo: user.redirectTo
+        }
+      },
+      { status: 200 }
     )
 
     const cookieOptions = {

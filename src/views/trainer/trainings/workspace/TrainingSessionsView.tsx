@@ -17,12 +17,12 @@ import LinearProgress from '@mui/material/LinearProgress'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Skeleton from '@mui/material/Skeleton'
-import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
 // Core & Type Imports
 import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
 
 import CustomAvatar from '@core/components/mui/Avatar'
 import CustomTextField from '@core/components/mui/TextField'
@@ -154,12 +154,6 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
   const [qrModalOpen, setQrModalOpen] = useState<boolean>(false)
   const [blankPrintOpen, setBlankPrintOpen] = useState<boolean>(false)
 
-  const [snackbar, setSnackbar] = useState<{
-    open: boolean
-    message: string
-    severity: 'success' | 'error'
-  }>({ open: false, message: '', severity: 'success' })
-
   const loadSessions = useCallback(async () => {
     if (!trainingId) return
     try {
@@ -260,18 +254,10 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
 
       setFormModalOpen(false)
       setEditingSession(null)
-      setSnackbar({
-        open: true,
-        message: json.message || 'Sesi berhasil disimpan.',
-        severity: 'success'
-      })
+      notify.success(json.message || 'Sesi berhasil disimpan.')
       await loadSessions()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal menyimpan sesi.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal menyimpan sesi.')
     } finally {
       setSubmitting(false)
     }
@@ -306,18 +292,10 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
       setSelectedSessionId(sessionToOpenAttendance.id)
       setSessionToOpenAttendance(null)
       setQrModalOpen(true)
-      setSnackbar({
-        open: true,
-        message: `Sesi absensi dibuka (Kode: ${config.attendanceCode}).`,
-        severity: 'success'
-      })
+      notify.success(`Sesi absensi dibuka (Kode: ${config.attendanceCode}).`)
       await loadSessions()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal membuka sesi absensi.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal membuka sesi absensi.')
     } finally {
       setSubmitting(false)
     }
@@ -337,14 +315,10 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
         throw new Error(json?.message || 'Gagal menyelesaikan sesi.')
       }
 
-      setSnackbar({ open: true, message: 'Sesi ditandai selesai.', severity: 'success' })
+      notify.success('Sesi ditandai selesai.')
       await loadSessions()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal menyelesaikan sesi.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal menyelesaikan sesi.')
     } finally {
       setSubmitting(false)
     }
@@ -387,11 +361,7 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
 
       await loadSessions()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal mengubah kehadiran.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal mengubah kehadiran.')
     } finally {
       setUpdatingParticipantId(null)
     }
@@ -427,18 +397,10 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
         throw new Error(json?.message || 'Gagal menandai semua hadir.')
       }
 
-      setSnackbar({
-        open: true,
-        message: json.message || 'Seluruh peserta ditandai hadir.',
-        severity: 'success'
-      })
+      notify.success(json.message || 'Seluruh peserta ditandai hadir.')
       await loadSessions()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal menandai semua hadir.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal menandai semua hadir.')
     } finally {
       setSubmitting(false)
     }
@@ -485,19 +447,11 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
         }))
       }
 
-      setSnackbar({
-        open: true,
-        message: json.message || 'Absensi ulang berhasil dibuka.',
-        severity: 'success'
-      })
+      notify.success(json.message || 'Absensi ulang berhasil dibuka.')
       await loadSessions()
       setQrModalOpen(true)
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal mereset absensi sesi.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal mereset absensi sesi.')
     } finally {
       setSubmitting(false)
     }
@@ -527,18 +481,10 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
         throw new Error(json?.message || 'Gagal mereset status peserta.')
       }
 
-      setSnackbar({
-        open: true,
-        message: json.message || 'Status peserta direset ke Belum Absen.',
-        severity: 'success'
-      })
+      notify.success(json.message || 'Status peserta direset ke Belum Absen.')
       await loadSessions()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Gagal mereset status peserta.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal mereset status peserta.')
     } finally {
       setUpdatingParticipantId(null)
     }
@@ -591,7 +537,7 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
 
   const checkInUrl =
     typeof window !== 'undefined' && activeSession && attendanceCodeValue
-      ? `${window.location.origin}/attendance/${activeSession.id}?code=${encodeURIComponent(attendanceCodeValue)}`
+      ? `${window.location.origin}/participant/trainings/${encodeURIComponent(trainingId)}/learning/attendance/qr?code=${encodeURIComponent(attendanceCodeValue)}`
       : ''
 
   return (
@@ -1217,19 +1163,6 @@ const TrainingSessionsView = ({ trainingId }: Props) => {
           />
         </>
       )}
-
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={3500}
-        onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
-      >
-        <Alert
-          severity={snackbar.severity}
-          onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
     </>
   )
 }

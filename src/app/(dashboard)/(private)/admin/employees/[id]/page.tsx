@@ -1,39 +1,30 @@
 
 // Next Imports
-import { redirect } from 'next/navigation'
-
-// Type Imports
-import type { EmployeeRecord } from '@/views/admin/employees/all/types'
+import { notFound } from 'next/navigation'
 
 // Component Imports
 import EmployeeDetails from '@/views/admin/employees/details'
 
-// Data Imports
-import { getEmployeeData } from '@/app/server/actions'
+// DB & Service Imports
+import { prisma } from '@/libs/prisma'
+import { getEmployeeViewRecordService } from '@/services/employee.service'
 
-const EmployeeDetailsPage = async (
-  props: {
-    params: Promise<{ id: string }>
-  }
-) => {
+export const dynamic = 'force-dynamic'
+
+const EmployeeDetailsPage = async (props: {
+  params: Promise<{ id: string }>
+}) => {
   const params = await props.params
+  const employeeRecord = await getEmployeeViewRecordService(prisma, params.id)
 
-  // Vars
-  const data = await getEmployeeData()
-
-  const filteredData = data?.employees?.find(
-    (item: EmployeeRecord) =>
-      item.id.toString() === params.id
-  )
-
-  if (!filteredData) {
-    redirect('/not-found')
+  if (!employeeRecord) {
+    notFound()
   }
 
   return (
     <EmployeeDetails
-      employeeData={filteredData}
-      employeeId={params.id}
+      employeeData={employeeRecord}
+      employeeId={String(employeeRecord.id)}
     />
   )
 }

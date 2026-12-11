@@ -1,3 +1,5 @@
+import { Suspense } from 'react'
+
 import ParticipantQrAttendanceView from '@/views/participant/learning/attendance/ParticipantQrAttendanceView'
 
 export default async function ParticipantLearningQrAttendancePage(props: {
@@ -5,5 +7,9 @@ export default async function ParticipantLearningQrAttendancePage(props: {
 }) {
   const { id } = await props.params
 
-  return <ParticipantQrAttendanceView trainingId={id} />
+  return (
+    <Suspense fallback={null}>
+      <ParticipantQrAttendanceView trainingId={id} />
+    </Suspense>
+  )
 }

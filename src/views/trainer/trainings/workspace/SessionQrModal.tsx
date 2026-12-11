@@ -1,7 +1,7 @@
 'use client'
 
 // React Imports
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 // MUI Imports
 import Box from '@mui/material/Box'
@@ -11,7 +11,12 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
+
+import QRCode from 'qrcode'
+
+import { notify } from '@/libs/toast'
 
 type Props = {
   open: boolean
@@ -24,54 +29,6 @@ type Props = {
   durationLabel: string
 }
 
-const buildQrMatrix = (seedText: string, size = 25): boolean[][] => {
-  const matrix: boolean[][] = Array.from({ length: size }, () =>
-    Array.from({ length: size }, () => false)
-  )
-
-  const drawFinder = (rowStart: number, colStart: number) => {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const rr = rowStart + r
-        const cc = colStart + c
-        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue
-
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6
-        const isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4
-        const isInsideBox = r >= 0 && r <= 6 && c >= 0 && c <= 6
-
-        matrix[rr][cc] = isInsideBox ? isBorder || isCenter : false
-      }
-    }
-  }
-
-  drawFinder(0, 0)
-  drawFinder(0, size - 7)
-  drawFinder(size - 7, 0)
-
-  let hash = 2166136261
-  for (let i = 0; i < seedText.length; i++) {
-    hash ^= seedText.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const inTopLeft = r < 8 && c < 8
-      const inTopRight = r < 8 && c >= size - 8
-      const inBottomLeft = r >= size - 8 && c < 8
-      if (inTopLeft || inTopRight || inBottomLeft) continue
-
-      hash = Math.imul(hash ^ (r * 31 + c * 17 + iSafe(r, c)), 16777619)
-      matrix[r][c] = ((hash >>> 0) % 100) < 46
-    }
-  }
-
-  return matrix
-}
-
-const iSafe = (r: number, c: number) => ((r + 3) * (c + 7)) % 97
-
 const SessionQrModal = ({
                           open,
                           onClose,
@@ -83,23 +40,45 @@ const SessionQrModal = ({
                           durationLabel
                         }: Props) => {
   const [copied, setCopied] = useState<'CODE' | 'LINK' | null>(null)
+  const [qrDataUrl, setQrDataUrl] = useState<string>('')
 
-  const qrMatrix = useMemo(
-    () => buildQrMatrix(`${attendanceCode}|${checkInUrl}`),
-    [attendanceCode, checkInUrl]
-  )
+  const qrContent = checkInUrl || attendanceCode
+
+  useEffect(() => {
+    let active = true
+    if (!open || !qrContent) {
+      setQrDataUrl('')
+      return
+    }
+
+    QRCode.toDataURL(qrContent, {
+      width: 320,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0f172a', light: '#ffffff' }
+    })
+      .then(url => {
+        if (active) setQrDataUrl(url)
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [open, qrContent])
 
   const handleCopy = async (text: string, type: 'CODE' | 'LINK') => {
     try {
       await navigator.clipboard.writeText(text)
       setCopied(type)
+      notify.success(type === 'CODE' ? 'Kode absensi disalin.' : 'Tautan absensi disalin.')
       setTimeout(() => setCopied(null), 1800)
     } catch {
-      // Abaikan jika clipboard diblokir browser
+      notify.error('Gagal menyalin ke clipboard.')
     }
   }
-
-  const gridSize = qrMatrix.length
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth='md' fullWidth>
@@ -126,29 +105,17 @@ const SessionQrModal = ({
               flexShrink: 0
             }}
           >
-            <svg
-              width={280}
-              height={280}
-              viewBox={`0 0 ${gridSize} ${gridSize}`}
-              shapeRendering='crispEdges'
-              aria-label={`QR Code Absensi ${attendanceCode}`}
-            >
-              <rect width={gridSize} height={gridSize} fill='#ffffff' />
-              {qrMatrix.map((row, rIdx) =>
-                row.map((cell, cIdx) =>
-                  cell ? (
-                    <rect
-                      key={`${rIdx}-${cIdx}`}
-                      x={cIdx}
-                      y={rIdx}
-                      width={1}
-                      height={1}
-                      fill='#111827'
-                    />
-                  ) : null
-                )
-              )}
-            </svg>
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                width={280}
+                height={280}
+                alt={`QR Code Absensi ${attendanceCode}`}
+                className='block'
+              />
+            ) : (
+              <Skeleton variant='rounded' width={280} height={280} />
+            )}
           </Box>
 
           {/* Kode Absensi & Info Sesi */}

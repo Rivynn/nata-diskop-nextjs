@@ -137,22 +137,23 @@ const Preview = ({ participantId, backBasePath = '/admin/participants' }: Previe
   useEffect(() => {
     if (!data) return
     const origin = typeof window !== 'undefined' ? window.location.origin : ''
-    const qrPayload = JSON.stringify({
-      code: cardCode,
-      verify: verificationCode,
-      name: data.user.fullName,
-      training: activeTraining?.code ?? 'GENERAL',
-      url: origin ? `${origin}${backBasePath}/${data.user.id}` : undefined
-    })
+    const params = new URLSearchParams({ type: 'participant' })
+    if (activeTraining?.code) {
+      params.set('training', activeTraining.code)
+    }
+
+    const verifyPath = `/verify/card/${encodeURIComponent(data.user.publicId)}?${params.toString()}`
+    const qrPayload = origin ? `${origin}${verifyPath}` : verifyPath
 
     QRCode.toDataURL(qrPayload, {
       width: 240,
       margin: 1,
+      errorCorrectionLevel: 'M',
       color: { dark: '#0f172a', light: '#ffffff' }
     })
       .then(url => setQrDataUrl(url))
       .catch(() => setQrDataUrl(''))
-  }, [activeTraining?.code, backBasePath, cardCode, data, verificationCode])
+  }, [activeTraining?.code, data])
 
   const handlePrint = () => {
     window.print()

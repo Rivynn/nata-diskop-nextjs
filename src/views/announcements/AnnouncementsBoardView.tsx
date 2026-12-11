@@ -30,6 +30,7 @@ import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
+import { notify } from '@/libs/toast'
 import type {
   AnnouncementCategoryKey,
   AnnouncementClassOption,
@@ -126,7 +127,6 @@ const AnnouncementsBoardView = ({ panelTitle }: Props) => {
   const [data, setData] = useState<AnnouncementListResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   // Filters
   const [scopeTab, setScopeTab] = useState<'ALL' | 'GLOBAL' | 'CLASS' | 'UNREAD'>(
@@ -293,7 +293,7 @@ const AnnouncementsBoardView = ({ panelTitle }: Props) => {
           stats: { ...prev.stats, unread: 0 }
         }
       })
-      setToastMsg('Semua pengumuman ditandai telah dibaca.')
+      notify.success('Semua pengumuman ditandai telah dibaca.')
     } catch {
       // ignore
     }
@@ -422,7 +422,7 @@ const AnnouncementsBoardView = ({ panelTitle }: Props) => {
       }
 
       setComposerOpen(false)
-      setToastMsg(
+      notify.success(
         editingItem
           ? 'Pengumuman berhasil diperbarui.'
           : 'Pengumuman berhasil dipublikasikan ke papan siaran.'
@@ -451,16 +451,14 @@ const AnnouncementsBoardView = ({ panelTitle }: Props) => {
       if (!res.ok || json?.success === false) {
         throw new Error(json?.message || 'Gagal memperbarui pin.')
       }
-      setToastMsg(
+      notify.success(
         !item.isPinned
           ? 'Pengumuman disematkan ke posisi teratas.'
           : 'Semat pengumuman dilepaskan.'
       )
       await fetchAnnouncements()
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal mengubah status pin.'
-      )
+      notify.error(err instanceof Error ? err.message : 'Gagal mengubah status pin.')
     }
   }
 
@@ -480,12 +478,10 @@ const AnnouncementsBoardView = ({ panelTitle }: Props) => {
       if (readingItem?.id === deletingItem.id) {
         setReadingItem(null)
       }
-      setToastMsg('Pengumuman berhasil dihapus.')
+      notify.success('Pengumuman berhasil dihapus.')
       await fetchAnnouncements()
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menghapus pengumuman.'
-      )
+      notify.error(err instanceof Error ? err.message : 'Gagal menghapus pengumuman.')
     } finally {
       setDeleting(false)
     }
@@ -756,12 +752,6 @@ const AnnouncementsBoardView = ({ panelTitle }: Props) => {
   return (
     <Box className='flex flex-col gap-5'>
       {loading && <LinearProgress />}
-
-      {toastMsg && (
-        <Alert severity='success' onClose={() => setToastMsg(null)}>
-          {toastMsg}
-        </Alert>
-      )}
 
       {errorMsg && (
         <Alert

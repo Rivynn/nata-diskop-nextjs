@@ -52,6 +52,7 @@ import type {
 } from '@/types/apps/registrationTypes'
 
 // Component Imports
+import { notify } from '@/libs/toast'
 import TableFilters from './TableFilters'
 import OptionMenu from '@core/components/option-menu'
 import TablePaginationComponent from '@components/TablePaginationComponent'
@@ -404,6 +405,13 @@ const RegistrationListTable = ({
   const [detailOpen, setDetailOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [promptDialog, setPromptDialog] = useState<{
+    mode: 'note' | 'reject' | 'cancel'
+    registration: TrainingRegistrationTableType
+    value: string
+    error: string
+  } | null>(null)
+  const [submittingPrompt, setSubmittingPrompt] = useState(false)
 
   useEffect(() => {
     isMountedRef.current = true
@@ -424,22 +432,11 @@ const RegistrationListTable = ({
   }, [data, selectedRegistrationId])
 
   const showSuccessAlert = useCallback(async (title: string, message: string) => {
-    await Swal.fire({
-      title,
-      text: message,
-      icon: 'success',
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#16805A'
-    })
+    notify.success(message ? `${title}: ${message}` : title)
   }, [])
 
   const showErrorAlert = useCallback(async (message: string) => {
-    await Swal.fire({
-      title: 'Gagal',
-      text: message,
-      icon: 'error',
-      confirmButtonText: 'Tutup'
-    })
+    notify.error(message || 'Terjadi kesalahan.')
   }, [])
 
   const confirmAction = useCallback(
@@ -553,47 +550,14 @@ const RegistrationListTable = ({
         return
       }
 
-      const result = await Swal.fire({
-        title: 'Tolak pendaftaran?',
-        text: 'Masukkan alasan penolakan pendaftaran peserta.',
-        input: 'textarea',
-        inputLabel: 'Alasan Penolakan',
-        inputPlaceholder: 'Tuliskan alasan penolakan...',
-        inputValidator: value => {
-          if (!value?.trim()) return 'Alasan penolakan wajib diisi.'
-          return undefined
-        },
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Ya, tolak',
-        cancelButtonText: 'Batal',
-        confirmButtonColor: '#d32f2f',
-        cancelButtonColor: '#6c757d',
-        reverseButtons: true
+      setPromptDialog({
+        mode: 'reject',
+        registration,
+        value: registration.rejectionReason || '',
+        error: ''
       })
-
-      const reason = String(result.value ?? '').trim()
-      if (!result.isConfirmed || !reason) return
-
-      try {
-        await commitDecision(registration, {
-          action: 'rejected',
-          description: 'Pendaftaran ditolak oleh administrator',
-          newStatus: 'rejected',
-          rejectionReason: reason,
-          notes: reason
-        })
-        await showSuccessAlert(
-          'Pendaftaran ditolak',
-          'Pendaftaran berhasil ditolak dan alasan telah dicatat.'
-        )
-      } catch (err) {
-        await showErrorAlert(
-          err instanceof Error ? err.message : 'Gagal menolak pendaftaran.'
-        )
-      }
     },
-    [commitDecision, showSuccessAlert, showErrorAlert]
+    []
   )
 
   const handleWaitlistRegistration = useCallback(
@@ -638,89 +602,104 @@ const RegistrationListTable = ({
         return
       }
 
-      const result = await Swal.fire({
-        title: 'Batalkan pendaftaran?',
-        text: 'Tuliskan alasan pembatalan untuk riwayat pendaftaran.',
-        input: 'textarea',
-        inputLabel: 'Alasan Pembatalan',
-        inputPlaceholder: 'Tuliskan alasan pembatalan...',
-        inputValidator: value => {
-          if (!value?.trim()) return 'Alasan pembatalan wajib diisi.'
-          return undefined
-        },
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Ya, batalkan',
-        cancelButtonText: 'Kembali',
-        confirmButtonColor: '#d32f2f',
-        cancelButtonColor: '#6c757d',
-        reverseButtons: true
+      setPromptDialog({
+        mode: 'cancel',
+        registration,
+        value: '',
+        error: ''
       })
-
-      const notes = String(result.value ?? '').trim()
-      if (!result.isConfirmed || !notes) return
-
-      try {
-        await commitDecision(registration, {
-          action: 'cancelled',
-          description: 'Pendaftaran dibatalkan oleh administrator',
-          newStatus: 'cancelled',
-          notes
-        })
-        await showSuccessAlert(
-          'Pendaftaran dibatalkan',
-          'Pembatalan berhasil dicatat dalam riwayat.'
-        )
-      } catch (err) {
-        await showErrorAlert(
-          err instanceof Error ? err.message : 'Gagal membatalkan pendaftaran.'
-        )
-      }
     },
-    [commitDecision, showSuccessAlert, showErrorAlert]
+    []
   )
 
   const handleAddNote = useCallback(
     async (registration: TrainingRegistrationTableType) => {
-      const result = await Swal.fire({
-        title: 'Catatan Administrator',
-        input: 'textarea',
-        inputLabel: 'Catatan Internal',
-        inputValue: registration.adminNotes || '',
-        inputPlaceholder: 'Tuliskan catatan internal...',
-        inputValidator: value => {
-          if (!value?.trim()) return 'Catatan tidak boleh kosong.'
-          return undefined
-        },
-        showCancelButton: true,
-        confirmButtonText: 'Simpan Catatan',
-        cancelButtonText: 'Batal',
-        confirmButtonColor: '#16805A',
-        cancelButtonColor: '#6c757d',
-        reverseButtons: true
+      setPromptDialog({
+        mode: 'note',
+        registration,
+        value: registration.adminNotes || '',
+        error: ''
       })
+    },
+    []
+  )
 
-      const notes = String(result.value ?? '').trim()
-      if (!result.isConfirmed || !notes) return
+  const handleSubmitPromptDialog = useCallback(async () => {
+    if (!promptDialog) return
 
-      try {
+    const trimmed = promptDialog.value.trim()
+    if (!trimmed) {
+      setPromptDialog(prev =>
+        prev
+          ? {
+              ...prev,
+              error:
+                prev.mode === 'reject'
+                  ? 'Alasan penolakan wajib diisi.'
+                  : prev.mode === 'cancel'
+                    ? 'Alasan pembatalan wajib diisi.'
+                    : 'Catatan tidak boleh kosong.'
+            }
+          : null
+      )
+      return
+    }
+
+    const { mode, registration } = promptDialog
+    setSubmittingPrompt(true)
+
+    try {
+      if (mode === 'reject') {
+        await commitDecision(registration, {
+          action: 'rejected',
+          description: 'Pendaftaran ditolak oleh administrator',
+          newStatus: 'rejected',
+          rejectionReason: trimmed,
+          notes: trimmed
+        })
+        setPromptDialog(null)
+        await showSuccessAlert(
+          'Pendaftaran ditolak',
+          'Pendaftaran berhasil ditolak dan alasan telah dicatat.'
+        )
+      } else if (mode === 'cancel') {
+        await commitDecision(registration, {
+          action: 'cancelled',
+          description: 'Pendaftaran dibatalkan oleh administrator',
+          newStatus: 'cancelled',
+          notes: trimmed
+        })
+        setPromptDialog(null)
+        await showSuccessAlert(
+          'Pendaftaran dibatalkan',
+          'Pembatalan berhasil dicatat dalam riwayat.'
+        )
+      } else {
         await commitDecision(registration, {
           action: 'note_added',
           description: 'Administrator menambahkan atau memperbarui catatan',
-          notes
+          notes: trimmed
         })
+        setPromptDialog(null)
         await showSuccessAlert(
           'Catatan disimpan',
           'Catatan administrator berhasil disimpan.'
         )
-      } catch (err) {
-        await showErrorAlert(
-          err instanceof Error ? err.message : 'Gagal menyimpan catatan.'
-        )
       }
-    },
-    [commitDecision, showSuccessAlert, showErrorAlert]
-  )
+    } catch (err) {
+      await showErrorAlert(
+        err instanceof Error
+          ? err.message
+          : mode === 'reject'
+            ? 'Gagal menolak pendaftaran.'
+            : mode === 'cancel'
+              ? 'Gagal membatalkan pendaftaran.'
+              : 'Gagal menyimpan catatan.'
+      )
+    } finally {
+      setSubmittingPrompt(false)
+    }
+  }, [promptDialog, commitDecision, showSuccessAlert, showErrorAlert])
 
   const handleOpenDetail = useCallback(
     (registration: TrainingRegistrationTableType) => {
@@ -1508,6 +1487,99 @@ const RegistrationListTable = ({
             onClick={() => setHistoryOpen(false)}
           >
             Tutup
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog Input Catatan / Penolakan / Pembatalan (Bebas Bentrok Focus Trap MUI) */}
+      <Dialog
+        open={Boolean(promptDialog)}
+        onClose={() => {
+          if (!submittingPrompt) setPromptDialog(null)
+        }}
+        fullWidth
+        maxWidth='sm'
+      >
+        <DialogTitle className='flex items-center justify-between'>
+          <div>
+            <Typography variant='h5'>
+              {promptDialog?.mode === 'reject'
+                ? 'Tolak Pendaftaran'
+                : promptDialog?.mode === 'cancel'
+                  ? 'Batalkan Pendaftaran'
+                  : 'Catatan Administrator'}
+            </Typography>
+            <Typography variant='body2' color='text.secondary'>
+              {promptDialog?.registration.participant?.fullName || '-'} ·{' '}
+              {promptDialog?.registration.registrationCode || '-'}
+            </Typography>
+          </div>
+          <IconButton
+            disabled={submittingPrompt}
+            onClick={() => setPromptDialog(null)}
+          >
+            <i className='tabler-x' />
+          </IconButton>
+        </DialogTitle>
+
+        <Divider />
+
+        <DialogContent className='pt-5'>
+          <CustomTextField
+            autoFocus
+            fullWidth
+            multiline
+            minRows={4}
+            disabled={submittingPrompt}
+            label={
+              promptDialog?.mode === 'reject'
+                ? 'Alasan Penolakan'
+                : promptDialog?.mode === 'cancel'
+                  ? 'Alasan Pembatalan'
+                  : 'Catatan Internal'
+            }
+            placeholder={
+              promptDialog?.mode === 'reject'
+                ? 'Tuliskan alasan penolakan pendaftaran peserta...'
+                : promptDialog?.mode === 'cancel'
+                  ? 'Tuliskan alasan pembatalan untuk riwayat pendaftaran...'
+                  : 'Tuliskan catatan internal administrator...'
+            }
+            value={promptDialog?.value ?? ''}
+            onChange={event =>
+              setPromptDialog(prev =>
+                prev ? { ...prev, value: event.target.value, error: '' } : null
+              )
+            }
+            error={Boolean(promptDialog?.error)}
+            helperText={promptDialog?.error || ' '}
+          />
+        </DialogContent>
+
+        <Divider />
+
+        <DialogActions className='p-4'>
+          <Button
+            variant='outlined'
+            color='secondary'
+            disabled={submittingPrompt}
+            onClick={() => setPromptDialog(null)}
+          >
+            Batal
+          </Button>
+          <Button
+            variant='contained'
+            color={promptDialog?.mode === 'note' ? 'primary' : 'error'}
+            disabled={submittingPrompt}
+            onClick={() => void handleSubmitPromptDialog()}
+          >
+            {submittingPrompt
+              ? 'Menyimpan...'
+              : promptDialog?.mode === 'reject'
+                ? 'Ya, Tolak'
+                : promptDialog?.mode === 'cancel'
+                  ? 'Ya, Batalkan'
+                  : 'Simpan Catatan'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -19,12 +19,30 @@ export class SignatureError extends Error {
 
 export type SignatureVersionDTO = {
   id: string
+  publicId: string
   version: number
   image: string
   penSize: number
   createdAt: string
   updatedAt: string
   isActive: boolean
+}
+
+export type VerifiedSignaturePayload = {
+  id: string
+  publicId: string
+  version: number
+  isActive: boolean
+  revokedAt: string | null
+  createdAt: string
+  updatedAt: string
+  imageUrl: string
+  signerName: string
+  signerNip: string | null
+  signerRole: string
+  userStatus: string
+  institutionName: string
+  applicationName: string
 }
 
 export type SignatureListResponseDTO = {
@@ -36,11 +54,13 @@ export type SignatureListResponseDTO = {
 
 type UserSignatureRecord = {
   id: string
+  publicId: string
   userId: string
   version: number
   imageUrl: string
   penSize: number
   isActive: boolean
+  revokedAt?: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -73,6 +93,7 @@ function formatDateId(date: Date): string {
 function toDTO(row: UserSignatureRecord): SignatureVersionDTO {
   return {
     id: row.id,
+    publicId: row.publicId,
     version: row.version,
     image: row.imageUrl,
     penSize: row.penSize,
@@ -502,5 +523,62 @@ export class SignatureService {
     }).catch(err => console.error('[SIGNATURE_DELETE_NOTIF_ERROR]:', err))
 
     return this.listUserVersions(userId)
+  }
+
+  static async verifyByCode(rawCode: string): Promise<VerifiedSignaturePayload | null> {
+    const clean = decodeURIComponent(String(rawCode ?? '')).trim()
+    if (!clean) return null
+
+    const [record, setting] = await Promise.all([
+      prisma.userSignature.findFirst({
+        where: {
+          OR: [{ publicId: clean }, { id: clean }]
+        },
+        include: {
+          user: {
+            select: {
+              fullName: true,
+              nip: true,
+              status: true,
+              roles: {
+                where: { role: { isActive: true } },
+                include: {
+                  role: {
+                    select: { name: true, displayName: true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      prisma.systemGeneralSetting.findUnique({
+        where: { key: 'DEFAULT' }
+      })
+    ])
+
+    if (!record) return null
+
+    const primaryRole =
+      record.user.roles?.[0]?.role?.displayName ||
+      record.user.roles?.[0]?.role?.name ||
+      'Pengguna Terdaftar'
+
+    return {
+      id: record.id,
+      publicId: record.publicId,
+      version: record.version,
+      isActive: Boolean(record.isActive),
+      revokedAt: record.revokedAt ? record.revokedAt.toISOString() : null,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+      imageUrl: record.imageUrl,
+      signerName: record.user.fullName,
+      signerNip: record.user.nip ?? null,
+      signerRole: primaryRole,
+      userStatus: String(record.user.status),
+      institutionName: setting?.institutionName || 'DINAS KOPERASI DAN UMKM',
+      applicationName: setting?.applicationName || 'PEMERINTAH KOTA BANJARBARU'
+    }
   }
 }

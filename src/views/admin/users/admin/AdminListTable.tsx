@@ -58,6 +58,7 @@ import CustomTextField from '@core/components/mui/TextField'
 import CustomAvatar from '@core/components/mui/Avatar'
 
 // Util Imports
+import { notify } from '@/libs/toast'
 import { getInitials } from '@/utils/getInitials'
 
 // Style Imports
@@ -238,23 +239,11 @@ const AdminListTable = ({
   const [globalFilter, setGlobalFilter] = useState('')
 
   const showSuccessAlert = useCallback(async (title: string, text: string) => {
-    await Swal.fire({
-      title,
-      text,
-      icon: 'success',
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#16805A'
-    })
+    notify.success(text ? `${title}: ${text}` : title)
   }, [])
 
   const showErrorAlert = useCallback(async (title: string, text: string) => {
-    await Swal.fire({
-      title,
-      text,
-      icon: 'error',
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#d32f2f'
-    })
+    notify.error(text ? `${title}: ${text}` : title)
   }, [])
 
   const confirmAction = useCallback(

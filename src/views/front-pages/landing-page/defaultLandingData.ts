@@ -57,6 +57,21 @@ export type PromotionTrainingItemCms = {
   registration: 'Pendaftaran Dibuka' | 'Segera Dibuka' | string
 }
 
+export type ShowcaseStatusMode = 'AUTO' | 'OPEN' | 'COMING_SOON'
+
+export type ShowcaseTrainingConfigItem = {
+  trainingId: string
+  enabled: boolean
+  sortOrder: number
+  showcaseStatus: ShowcaseStatusMode
+  promoBadge: string
+  customDescription: string
+  publishStartAt: string | null
+  publishEndAt: string | null
+  comingSoonReleaseAt: string | null
+  ctaLabel: string
+}
+
 export type PromotionTrainingPublicItem = {
   id: string
   publicId: string
@@ -80,6 +95,14 @@ export type PromotionTrainingPublicItem = {
     name: string
     slug: string
   } | null
+  showcaseStatus?: ShowcaseStatusMode
+  promoBadge?: string | null
+  publishStartAt?: string | null
+  publishEndAt?: string | null
+  comingSoonReleaseAt?: string | null
+  ctaLabel?: string | null
+  trainerName?: string | null
+  trainerAvatar?: string | null
 }
 
 export type PromotionCmsData = {
@@ -91,6 +114,7 @@ export type PromotionCmsData = {
   viewAllHref: string
   autoplay: boolean
   trainings: PromotionTrainingItemCms[]
+  showcaseItems?: ShowcaseTrainingConfigItem[]
 }
 
 export type HowItWorksStepCms = {
@@ -289,7 +313,8 @@ export const DEFAULT_LANDING_DATA: LandingPageFullData = {
     viewAllLabel: 'Lihat Semua Pelatihan',
     viewAllHref: '/trainings',
     autoplay: true,
-    trainings: []
+    trainings: [],
+    showcaseItems: []
   },
   howItWorks: {
     badge: 'Perjalanan Kompetensi',

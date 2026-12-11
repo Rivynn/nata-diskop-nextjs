@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import type { NextRequest } from 'next/server'
 
 import { verifyToken } from '@/libs/jwt'
@@ -20,9 +20,24 @@ export class SessionAuthError extends Error {
   }
 }
 
+function extractBearerToken(headerValue?: string | null): string | null {
+  if (!headerValue) return null
+  const match = headerValue.match(/^Bearer\s+(.+)$/i)
+  const token = match?.[1]?.trim()
+
+  return token || null
+}
+
 export async function getAuthenticatedSession(req?: NextRequest): Promise<JwtSessionPayload | null> {
   const cookieStore = await cookies()
-  const token = cookieStore.get('token')?.value || req?.cookies.get('token')?.value
+  const headerStore = await headers()
+
+  const bearerToken =
+    extractBearerToken(req?.headers.get('authorization')) ||
+    extractBearerToken(headerStore.get('authorization'))
+
+  const token =
+    bearerToken || cookieStore.get('token')?.value || req?.cookies.get('token')?.value
 
   if (!token) return null
 

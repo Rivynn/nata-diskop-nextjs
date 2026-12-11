@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react'
 
 export type SignatureVersion = {
   id: string
+  publicId?: string
   version: number
   image: string
   penSize?: number
@@ -38,6 +39,7 @@ export const useSignature = () => {
   const [signerName, setSignerName] = useState('Pengguna DISKOP')
   const [signerSubtitle, setSignerSubtitle] = useState('Pemerintah Kota Banjarbaru')
   const [signaturePreview, setSignaturePreview] = useState('')
+  const [activeSignature, setActiveSignature] = useState<SignatureVersion | null>(null)
   const [versions, setVersions] = useState<SignatureVersion[]>([])
   const [currentVersion, setCurrentVersion] = useState<number | null>(null)
 
@@ -110,9 +112,11 @@ export const useSignature = () => {
       payload.activeVersion ?? list.find(v => v.isActive) ?? list[list.length - 1] ?? null
 
     if (active) {
+      setActiveSignature(active)
       setCurrentVersion(active.version)
       setSignaturePreview(active.image)
     } else {
+      setActiveSignature(null)
       setCurrentVersion(null)
       setSignaturePreview('')
     }
@@ -380,6 +384,7 @@ export const useSignature = () => {
     signerName,
     signerSubtitle,
     signaturePreview,
+    activeSignature,
     versions,
     currentVersion,
     historyIndex,

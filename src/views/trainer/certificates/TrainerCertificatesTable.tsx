@@ -369,12 +369,12 @@ const TrainerCertificatesTable = ({
                 </Tooltip>
               )}
 
-              <Tooltip title='Kelola Sertifikat Kelas'>
+              <Tooltip title='Lihat Kelas Pelatihan'>
                 <IconButton
                   size='small'
                   color='primary'
                   component={Link}
-                  href={`/trainer/trainings/${item.trainingId}/certificates`}
+                  href={`/trainer/trainings/${item.trainingId}`}
                   sx={{
                     border: '1px solid',
                     borderColor: 'divider',

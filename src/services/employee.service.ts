@@ -536,6 +536,83 @@ export async function getEmployeeDetailService(
   }
 }
 
+export async function getEmployeeViewRecordService(
+  prisma: PrismaClient,
+  idOrPublicId: string
+) {
+  const emp = await findEmployeeByIdOrPublicId(prisma, idOrPublicId)
+  if (!emp) return null
+
+  const profile = emp.user?.profile
+  const rawGender = String(emp.gender ?? profile?.gender ?? '').trim().toUpperCase()
+  const mappedGender: 'Laki-laki' | 'Perempuan' | null =
+    rawGender === 'MALE' || rawGender === 'L' || rawGender === 'LAKI-LAKI'
+      ? 'Laki-laki'
+      : rawGender === 'FEMALE' || rawGender === 'P' || rawGender === 'PEREMPUAN'
+        ? 'Perempuan'
+        : null
+
+  const rawMarital = String(profile?.maritalStatus ?? '').trim().toUpperCase()
+  const mappedMarital: 'Belum Menikah' | 'Menikah' | 'Cerai' | null =
+    rawMarital.includes('BELUM') || rawMarital === 'SINGLE'
+      ? 'Belum Menikah'
+      : rawMarital.includes('CERAI') || rawMarital === 'DIVORCED' || rawMarital === 'WIDOWED'
+        ? 'Cerai'
+        : rawMarital.includes('MENIKAH') || rawMarital === 'MARRIED'
+          ? 'Menikah'
+          : null
+
+  return {
+    id: emp.id,
+    employeeId: emp.employeeCode ?? emp.id,
+    username: emp.user?.username ?? null,
+    name: emp.fullName || emp.user?.fullName || null,
+    avatar: emp.avatarUrl ?? profile?.avatarUrl ?? null,
+    nip: emp.nip ?? emp.user?.nip ?? null,
+    nik: profile?.nik ?? null,
+    position: emp.position ?? null,
+    employeeType: mapDbEmployeeTypeToForm(emp.employeeType),
+    status: mapEmployeeStatus(Boolean(emp.isActive), emp.user?.status ?? null),
+    employmentStartDate: emp.hireDate ? emp.hireDate.toISOString() : null,
+    employmentEndDate: emp.endDate ? emp.endDate.toISOString() : null,
+    birthPlace: emp.birthPlace ?? profile?.birthPlace ?? null,
+    birthDate: emp.birthDate
+      ? emp.birthDate.toISOString()
+      : profile?.birthDate
+        ? profile.birthDate.toISOString()
+        : null,
+    gender: mappedGender,
+    religion: profile?.religion ?? null,
+    maritalStatus: mappedMarital,
+    nationality: profile?.nationality ?? 'Indonesia',
+    email: emp.email ?? emp.user?.email ?? null,
+    phone: emp.phone ?? profile?.phone ?? null,
+    address: emp.address ?? profile?.address ?? null,
+    village: profile?.villageName ?? null,
+    district: profile?.districtName ?? null,
+    city: profile?.regencyName ?? null,
+    province: profile?.provinceName ?? null,
+    postalCode: profile?.postalCode ?? null,
+    education: emp.education ?? null,
+    institution: emp.institution ?? null,
+    graduationYear: null,
+    fieldOfStudy: null,
+    employeeNumber: emp.employeeCode ?? null,
+    departmentId: null,
+    departmentName: emp.department ?? emp.workUnit ?? null,
+    supervisorId: null,
+    supervisorName: null,
+    notes: emp.notes ?? null,
+    emailVerifiedAt: null,
+    lastLoginAt: emp.user?.lastLoginAt ? emp.user.lastLoginAt.toISOString() : null,
+    passwordChangedAt: emp.user?.passwordChangedAt
+      ? emp.user.passwordChangedAt.toISOString()
+      : null,
+    createdAt: emp.createdAt ? emp.createdAt.toISOString() : null,
+    updatedAt: emp.updatedAt ? emp.updatedAt.toISOString() : null
+  }
+}
+
 export async function createEmployeeService(
   prisma: PrismaClient,
   input: EmployeeUpsertInput,

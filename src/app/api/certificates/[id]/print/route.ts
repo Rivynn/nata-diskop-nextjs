@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server'
 import QRCode from 'qrcode'
 
 import { prisma } from '@/libs/prisma'
@@ -111,16 +112,9 @@ export async function GET(req: NextRequest, context: RouteContext) {
     }
 
     const origin = new URL(req.url).origin
-    const fallbackVerifyUrl = `${origin}/verify/certificate/${encodeURIComponent(
-      record.publicId || mapped.certificateNumber
+    const verificationUrl = `${origin}/verify/certificate/${encodeURIComponent(
+      record.publicId || mapped.certificateNumber || record.id
     )}`
-
-    const verificationUrl =
-      mapped.verificationUrl && /^https?:\/\//i.test(mapped.verificationUrl)
-        ? mapped.verificationUrl
-        : mapped.verificationUrl
-          ? `${origin}${mapped.verificationUrl.startsWith('/') ? '' : '/'}${mapped.verificationUrl}`
-          : fallbackVerifyUrl
 
     const qrDataUrl = await QRCode.toDataURL(verificationUrl, {
       width: 180,

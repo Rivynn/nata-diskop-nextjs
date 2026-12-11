@@ -16,7 +16,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 
 // Third-party Imports
 import { useForm, Controller } from 'react-hook-form'
-import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
 
 // Type Imports
 import type { UsersType } from '@/types/apps/userTypes'
@@ -251,13 +251,7 @@ const AddUserDrawer = ({
         if (onUpdateUser) {
           const res = await onUpdateUser(user.id, payload)
           if (!res.ok) {
-            await Swal.fire({
-              title: 'Gagal memperbarui pengguna',
-              text: res.message,
-              icon: 'error',
-              confirmButtonText: 'OK',
-              confirmButtonColor: '#d32f2f'
-            })
+            notify.error(res.message || 'Gagal memperbarui pengguna.')
             return
           }
         } else {
@@ -272,13 +266,7 @@ const AddUserDrawer = ({
           )
         }
 
-        await Swal.fire({
-          title: 'Berhasil diperbarui',
-          text: `Data pengguna ${cleanFullName} berhasil disimpan.`,
-          icon: 'success',
-          confirmButtonText: 'OK',
-          confirmButtonColor: '#16805A'
-        })
+        notify.success(`Data pengguna ${cleanFullName} berhasil disimpan.`)
 
         resetForm(defaultValues)
         setShowPassword(false)
@@ -302,13 +290,7 @@ const AddUserDrawer = ({
       if (onCreateUser) {
         const res = await onCreateUser(payload)
         if (!res.ok) {
-          await Swal.fire({
-            title: 'Gagal menambah pengguna',
-            text: res.message,
-            icon: 'error',
-            confirmButtonText: 'OK',
-            confirmButtonColor: '#d32f2f'
-          })
+          notify.error(res.message || 'Gagal menambah pengguna.')
           return
         }
       } else {
@@ -339,13 +321,7 @@ const AddUserDrawer = ({
         setData([...(userData ?? []), newUser])
       }
 
-      await Swal.fire({
-        title: 'Pengguna ditambahkan',
-        text: `Akun ${cleanFullName} berhasil dibuat.`,
-        icon: 'success',
-        confirmButtonText: 'OK',
-        confirmButtonColor: '#16805A'
-      })
+      notify.success(`Akun ${cleanFullName} berhasil dibuat.`)
 
       resetForm(defaultValues)
       setShowPassword(false)

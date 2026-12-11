@@ -20,6 +20,7 @@ import TabPanel from '@mui/lab/TabPanel'
 import Typography from '@mui/material/Typography'
 
 import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
 
 import CustomAvatar from '@core/components/mui/Avatar'
 import CustomTabList from '@core/components/mui/TabList'
@@ -177,21 +178,11 @@ export default function UserDetailView({ userId, viewerRoleHint = 'admin' }: Use
       const json = await res.json()
 
       if (!res.ok || !json?.success) {
-        await Swal.fire({
-          icon: 'error',
-          title: 'Gagal',
-          text: json?.message || 'Tidak dapat mengubah status akun.'
-        })
+        notify.error(json?.message || 'Tidak dapat mengubah status akun.')
         return
       }
 
-      await Swal.fire({
-        icon: 'success',
-        title: 'Berhasil',
-        text: json.message,
-        timer: 1800,
-        showConfirmButton: false
-      })
+      notify.success(json.message || 'Status akun pengguna diperbarui.')
       await fetchDetail()
     } finally {
       setTogglingStatus(false)

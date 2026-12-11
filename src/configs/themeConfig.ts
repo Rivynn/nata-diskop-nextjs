@@ -17,6 +17,7 @@
  */
 
 // Type Imports
+import type { ToastPosition } from 'react-toastify'
 import type { Mode, Skin, Layout, LayoutComponentPosition, LayoutComponentWidth } from '@core/types'
 
 type Navbar = {
@@ -47,6 +48,7 @@ export type Config = {
   compactContentWidth: number
   footer: Footer
   disableRipple: boolean
+  toastPosition: ToastPosition
 }
 
 const themeConfig: Config = {
@@ -72,7 +74,8 @@ const themeConfig: Config = {
     contentWidth: 'compact', // 'compact', 'wide'
     detached: false //! true, false (This will not work in the Horizontal Layout)
   },
-  disableRipple: false // true, false
+  disableRipple: false, // true, false
+  toastPosition: 'top-right' // top-right, top-left, top-center, bottom-right, bottom-left, bottom-center
 }
 
 export default themeConfig

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
@@ -64,18 +65,25 @@ function extractAttendanceCode(rawValue: string): string {
 }
 
 export default function ParticipantQrAttendanceView({ trainingId }: Props) {
+  const searchParams = useSearchParams()
+  const urlCode = searchParams.get('code')
+
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const submitLockRef = useRef(false)
+  const autoSubmittedUrlRef = useRef(false)
 
   const [loading, setLoading] = useState(true)
+  const [unauthorized, setUnauthorized] = useState(false)
   const [attendance, setAttendance] = useState<ParticipantAttendancePageDTO | null>(null)
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
   const [cameraReady, setCameraReady] = useState(false)
   const [detectorSupported, setDetectorSupported] = useState(true)
   const [scanningText, setScanningText] = useState('Menyiapkan kamera QR...')
-  const [manualCode, setManualCode] = useState('')
+  const [manualCode, setManualCode] = useState(() =>
+    urlCode ? extractAttendanceCode(urlCode) : ''
+  )
   const [submitting, setSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<{ severity: 'success' | 'error' | 'info'; text: string } | null>(
     null
@@ -116,6 +124,10 @@ export default function ParticipantQrAttendanceView({ trainingId }: Props) {
         )
 
         const json = await res.json().catch(() => null)
+        if (res.status === 401) {
+          setUnauthorized(true)
+          throw new Error('Silakan masuk sebagai peserta terlebih dahulu untuk mencatat kehadiran.')
+        }
         if (!res.ok || !json?.success) {
           throw new Error(json?.message || 'Kode QR absensi tidak valid.')
         }
@@ -269,6 +281,11 @@ export default function ParticipantQrAttendanceView({ trainingId }: Props) {
         )
         const json = await res.json().catch(() => null)
         if (!active) return
+        if (res.status === 401) {
+          setUnauthorized(true)
+          setLoading(false)
+          return
+        }
         const data = (json?.data ?? null) as ParticipantAttendancePageDTO | null
         setAttendance(data)
         setLoading(false)
@@ -279,7 +296,13 @@ export default function ParticipantQrAttendanceView({ trainingId }: Props) {
           data?.myAttendance?.status === 'LATE'
 
         if (sessionOpen && !alreadyIn) {
-          void startCamera(facingMode)
+          if (urlCode && !autoSubmittedUrlRef.current) {
+            autoSubmittedUrlRef.current = true
+            setManualCode(extractAttendanceCode(urlCode))
+            void submitCode(urlCode)
+          } else {
+            void startCamera(facingMode)
+          }
         }
       } catch {
         if (active) setLoading(false)
@@ -291,10 +314,25 @@ export default function ParticipantQrAttendanceView({ trainingId }: Props) {
       active = false
       stopCamera()
     }
-  }, [facingMode, startCamera, stopCamera, trainingId])
+  }, [facingMode, startCamera, stopCamera, submitCode, trainingId, urlCode])
 
   if (loading) {
     return <Skeleton variant='rounded' height={440} />
+  }
+
+  if (unauthorized) {
+    return (
+      <Alert
+        severity='info'
+        action={
+          <Button component={Link} href='/auth/login' color='inherit' size='small' variant='outlined'>
+            Masuk untuk Absen
+          </Button>
+        }
+      >
+        Sesi login peserta belum aktif. Silakan masuk terlebih dahulu agar kehadiran QR dapat tercatat atas nama Anda.
+      </Alert>
+    )
   }
 
   const session = attendance?.activeSession

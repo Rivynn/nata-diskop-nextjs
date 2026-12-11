@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
 
 import type {
   ChipColor,
@@ -61,13 +61,7 @@ export function useInstructors(options: UseInstructorsOptions = {}) {
   const notifySuccess = useCallback(
     async (title: string, text?: string) => {
       if (!showAlerts) return
-      await Swal.fire({
-        icon: 'success',
-        title,
-        text,
-        timer: 1800,
-        showConfirmButton: false
-      })
+      notify.success(text ? `${title}: ${text}` : title)
     },
     [showAlerts]
   )
@@ -75,11 +69,7 @@ export function useInstructors(options: UseInstructorsOptions = {}) {
   const notifyError = useCallback(
     async (title: string, text: string) => {
       if (!showAlerts) return
-      await Swal.fire({
-        icon: 'error',
-        title,
-        text
-      })
+      notify.error(text ? `${title}: ${text}` : title)
     },
     [showAlerts]
   )

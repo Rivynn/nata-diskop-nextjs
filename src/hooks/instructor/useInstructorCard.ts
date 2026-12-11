@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type InstructorCardData = {
   instructorId: string
+  publicId?: string
   trainerCode: string
   instructorName: string
   avatar: string
@@ -126,6 +127,7 @@ export function useInstructorCard(instructorId?: string): UseInstructorCardRetur
 
       const mapped: InstructorCardData = {
         instructorId: String(displayCode),
+        publicId: String(user.publicId || profile.id || raw.id || instructorId),
         trainerCode: String(displayCode),
         instructorName: String(instructorName),
         avatar: userProfile.avatarUrl || raw.avatarUrl || '/images/avatars/default.png',

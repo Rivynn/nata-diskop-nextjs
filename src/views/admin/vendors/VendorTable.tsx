@@ -39,6 +39,7 @@ import type { RankingInfo } from '@tanstack/match-sorter-utils'
 import type { ThemeColor } from '@core/types'
 import type { VendorStatus, VendorType } from '@/types/apps/vendorTypes'
 import type { VendorActionResult, VendorPayload } from '@/hooks/useVendors'
+import { notify } from '@/libs/toast'
 
 // Component Imports
 import VendorTableFilters from './VendorTableFilters'
@@ -273,23 +274,11 @@ const VendorTable = ({
   }, [])
 
   const showSuccessAlert = useCallback(async (title: string, text: string) => {
-    await Swal.fire({
-      title,
-      text,
-      icon: 'success',
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#16805A'
-    })
+    notify.success(text ? `${title}: ${text}` : title)
   }, [])
 
   const showErrorAlert = useCallback(async (title: string, text: string) => {
-    await Swal.fire({
-      title,
-      text,
-      icon: 'error',
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#d32f2f'
-    })
+    notify.error(text ? `${title}: ${text}` : title)
   }, [])
 
   const confirmAction = useCallback(

@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+
 // MUI Imports
 import Alert from '@mui/material/Alert'
 import Card from '@mui/material/Card'
@@ -14,6 +16,10 @@ import Slider from '@mui/material/Slider'
 import Tooltip from '@mui/material/Tooltip'
 import CircularProgress from '@mui/material/CircularProgress'
 
+import QRCode from 'qrcode'
+
+import { notify } from '@/libs/toast'
+
 // Component Imports
 import CustomIconButton from '@core/components/mui/IconButton'
 
@@ -27,6 +33,7 @@ const Signature = () => {
     signerName,
     signerSubtitle,
     signaturePreview,
+    activeSignature,
     versions,
     currentVersion,
     historyIndex,
@@ -47,6 +54,48 @@ const Signature = () => {
     handleUseVersion,
     handleDeleteVersion
   } = useSignature()
+
+  const [signatureQrUrl, setSignatureQrUrl] = useState('')
+  const activeVerifyCode = activeSignature?.publicId || activeSignature?.id || ''
+  const activeVerifyPath = activeVerifyCode
+    ? `/verify/signature/${encodeURIComponent(activeVerifyCode)}`
+    : ''
+
+  useEffect(() => {
+    let active = true
+    if (!activeVerifyPath || typeof window === 'undefined') {
+      setSignatureQrUrl('')
+      return
+    }
+
+    const fullVerifyUrl = `${window.location.origin}${activeVerifyPath}`
+    QRCode.toDataURL(fullVerifyUrl, {
+      width: 220,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0f172a', light: '#ffffff' }
+    })
+      .then(url => {
+        if (active) setSignatureQrUrl(url)
+      })
+      .catch(() => {
+        if (active) setSignatureQrUrl('')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [activeVerifyPath])
+
+  const handleCopyVerifyLink = async () => {
+    if (!activeVerifyPath || typeof window === 'undefined') return
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${activeVerifyPath}`)
+      notify.success('Tautan verifikasi TTD digital disalin.')
+    } catch {
+      notify.error('Gagal menyalin tautan verifikasi.')
+    }
+  }
 
   return (
     <div className='flex flex-col gap-6'>
@@ -262,6 +311,57 @@ const Signature = () => {
                   </Typography>
                 </div>
               </div>
+
+              {activeSignature && signatureQrUrl && (
+                <div className='mt-4 flex flex-col gap-3 rounded-xl border border-divider bg-actionHover/40 p-4'>
+                  <div className='flex items-center gap-3.5'>
+                    <div className='h-[86px] w-[86px] shrink-0 overflow-hidden rounded-lg border border-divider bg-white p-1.5'>
+                      <img
+                        src={signatureQrUrl}
+                        alt='QR Verifikasi Tanda Tangan Digital'
+                        className='h-full w-full object-contain'
+                      />
+                    </div>
+                    <div className='min-w-0 flex-1'>
+                      <Typography variant='subtitle2' className='font-semibold'>
+                        QR Verifikasi TTD Digital
+                      </Typography>
+                      <Typography variant='caption' color='text.secondary' className='mt-0.5 block'>
+                        Pindai QR untuk mengecek keaslian tanda tangan secara publik.
+                      </Typography>
+                      <Typography
+                        variant='caption'
+                        className='mt-1 block truncate font-mono text-[11px] text-primary'
+                      >
+                        Ref: {activeVerifyCode}
+                      </Typography>
+                    </div>
+                  </div>
+                  <div className='flex flex-wrap gap-2'>
+                    <Button
+                      size='small'
+                      variant='tonal'
+                      color='secondary'
+                      startIcon={<i className='tabler-copy text-[15px]' />}
+                      onClick={() => void handleCopyVerifyLink()}
+                    >
+                      Salin Link
+                    </Button>
+                    <Button
+                      size='small'
+                      variant='tonal'
+                      color='primary'
+                      component='a'
+                      href={activeVerifyPath}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      startIcon={<i className='tabler-external-link text-[15px]' />}
+                    >
+                      Uji Verifikasi
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </Grid>

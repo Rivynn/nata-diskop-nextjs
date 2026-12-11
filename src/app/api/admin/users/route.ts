@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
 import { getAuthenticatedUserId } from '@/libs/auth-session'
 import { apiResponse } from '@/libs/response'
@@ -75,7 +76,38 @@ export async function POST(request: NextRequest) {
       return apiResponse.error('Role yang dipilih tidak valid atau tidak aktif.', 400)
     }
 
-    return apiResponse.success(result.user, 'Pengguna berhasil ditambahkan.', 201)
+    if (result.status === 'WEAK_PASSWORD') {
+      return apiResponse.error(
+        'Password harus minimal 8 karakter dengan kombinasi huruf besar, huruf kecil, angka, dan simbol.',
+        400
+      )
+    }
+
+    if (result.status === 'DUPLICATE_EMAIL') {
+      return apiResponse.error('Email sudah terdaftar pada akun lain.', 409)
+    }
+
+    if (result.status === 'DUPLICATE_USERNAME') {
+      return apiResponse.error('Username sudah digunakan oleh akun lain.', 409)
+    }
+
+    if (result.status === 'DUPLICATE_NIP') {
+      return apiResponse.error('NIP sudah terdaftar pada akun lain.', 409)
+    }
+
+    if (result.status === 'DUPLICATE_NIK') {
+      return apiResponse.error('NIK sudah terdaftar pada akun lain.', 409)
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        status: 'success',
+        message: 'Pengguna berhasil ditambahkan.',
+        data: result.user
+      },
+      { status: 201 }
+    )
   } catch (error: any) {
     if (error?.code === 'P2002') {
       return apiResponse.error('Email, username, atau NIP sudah terdaftar.', 409)

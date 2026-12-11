@@ -25,6 +25,7 @@ import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
 
 import CustomTextField from '@core/components/mui/TextField'
+import { notify } from '@/libs/toast'
 import type {
   ProfileMediaCategoryKey,
   ProfileMediaItem
@@ -629,9 +630,6 @@ const ProfileMedia = () => {
   const [documents, setDocuments] = useState<ProfileMediaItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [actionMsg, setActionMsg] = useState<{ severity: 'success' | 'error'; text: string } | null>(
-    null
-  )
 
   const [selectedDocument, setSelectedDocument] = useState<ProfileMediaItem | null>(null)
   const [isSecurityDialogOpen, setIsSecurityDialogOpen] = useState(false)
@@ -697,7 +695,6 @@ const ProfileMedia = () => {
 
   const handleDeleteDocument = async (doc: ProfileMediaItem) => {
     if (!doc.canDelete) return
-    setActionMsg(null)
     try {
       const res = await fetch(`/api/account/media/${encodeURIComponent(doc.id)}`, {
         method: 'DELETE',
@@ -708,19 +705,15 @@ const ProfileMedia = () => {
         throw new Error(json?.message || 'Gagal menghapus dokumen.')
       }
       setDocuments(prev => prev.filter(item => item.id !== doc.id))
-      setActionMsg({ severity: 'success', text: json.message || 'Dokumen berhasil dihapus.' })
+      notify.success(json.message || 'Dokumen berhasil dihapus.')
     } catch (err) {
-      setActionMsg({
-        severity: 'error',
-        text: err instanceof Error ? err.message : 'Gagal menghapus dokumen.'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal menghapus dokumen.')
     }
   }
 
   const handleSubmitUpload = async () => {
     if (!uploadTitle.trim() || !uploadFile) return
     setUploading(true)
-    setActionMsg(null)
 
     try {
       const fd = new FormData()
@@ -745,12 +738,9 @@ const ProfileMedia = () => {
       setUploadDesc('')
       setUploadCategory('other')
       setUploadFile(null)
-      setActionMsg({ severity: 'success', text: 'Dokumen berhasil diunggah ke database.' })
+      notify.success('Dokumen berhasil diunggah ke database.')
     } catch (err) {
-      setActionMsg({
-        severity: 'error',
-        text: err instanceof Error ? err.message : 'Gagal mengunggah dokumen.'
-      })
+      notify.error(err instanceof Error ? err.message : 'Gagal mengunggah dokumen.')
     } finally {
       setUploading(false)
     }
@@ -808,12 +798,6 @@ const ProfileMedia = () => {
                 </Typography>
               </div>
             </div>
-
-            {actionMsg && (
-              <Alert severity={actionMsg.severity} onClose={() => setActionMsg(null)}>
-                {actionMsg.text}
-              </Alert>
-            )}
 
             {error && <Alert severity='error'>{error}</Alert>}
 

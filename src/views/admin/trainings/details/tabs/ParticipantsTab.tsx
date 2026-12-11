@@ -32,6 +32,9 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import LinearProgress from '@mui/material/LinearProgress'
 
+import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
+
 import type {
   ApplicantDocument as ServiceApplicantDocument,
   ApplicantRecord as ServiceApplicantRecord,
@@ -45,6 +48,7 @@ import type {
 type Props = {
   data?: TrainingDetailRecord
   busy?: boolean
+  canSoftDelete?: boolean
   onSelectApplicantDecision?: (payload: {
     applicantId: string
     status: ServiceApplicantStatus
@@ -55,6 +59,13 @@ type Props = {
   onChangeParticipantAttendance?: (payload: {
     participantId: string
     attendance: AttendanceStatusKey
+  }) => Promise<void> | void
+  onSoftDeleteParticipant?: (payload: {
+    participantId: string
+    reason?: string
+  }) => Promise<void> | void
+  onRestoreParticipant?: (payload: {
+    participantId: string
   }) => Promise<void> | void
 }
 
@@ -238,8 +249,11 @@ const Field = ({
 const ParticipantsTab = ({
                            data,
                            busy = false,
+                           canSoftDelete = false,
                            onSelectApplicantDecision,
-                           onChangeParticipantAttendance
+                           onChangeParticipantAttendance,
+                           onSoftDeleteParticipant,
+                           onRestoreParticipant
                          }: Props) => {
   const title = data?.title || 'Pelatihan'
   const slug = data?.slug || data?.id || 'pelatihan'
@@ -253,11 +267,16 @@ const ParticipantsTab = ({
   const [participants, setParticipants] = useState<Participant[]>(
     data?.participants ?? []
   )
+  const [removedParticipants, setRemovedParticipants] = useState<Participant[]>(
+    data?.removedParticipants ?? []
+  )
+  const [showRemoved, setShowRemoved] = useState(false)
 
   useEffect(() => {
     setApplicants(data?.applicants ?? [])
     setParticipants(data?.participants ?? [])
-  }, [data?.applicants, data?.participants])
+    setRemovedParticipants(data?.removedParticipants ?? [])
+  }, [data?.applicants, data?.participants, data?.removedParticipants])
 
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
@@ -524,6 +543,59 @@ const ParticipantsTab = ({
       await onChangeParticipantAttendance?.({ participantId, attendance })
     } catch {
       setParticipants(data?.participants ?? [])
+    }
+  }
+
+  const handleSoftDelete = async (item: Participant) => {
+    if (!canSoftDelete || !onSoftDeleteParticipant) return
+
+    const result = await Swal.fire({
+      title: 'Hapus Peserta dari Kelas?',
+      html: `Peserta <strong>${item.name}</strong> akan dinonaktifkan sementara (soft delete) dari daftar peserta aktif kelas ini.`,
+      icon: 'warning',
+      input: 'text',
+      inputLabel: 'Alasan penghapusan (opsional)',
+      inputPlaceholder: 'Contoh: Mengundurkan diri / pindah jadwal batch...',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, Hapus Peserta',
+      cancelButtonText: 'Batal',
+      confirmButtonColor: '#d32f2f'
+    })
+
+    if (!result.isConfirmed) return
+
+    try {
+      await onSoftDeleteParticipant({
+        participantId: item.id,
+        reason: typeof result.value === 'string' ? result.value : undefined
+      })
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Gagal menghapus peserta.'
+      )
+    }
+  }
+
+  const handleRestore = async (item: Participant) => {
+    if (!canSoftDelete || !onRestoreParticipant) return
+
+    const result = await Swal.fire({
+      title: 'Pulihkan Peserta?',
+      html: `Peserta <strong>${item.name}</strong> akan diaktifkan kembali ke daftar peserta pelatihan.`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Ya, Pulihkan',
+      cancelButtonText: 'Batal'
+    })
+
+    if (!result.isConfirmed) return
+
+    try {
+      await onRestoreParticipant({ participantId: item.id })
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Gagal memulihkan peserta.'
+      )
     }
   }
 
@@ -1219,6 +1291,15 @@ const ParticipantsTab = ({
                               if (applicant) openProfile(applicant, true)
                             }}
                           />
+                          {canSoftDelete && (
+                            <ActionIcon
+                              title='Hapus peserta (soft delete)'
+                              icon='tabler-trash'
+                              color='error'
+                              disabled={busy}
+                              onClick={() => void handleSoftDelete(item)}
+                            />
+                          )}
                         </Box>
                       </TableCell>
                     </TableRow>
@@ -1258,6 +1339,95 @@ const ParticipantsTab = ({
                 `${from}–${to} dari ${count}`
               }
             />
+
+            {canSoftDelete && removedParticipants.length > 0 && (
+              <Box className='mt-2 flex flex-col gap-3 rounded-xl border border-dashed border-error/40 bg-error/5 p-4'>
+                <Box className='flex flex-wrap items-center justify-between gap-2'>
+                  <Box className='flex items-center gap-2'>
+                    <i className='tabler-archive text-lg text-error' />
+                    <Typography variant='subtitle2' className='font-semibold'>
+                      Arsip Peserta Dihapus ({removedParticipants.length})
+                    </Typography>
+                  </Box>
+                  <Button
+                    size='small'
+                    variant='tonal'
+                    color={showRemoved ? 'secondary' : 'error'}
+                    startIcon={
+                      <i
+                        className={
+                          showRemoved ? 'tabler-chevron-up' : 'tabler-chevron-down'
+                        }
+                      />
+                    }
+                    onClick={() => setShowRemoved(prev => !prev)}
+                  >
+                    {showRemoved
+                      ? 'Sembunyikan Arsip'
+                      : `Peserta Dihapus (${removedParticipants.length})`}
+                  </Button>
+                </Box>
+
+                {showRemoved && (
+                  <TableContainer>
+                    <Table size='small'>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Peserta</TableCell>
+                          <TableCell>Pekerjaan &amp; Usaha</TableCell>
+                          <TableCell>Tanggal Lolos</TableCell>
+                          <TableCell align='right'>Aksi</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {removedParticipants.map(item => (
+                          <TableRow key={item.id} hover>
+                            <TableCell>
+                              <Box className='flex items-center gap-2.5'>
+                                <Avatar
+                                  src={item.avatar || undefined}
+                                  alt={item.name}
+                                  sx={{ width: 34, height: 34 }}
+                                >
+                                  {item.name?.charAt(0)}
+                                </Avatar>
+                                <Box>
+                                  <Typography variant='body2' className='font-semibold'>
+                                    {item.name}
+                                  </Typography>
+                                  <Typography variant='caption' color='text.secondary'>
+                                    {item.email}
+                                  </Typography>
+                                </Box>
+                              </Box>
+                            </TableCell>
+                            <TableCell>
+                              <Typography variant='body2'>{item.occupation}</Typography>
+                              <Typography variant='caption' color='text.secondary'>
+                                {item.organization}
+                              </Typography>
+                            </TableCell>
+                            <TableCell>{formatDate(item.approvedAt)}</TableCell>
+                            <TableCell align='right'>
+                              <Button
+                                size='small'
+                                variant='tonal'
+                                color='success'
+                                disabled={busy}
+                                startIcon={<i className='tabler-restore' />}
+                                onClick={() => void handleRestore(item)}
+                              >
+                                Pulihkan
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+              </Box>
+            )}
           </CardContent>
         )}
       </Card>

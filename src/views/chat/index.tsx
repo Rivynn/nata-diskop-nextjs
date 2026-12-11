@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import Alert from '@mui/material/Alert'
 import Backdrop from '@mui/material/Backdrop'
 import LinearProgress from '@mui/material/LinearProgress'
-import Snackbar from '@mui/material/Snackbar'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import type { Theme } from '@mui/material/styles'
 
 import classNames from 'classnames'
+
+import { notify } from '@/libs/toast'
 
 import { useSettings } from '@core/hooks/useSettings'
 import { useChatWorkspace } from '@/hooks/chat/useChatWorkspace'
@@ -75,6 +75,13 @@ const ChatWrapper = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backdropOpen])
+
+  useEffect(() => {
+    if (error) {
+      notify.error(error)
+      setError(null)
+    }
+  }, [error, setError])
 
   return (
     <div
@@ -149,17 +156,6 @@ const ChatWrapper = () => {
         onClick={() => setBackdropOpen(false)}
         className='absolute z-10'
       />
-
-      <Snackbar
-        open={Boolean(error)}
-        autoHideDuration={4500}
-        onClose={() => setError(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      >
-        <Alert severity='error' onClose={() => setError(null)} variant='filled'>
-          {error}
-        </Alert>
-      </Snackbar>
     </div>
   )
 }

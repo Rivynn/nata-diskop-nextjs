@@ -32,11 +32,14 @@ export function mapCertificateRecord(record: any): CertificateType {
   const baseUrl =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, '') || ''
 
+  const codeSegment =
+    record.publicId || (certNumber ? certNumber.replace(/\//g, '-') : '')
+
   const verificationUrl =
     typeof metadata.verificationUrl === 'string' && metadata.verificationUrl
       ? metadata.verificationUrl
-      : certNumber
-        ? `${baseUrl}/verify/certificate/${encodeURIComponent(certNumber.replace(/\//g, '-'))}`
+      : codeSegment
+        ? `${baseUrl}/verify/certificate/${encodeURIComponent(codeSegment)}`
         : null
 
   const adminNotes =

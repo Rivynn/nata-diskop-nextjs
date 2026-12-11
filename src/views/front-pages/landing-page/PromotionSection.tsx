@@ -50,7 +50,9 @@ type PromotionCardViewModel = {
   organizer: string
   image: string | null
   registrationLabel: string
+  ctaLabel: string | null
   isOpen: boolean
+  isComingSoon: boolean
 }
 
 function getPerViewByWidth(width: number): number {
@@ -104,23 +106,43 @@ function formatTimeWita(startIso: string | null, endIso: string | null): string 
 }
 
 function mapDbToCard(item: PromotionTrainingPublicItem): PromotionCardViewModel {
-  const isOpen = item.status === 'OPEN' && item.registrationOpen
+  const isExplicitComingSoon = item.showcaseStatus === 'COMING_SOON'
+  const isExplicitOpen = item.showcaseStatus === 'OPEN'
+  const isOpen = isExplicitComingSoon
+    ? false
+    : isExplicitOpen
+      ? true
+      : item.status === 'OPEN' && item.registrationOpen
+  const isComingSoon = isExplicitComingSoon || !isOpen
   const rawImage = (item.bannerUrl || item.coverUrl || '').trim()
+
+  const effectiveDate = isComingSoon && item.comingSoonReleaseAt ? item.comingSoonReleaseAt : item.startDate
+  const dateLabel = isComingSoon && item.comingSoonReleaseAt
+    ? `Rilis ${formatDateWita(item.comingSoonReleaseAt)}`
+    : formatDateWita(effectiveDate)
+
+  const defaultBadge = isOpen ? 'Pendaftaran Dibuka' : 'Segera Hadir'
 
   return {
     id: item.id,
     slug: item.slug,
     title: item.title,
     category: item.category?.name ?? 'Pelatihan',
-    dateLabel: formatDateWita(item.startDate),
-    timeLabel: formatTimeWita(item.startDate, item.endDate),
+    dateLabel,
+    timeLabel: isComingSoon && item.comingSoonReleaseAt
+      ? 'Segera Dibuka'
+      : formatTimeWita(item.startDate, item.endDate),
     description: item.promotionDescription || item.bannerDescription || item.shortDescription,
-    trainerName: item.batchLabel ? `Angkatan ${item.batchLabel}` : 'Instruktur Tersertifikasi',
-    trainerAvatar: null,
+    trainerName:
+      item.trainerName ||
+      (item.batchLabel ? `Angkatan ${item.batchLabel}` : 'Instruktur Tersertifikasi'),
+    trainerAvatar: item.trainerAvatar || null,
     organizer: 'DISKOP Kota Banjarbaru',
     image: rawImage || null,
-    registrationLabel: isOpen ? 'Pendaftaran Dibuka' : 'Segera Dibuka',
-    isOpen
+    registrationLabel: item.promoBadge?.trim() || defaultBadge,
+    ctaLabel: item.ctaLabel?.trim() || null,
+    isOpen,
+    isComingSoon
   }
 }
 
@@ -149,16 +171,8 @@ const PromotionSection = () => {
     return () => window.removeEventListener('resize', updatePerView)
   }, [])
 
-  // Prioritaskan item yang memiliki gambar di urutan terdepan
   const trainings = useMemo<PromotionCardViewModel[]>(() => {
-    const mapped = dbTrainings.map(mapDbToCard)
-
-    return [...mapped].sort((a, b) => {
-      const aHasImg = a.image ? 1 : 0
-      const bHasImg = b.image ? 1 : 0
-
-      return bHasImg - aHasImg
-    })
+    return dbTrainings.map(mapDbToCard)
   }, [dbTrainings])
 
   const canSlide = trainings.length > perView
@@ -448,14 +462,25 @@ const PromotionSection = () => {
                             </Button>
 
                             <Button
-                              href={`/training/${training.slug}/register`}
-                              variant='contained'
-                              color='primary'
+                              href={
+                                training.isOpen
+                                  ? `/trainings/${training.slug}/register`
+                                  : `/trainings/${training.slug}`
+                              }
+                              variant={training.isOpen ? 'contained' : 'tonal'}
+                              color={training.isOpen ? 'primary' : 'warning'}
                               size='small'
                               fullWidth
-                              endIcon={<i className='tabler-user-plus' />}
+                              endIcon={
+                                <i
+                                  className={
+                                    training.isOpen ? 'tabler-user-plus' : 'tabler-bell-ringing'
+                                  }
+                                />
+                              }
                             >
-                              Daftar Sekarang
+                              {training.ctaLabel ||
+                                (training.isOpen ? 'Daftar Sekarang' : 'Info & Jadwal Rilis')}
                             </Button>
                           </div>
                         </CardContent>

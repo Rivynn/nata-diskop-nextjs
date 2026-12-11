@@ -1,8 +1,13 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
+import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
+
+import QRCode from 'qrcode'
 
 import type { InstructorCardData } from '@/hooks/instructor/useInstructorCard'
 
@@ -165,7 +170,14 @@ const PreviewCard = ({ instructorId, cardData }: PreviewCardProps) => {
               <span className='instructorVerificationTitle'>VERIFIKASI KARTU</span>
 
               <div className='instructorQrWrapper'>
-                <CardVerificationQR value={trainingSession.verificationCode} />
+                <CardVerificationQR
+                  code={
+                    trainingSession.publicId ||
+                    trainingSession.trainerCode ||
+                    trainingSession.instructorId
+                  }
+                  trainingCode={trainingSession.trainingCode}
+                />
               </div>
 
               <span className='instructorVerificationText'>
@@ -210,68 +222,59 @@ const PreviewCard = ({ instructorId, cardData }: PreviewCardProps) => {
   )
 }
 
-const CardVerificationQR = ({ value }: { value: string }) => {
-  const size = 21
-  const hashSeed = Array.from(value || 'DISKOP').reduce(
-    (acc, ch, i) => (acc * 31 + ch.charCodeAt(0) * (i + 1)) % 1000000007,
-    7
-  )
+const CardVerificationQR = ({
+  code,
+  trainingCode
+}: {
+  code: string
+  trainingCode?: string
+}) => {
+  const [qrDataUrl, setQrDataUrl] = useState('')
 
-  const isFinderCell = (r: number, c: number) => {
-    const inBox = (br: number, bc: number) =>
-      r >= br && r < br + 7 && c >= bc && c < bc + 7
-    const boxEdge = (br: number, bc: number) =>
-      inBox(br, bc) &&
-      (r === br || r === br + 6 || c === bc || c === bc + 6)
-    const boxCenter = (br: number, bc: number) =>
-      r >= br + 2 && r <= br + 4 && c >= bc + 2 && c <= bc + 4
-
-    return (
-      boxEdge(0, 0) ||
-      boxCenter(0, 0) ||
-      boxEdge(0, size - 7) ||
-      boxCenter(0, size - 7) ||
-      boxEdge(size - 7, 0) ||
-      boxCenter(size - 7, 0)
-    )
-  }
-
-  const isFinderClear = (r: number, c: number) => {
-    const nearTopLeft = r <= 7 && c <= 7 && !isFinderCell(r, c)
-    const nearTopRight = r <= 7 && c >= size - 8 && !isFinderCell(r, c)
-    const nearBottomLeft = r >= size - 8 && c <= 7 && !isFinderCell(r, c)
-    return nearTopLeft || nearTopRight || nearBottomLeft
-  }
-
-  const cells: boolean[] = []
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (isFinderCell(r, c)) {
-        cells.push(true)
-      } else if (isFinderClear(r, c)) {
-        cells.push(false)
-      } else {
-        const bit = ((hashSeed ^ (r * 73 + c * 137 + r * c * 19)) >>> ((r + c) % 16)) & 1
-        cells.push(bit === 1)
-      }
+  useEffect(() => {
+    let active = true
+    const cleanCode = (code || '').trim()
+    if (!cleanCode || cleanCode === '-') {
+      setQrDataUrl('')
+      return
     }
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    const params = new URLSearchParams({ type: 'trainer' })
+    if (trainingCode && trainingCode !== '-') {
+      params.set('training', trainingCode)
+    }
+
+    const verifyUrl = `${origin}/verify/card/${encodeURIComponent(cleanCode)}?${params.toString()}`
+
+    QRCode.toDataURL(verifyUrl, {
+      width: 240,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0f172a', light: '#ffffff' }
+    })
+      .then(url => {
+        if (active) setQrDataUrl(url)
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [code, trainingCode])
+
+  if (!qrDataUrl) {
+    return <Skeleton variant='rounded' width='100%' height='100%' />
   }
 
   return (
-    <div
-      className='instructorQr'
-      style={{
-        gridTemplateColumns: `repeat(${size}, 1fr)`,
-        gridTemplateRows: `repeat(${size}, 1fr)`
-      }}
-    >
-      {cells.map((dark, idx) => (
-        <span
-          key={idx}
-          className={dark ? 'instructorQrDark' : 'instructorQrLight'}
-        />
-      ))}
-    </div>
+    <img
+      src={qrDataUrl}
+      alt={`QR Verifikasi Pelatih ${code}`}
+      className='is-full bs-full object-contain'
+    />
   )
 }
 

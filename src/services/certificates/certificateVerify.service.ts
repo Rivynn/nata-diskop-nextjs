@@ -44,50 +44,71 @@ export const CertificateVerifyService = {
     const cleanCode = decodeURIComponent(String(rawCode ?? '')).trim()
     if (!cleanCode) return null
 
-    const [record, setting] = await Promise.all([
-      prisma.trainingCertificate.findFirst({
-        where: {
-          OR: [{ publicId: cleanCode }, { certificateNumber: cleanCode }],
-          training: {
-            deletedAt: null
-          }
-        },
+    const whereBase = {
+      training: {
+        deletedAt: null
+      }
+    }
+
+    const includeConfig = {
+      participant: {
         include: {
-          participant: {
+          user: {
             include: {
-              user: {
-                include: {
-                  participantProfile: true
-                }
-              }
-            }
-          },
-          training: {
-            include: {
-              category: {
-                select: { name: true }
-              }
-            }
-          },
-          assessment: {
-            select: {
-              finalScore: true,
-              gradeLabel: true,
-              isPassed: true
-            }
-          },
-          issuedBy: {
-            select: {
-              fullName: true,
-              nip: true
+              participantProfile: true
             }
           }
         }
+      },
+      training: {
+        include: {
+          category: {
+            select: { name: true }
+          }
+        }
+      },
+      assessment: {
+        select: {
+          finalScore: true,
+          gradeLabel: true,
+          isPassed: true
+        }
+      },
+      issuedBy: {
+        select: {
+          fullName: true,
+          nip: true
+        }
+      }
+    }
+
+    const [firstMatch, setting] = await Promise.all([
+      prisma.trainingCertificate.findFirst({
+        where: {
+          ...whereBase,
+          OR: [
+            { publicId: cleanCode },
+            { certificateNumber: cleanCode },
+            { id: cleanCode }
+          ]
+        },
+        include: includeConfig
       }),
       prisma.systemGeneralSetting.findUnique({
         where: { key: 'DEFAULT' }
       })
     ])
+
+    let record = firstMatch
+    if (!record && cleanCode.includes('-')) {
+      record = await prisma.trainingCertificate.findFirst({
+        where: {
+          ...whereBase,
+          certificateNumber: cleanCode.replace(/-/g, '/')
+        },
+        include: includeConfig
+      })
+    }
 
     if (!record) return null
 

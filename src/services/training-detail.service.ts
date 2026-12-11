@@ -419,6 +419,7 @@ export type TrainingDetailRecord = {
   }>
   applicants: ApplicantRecord[]
   participants: ParticipantRecord[]
+  removedParticipants?: ParticipantRecord[]
   evaluations: EvaluationRecordItem[]
   certificateIssuers: CertificateIssuerItem[]
   certificateParticipants: CertificateParticipantItem[]
@@ -438,6 +439,50 @@ export type SpeakerRecord = TrainingDetailRecord['speakers'][number]
 /* ============================================================================
    MAPPERS & HELPERS
 ============================================================================ */
+
+async function assertActorIsAdmin(
+  prisma: PrismaClient,
+  actorId?: string | null
+): Promise<void> {
+  if (!actorId) {
+    throw new TrainingServiceError(
+      'Hanya Administrator yang memiliki izin melakukan tindakan ini.',
+      403
+    )
+  }
+
+  const actor = await prisma.user.findUnique({
+    where: { id: actorId },
+    select: {
+      isPrimaryAdmin: true,
+      roles: {
+        where: { role: { isActive: true } },
+        select: {
+          role: {
+            select: { name: true, panel: true }
+          }
+        }
+      }
+    }
+  })
+
+  const isAdmin =
+    Boolean(actor?.isPrimaryAdmin) ||
+    Boolean(
+      actor?.roles?.some(
+        ur =>
+          ur.role.panel === 'ADMIN' ||
+          ['ADMIN', 'SUPER_ADMIN'].includes(String(ur.role.name).toUpperCase())
+      )
+    )
+
+  if (!isAdmin) {
+    throw new TrainingServiceError(
+      'Hanya Administrator yang memiliki izin untuk menghapus atau memulihkan peserta.',
+      403
+    )
+  }
+}
 
 function parseStringArray(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
@@ -1175,7 +1220,9 @@ export async function getTrainingDetailService(
     }
   })
 
-  const participants: ParticipantRecord[] = training.participants.map(p => {
+  const mapParticipantToRecord = (
+    p: (typeof training.participants)[number]
+  ): ParticipantRecord => {
     const u = p.user
     const prof = u.profile
     const partProf = u.participantProfile
@@ -1206,7 +1253,15 @@ export async function getTrainingDetailService(
         p.sessionAttendances
       )
     }
-  })
+  }
+
+  const participants: ParticipantRecord[] = training.participants
+    .filter(p => p.attendanceStatus !== ParticipantAttendanceStatus.CANCELLED)
+    .map(mapParticipantToRecord)
+
+  const removedParticipants: ParticipantRecord[] = training.participants
+    .filter(p => p.attendanceStatus === ParticipantAttendanceStatus.CANCELLED)
+    .map(mapParticipantToRecord)
 
   const evaluations: EvaluationRecordItem[] = (training.ratings ?? []).map(
     rt => {
@@ -1679,7 +1734,7 @@ export async function getTrainingDetailService(
         ? training.registrationEnd.toISOString()
         : null,
       quota: training.quota ?? 0,
-      registered: training.participants.length,
+      registered: participants.length,
       waitingList: waitingListCount,
       isOpen: Boolean(training.registrationOpen),
       waitingListEnabled: Boolean(training.waitingListEnabled)
@@ -1716,6 +1771,7 @@ export async function getTrainingDetailService(
     advantages,
     applicants,
     participants,
+    removedParticipants,
     evaluations,
     certificateIssuers,
     certificateParticipants,
@@ -2181,6 +2237,123 @@ export async function updateTrainingDetailActionService(
             participantId: 'DIHAPUS'
           },
           description: `Menghapus data peserta (${part.id}) dari pelatihan oleh ${actorName}.`,
+          changedById: actorId ?? null,
+          changedByName: actorName
+        }
+      })
+    })
+
+    return getTrainingDetailService(prisma, existing.id)
+  }
+
+  // 6b. Peserta: Soft delete peserta terdaftar (khusus Admin)
+  if (actionType === 'soft_delete_participant' && input.participantId) {
+    await assertActorIsAdmin(prisma, actorId)
+
+    const partId = String(input.participantId)
+    const reason =
+      typeof input.reason === 'string' && input.reason.trim()
+        ? input.reason.trim()
+        : null
+
+    const part = await prisma.trainingParticipant.findFirst({
+      where: { id: partId, trainingId: existing.id },
+      include: { user: { select: { id: true, fullName: true } } }
+    })
+    if (!part) {
+      throw new TrainingServiceError('Data peserta tidak ditemukan.', 404)
+    }
+
+    await prisma.$transaction(async tx => {
+      await tx.trainingParticipant.update({
+        where: { id: part.id },
+        data: { attendanceStatus: ParticipantAttendanceStatus.CANCELLED }
+      })
+
+      await tx.trainingRegistration.updateMany({
+        where: { trainingId: existing.id, userId: part.userId },
+        data: {
+          registrationStatus: RegistrationStatus.CANCELLED,
+          adminNotes:
+            reason || 'Peserta dihapus sementara (soft delete) oleh Administrator'
+        }
+      })
+
+      await tx.trainingHistory.create({
+        data: {
+          trainingId: existing.id,
+          action: TrainingHistoryAction.UPDATED,
+          previousValue: {
+            _module: 'Peserta',
+            _action: 'Peserta dihapus (soft delete)',
+            participantId: part.id,
+            attendanceStatus: part.attendanceStatus
+          },
+          newValue: {
+            _module: 'Peserta',
+            _action: 'Peserta dihapus (soft delete)',
+            participantId: part.id,
+            attendanceStatus: ParticipantAttendanceStatus.CANCELLED,
+            reason: reason ?? '-'
+          },
+          description: `Menghapus peserta "${part.user.fullName}" (soft delete) oleh ${actorName}${reason ? ` — Alasan: ${reason}` : ''}.`,
+          changedById: actorId ?? null,
+          changedByName: actorName
+        }
+      })
+    })
+
+    return getTrainingDetailService(prisma, existing.id)
+  }
+
+  // 6c. Peserta: Pulihkan peserta yang telah di-soft delete (khusus Admin)
+  if (actionType === 'restore_participant' && input.participantId) {
+    await assertActorIsAdmin(prisma, actorId)
+
+    const partId = String(input.participantId)
+    const part = await prisma.trainingParticipant.findFirst({
+      where: { id: partId, trainingId: existing.id },
+      include: { user: { select: { id: true, fullName: true } } }
+    })
+    if (!part) {
+      throw new TrainingServiceError('Data peserta tidak ditemukan.', 404)
+    }
+
+    await prisma.$transaction(async tx => {
+      await tx.trainingParticipant.update({
+        where: { id: part.id },
+        data: { attendanceStatus: ParticipantAttendanceStatus.REGISTERED }
+      })
+
+      await tx.trainingRegistration.updateMany({
+        where: {
+          trainingId: existing.id,
+          userId: part.userId,
+          registrationStatus: RegistrationStatus.CANCELLED
+        },
+        data: {
+          registrationStatus: RegistrationStatus.APPROVED,
+          adminNotes: 'Peserta dipulihkan oleh Administrator'
+        }
+      })
+
+      await tx.trainingHistory.create({
+        data: {
+          trainingId: existing.id,
+          action: TrainingHistoryAction.UPDATED,
+          previousValue: {
+            _module: 'Peserta',
+            _action: 'Peserta dipulihkan',
+            participantId: part.id,
+            attendanceStatus: part.attendanceStatus
+          },
+          newValue: {
+            _module: 'Peserta',
+            _action: 'Peserta dipulihkan',
+            participantId: part.id,
+            attendanceStatus: ParticipantAttendanceStatus.REGISTERED
+          },
+          description: `Memulihkan peserta "${part.user.fullName}" ke daftar peserta aktif oleh ${actorName}.`,
           changedById: actorId ?? null,
           changedByName: actorName
         }

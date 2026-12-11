@@ -483,8 +483,9 @@ export class UserManagementService {
       primaryAdminId
     ] = await Promise.all([
       prisma.user.findMany({
-        orderBy: { fullName: 'asc' },
-        take: 300,
+        where: { deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { fullName: 'asc' }],
+        take: 1000,
         include: {
           profile: {
             select: {
@@ -508,11 +509,12 @@ export class UserManagementService {
           }
         }
       }),
-      prisma.user.count(),
-      prisma.user.count({ where: { isActive: true } }),
-      prisma.user.count({ where: { createdAt: { gte: startOfCurrentMonth } } }),
+      prisma.user.count({ where: { deletedAt: null } }),
+      prisma.user.count({ where: { deletedAt: null, isActive: true } }),
+      prisma.user.count({ where: { deletedAt: null, createdAt: { gte: startOfCurrentMonth } } }),
       prisma.user.count({
         where: {
+          deletedAt: null,
           createdAt: {
             gte: startOfPrevMonth,
             lt: startOfCurrentMonth
@@ -661,19 +663,42 @@ export class UserManagementService {
 
     const duplicate = await prisma.user.findFirst({
       where: {
-        OR: [{ email: emailNormalized }, { username: usernameNormalized }]
+        OR: [
+          { email: emailNormalized },
+          { username: usernameNormalized },
+          ...(normalizedNip ? [{ nip: normalizedNip }] : [])
+        ]
       },
-      select: { id: true, email: true, username: true }
+      select: { id: true, email: true, username: true, nip: true }
     })
 
     if (duplicate) {
-      return {
-        status:
-          duplicate.email === emailNormalized
-            ? ('DUPLICATE_EMAIL' as const)
-            : ('DUPLICATE_USERNAME' as const)
+      if (duplicate.email === emailNormalized) return { status: 'DUPLICATE_EMAIL' as const }
+      if (duplicate.username === usernameNormalized) return { status: 'DUPLICATE_USERNAME' as const }
+      return { status: 'DUPLICATE_NIP' as const }
+    }
+
+    if (normalizedNik) {
+      const nikDuplicate = await prisma.profile.findUnique({
+        where: { nik: normalizedNik },
+        select: { id: true }
+      })
+      if (nikDuplicate) {
+        return { status: 'DUPLICATE_NIK' as const }
       }
     }
+
+    if (normalizedNip) {
+      const empNipDuplicate = await prisma.employee.findUnique({
+        where: { nip: normalizedNip },
+        select: { id: true }
+      })
+      if (empNipDuplicate) {
+        return { status: 'DUPLICATE_NIP' as const }
+      }
+    }
+
+    const roleSlug = normalizeRoleSlug(roleRecord.name)
 
     const created = await prisma.$transaction(async tx => {
       if (!roleRecord.isActive) {
@@ -690,6 +715,7 @@ export class UserManagementService {
           email: emailNormalized,
           nip: normalizedNip,
           passwordHash,
+          status: isActive ? 'ACTIVE' : 'PENDING',
           isActive,
           profile: {
             create: {
@@ -700,13 +726,75 @@ export class UserManagementService {
           },
           roles: {
             create: {
-              roleId: roleRecord.id
+              roleId: roleRecord.id,
+              assignedById: actorUserId
             }
-          }
+          },
+          ...(roleSlug === 'peserta'
+            ? {
+                participantProfile: {
+                  create: {
+                    verificationStatus: 'PENDING'
+                  }
+                }
+              }
+            : {}),
+          ...(roleSlug === 'pelatih'
+            ? {
+                trainerProfile: {
+                  create: {
+                    engagementType: 'PERMANENT',
+                    engagementStatus: isActive ? 'ACTIVE' : 'INACTIVE'
+                  }
+                }
+              }
+            : {}),
+          ...(roleSlug === 'pegawai'
+            ? {
+                employee: {
+                  create: {
+                    nip: normalizedNip,
+                    fullName: input.fullName.trim(),
+                    email: emailNormalized,
+                    phone: normalizedPhone,
+                    employeeType: 'INTERNAL',
+                    employmentStatus: isActive ? 'ACTIVE' : 'INACTIVE',
+                    isActive,
+                    createdById: actorUserId
+                  }
+                }
+              }
+            : {}),
+          ...(roleSlug === 'mitra'
+            ? {
+                vendorProfile: {
+                  create: {
+                    isPrimaryPic: false
+                  }
+                }
+              }
+            : {})
         },
         include: {
-          profile: true,
-          roles: { include: { role: true } }
+          profile: {
+            select: {
+              nik: true,
+              phone: true,
+              avatarUrl: true,
+              updatedAt: true
+            }
+          },
+          roles: {
+            include: {
+              role: {
+                select: {
+                  name: true,
+                  displayName: true,
+                  isActive: true
+                }
+              }
+            }
+          }
         }
       })
 
@@ -737,7 +825,19 @@ export class UserManagementService {
       return user
     })
 
-    return { status: 'CREATED' as const, user: created }
+    const mappedUser = mapToAdminUserRow(
+      {
+        ...created,
+        email: created.email ?? emailNormalized
+      },
+      {
+        lastStatusAction: nextStatus,
+        emailVerified,
+        emailVerifiedAt
+      }
+    )
+
+    return { status: 'CREATED' as const, user: mappedUser }
   }
 
   static async updateUser(

@@ -16,7 +16,6 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Grid from '@mui/material/Grid2'
 import IconButton from '@mui/material/IconButton'
 import MenuItem from '@mui/material/MenuItem'
-import Snackbar from '@mui/material/Snackbar'
 import Tab from '@mui/material/Tab'
 import TablePagination from '@mui/material/TablePagination'
 import Tabs from '@mui/material/Tabs'
@@ -24,6 +23,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
 import type { ThemeColor } from '@core/types'
+import { notify } from '@/libs/toast'
 import CustomTextField from '@core/components/mui/TextField'
 import type {
   PermissionItemDTO,
@@ -125,14 +125,13 @@ export default function Permissions({ initialData }: Props) {
 
   // Refresh & Feedback
   const [refreshing, setRefreshing] = useState(false)
-  const [toast, setToast] = useState<{ open: boolean; severity: 'success' | 'error'; message: string }>({
-    open: false,
-    severity: 'success',
-    message: ''
-  })
 
   const showToast = (severity: 'success' | 'error', message: string) => {
-    setToast({ open: true, severity, message })
+    if (severity === 'success') {
+      notify.success(message)
+    } else {
+      notify.error(message)
+    }
   }
 
   const refreshFromDb = async () => {
@@ -937,21 +936,6 @@ export default function Permissions({ initialData }: Props) {
           </Button>
         </DialogActions>
       </Dialog>
-
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={3500}
-        onClose={() => setToast(prev => ({ ...prev, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={toast.severity}
-          variant='filled'
-          onClose={() => setToast(prev => ({ ...prev, open: false }))}
-        >
-          {toast.message}
-        </Alert>
-      </Snackbar>
     </div>
   )
 }

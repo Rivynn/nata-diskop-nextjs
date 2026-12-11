@@ -33,43 +33,53 @@ const ToastifyWrapper = styled(Box)<BoxProps>(({ theme }) => {
   const { settings } = useSettings()
 
   return {
+    '& .Toastify__toast-container': {
+      zIndex: 99999
+    },
     ...(isSmallScreen && {
       '& .Toastify__toast-container': {
+        zIndex: 99999,
         marginBlockStart: theme.spacing(3),
         marginInline: theme.spacing(3),
         width: 'calc(100dvw - 1.5rem)'
       }
     }),
     '& .Toastify__toast': {
-      minBlockSize: 46,
+      minBlockSize: 50,
       borderRadius: 'var(--mui-shape-borderRadius)',
-      padding: theme.spacing(1.5, 2.5),
+      padding: theme.spacing(1.75, 2.5),
       backgroundColor: 'var(--mui-palette-background-paper)',
-      boxShadow: settings.skin === 'bordered' ? 'none' : 'var(--mui-customShadows-md)',
-      border: settings.skin === 'bordered' && '1px solid var(--mui-palette-divider)',
+      boxShadow: settings.skin === 'bordered' ? 'none' : 'var(--mui-customShadows-lg)',
+      border: settings.skin === 'bordered' ? '1px solid var(--mui-palette-divider)' : '1px solid var(--mui-palette-divider)',
+      borderInlineStartWidth: 4,
       ...(isSmallScreen && {
         marginBlockEnd: theme.spacing(4)
       }),
       '&:not(.custom-toast)': {
         '& .Toastify__toast-body': {
-          color: 'var(--mui-palette-text-primary)'
+          color: 'var(--mui-palette-text-primary)',
+          fontWeight: 500
         },
         '&.Toastify__toast--success': {
+          borderInlineStartColor: 'var(--mui-palette-success-main)',
           '& .Toastify__toast-icon svg': {
             fill: 'var(--mui-palette-success-main)'
           }
         },
         '&.Toastify__toast--error': {
+          borderInlineStartColor: 'var(--mui-palette-error-main)',
           '& .Toastify__toast-icon svg': {
             fill: 'var(--mui-palette-error-main)'
           }
         },
         '&.Toastify__toast--warning': {
+          borderInlineStartColor: 'var(--mui-palette-warning-main)',
           '& .Toastify__toast-icon svg': {
             fill: 'var(--mui-palette-warning-main)'
           }
         },
         '&.Toastify__toast--info': {
+          borderInlineStartColor: 'var(--mui-palette-info-main)',
           '& .Toastify__toast-icon svg': {
             fill: 'var(--mui-palette-info-main)'
           }
@@ -117,7 +127,17 @@ const AppReactToastify = (props: Props) => {
 
   return (
     <ToastifyWrapper {...boxProps}>
-      <ToastContainer rtl={direction === 'rtl'} position={position} {...rest} />
+      <ToastContainer
+        rtl={direction === 'rtl'}
+        position={position}
+        autoClose={3500}
+        newestOnTop
+        closeOnClick
+        pauseOnFocusLoss
+        pauseOnHover
+        draggable
+        {...rest}
+      />
     </ToastifyWrapper>
   )
 }

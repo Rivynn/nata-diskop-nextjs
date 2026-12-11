@@ -62,6 +62,27 @@ export const getTrainerWorkspaceMenu = (trainingId: string): VerticalMenuDataTyp
           icon: 'tabler-star'
         }
       ]
+    },
+    {
+      label: 'Akun',
+      type: 'section',
+      children: [
+        {
+          label: 'Profil Akun',
+          href: '/trainer/account',
+          icon: 'tabler-user-circle'
+        },
+        {
+          label: 'Pengaturan',
+          href: '/trainer/account/settings',
+          icon: 'tabler-settings'
+        },
+        {
+          label: 'Pusat Bantuan',
+          href: '/trainer/help',
+          icon: 'tabler-help-circle'
+        }
+      ]
     }
   ]
 }

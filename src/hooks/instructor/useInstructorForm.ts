@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { notify } from '@/libs/toast'
 
 /* ============================================================
    TYPES
@@ -543,13 +544,17 @@ export function useInstructorForm({
     if (!file) return
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setSubmitError('Format foto profil harus JPG, PNG, atau WebP.')
+      const msg = 'Format foto profil harus JPG, PNG, atau WebP.'
+      setSubmitError(msg)
+      notify.error(msg)
       event.target.value = ''
       return
     }
 
     if (file.size > MAX_AVATAR_SIZE) {
-      setSubmitError('Ukuran foto profil maksimal 3 MB.')
+      const msg = 'Ukuran foto profil maksimal 3 MB.'
+      setSubmitError(msg)
+      notify.error(msg)
       event.target.value = ''
       return
     }
@@ -906,7 +911,9 @@ export function useInstructorForm({
 
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
-      setSubmitError('Mohon periksa kembali isian formulir yang ditandai merah.')
+      const msg = 'Mohon periksa kembali isian formulir yang ditandai merah.'
+      setSubmitError(msg)
+      notify.warning(msg)
       return false
     }
 
@@ -1027,17 +1034,19 @@ export function useInstructorForm({
         throw new Error(json?.message || 'Gagal menyimpan data pelatih.')
       }
 
-      setSubmitSuccess(
-        isEdit
-          ? 'Perubahan data pelatih berhasil disimpan.'
-          : 'Data pelatih baru berhasil ditambahkan.'
-      )
+      const successText = isEdit
+        ? 'Perubahan data pelatih berhasil disimpan.'
+        : 'Data pelatih baru berhasil ditambahkan.'
+      setSubmitSuccess(successText)
+      notify.success(successText)
 
       const targetId = json.data?.id || instructorId
       router.push(targetId ? `/admin/instructors/${targetId}` : '/admin/instructors')
       router.refresh()
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan.')
+      const errText = err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan.'
+      setSubmitError(errText)
+      notify.error(errText)
     } finally {
       setSubmitting(false)
     }
@@ -1079,11 +1088,14 @@ export function useInstructorForm({
           throw new Error(json?.message || 'Gagal menghapus data pelatih.')
         }
 
+        notify.success('Data pelatih berhasil dihapus.')
         router.push('/admin/instructors')
         router.refresh()
         return true
       } catch (err) {
-        setSubmitError(err instanceof Error ? err.message : 'Gagal menghapus pelatih.')
+        const errText = err instanceof Error ? err.message : 'Gagal menghapus pelatih.'
+        setSubmitError(errText)
+        notify.error(errText)
         return false
       } finally {
         setDeleting(false)

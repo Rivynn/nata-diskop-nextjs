@@ -368,70 +368,62 @@ const UserDropdown = ({
                     </MenuItem>
                   )}
 
-                  {!isTrainer && (
-                    <MenuItem
-                      className='mli-2 gap-3'
-                      onClick={e =>
-                        handleDropdownClose(
-                          e,
-                          `${panelPrefix}/account/settings`
-                        )
-                      }
-                    >
-                      <i className='tabler-settings' />
-                      <Typography color='text.primary'>
-                        Pengaturan Akun
-                      </Typography>
-                    </MenuItem>
-                  )}
+                  <MenuItem
+                    className='mli-2 gap-3'
+                    onClick={e =>
+                      handleDropdownClose(
+                        e,
+                        `${panelPrefix}/account/settings`
+                      )
+                    }
+                  >
+                    <i className='tabler-settings' />
+                    <Typography color='text.primary'>
+                      Pengaturan Akun
+                    </Typography>
+                  </MenuItem>
 
-                  {!isTrainer && (
-                    <MenuItem
-                      className='mli-2 gap-3'
-                      onClick={e =>
-                        handleDropdownClose(
-                          e,
-                          `${panelPrefix}/account/change-password`
-                        )
-                      }
-                    >
-                      <i className='tabler-key' />
-                      <Typography color='text.primary'>
-                        Ubah Password
-                      </Typography>
-                    </MenuItem>
-                  )}
+                  <MenuItem
+                    className='mli-2 gap-3'
+                    onClick={e =>
+                      handleDropdownClose(
+                        e,
+                        `${panelPrefix}/account/change-password`
+                      )
+                    }
+                  >
+                    <i className='tabler-key' />
+                    <Typography color='text.primary'>
+                      Ubah Password
+                    </Typography>
+                  </MenuItem>
 
-                  {!isTrainer && (
-                    <MenuItem
-                      className='mli-2 gap-3'
-                      onClick={e =>
-                        handleDropdownClose(
-                          e,
-                          `${panelPrefix}/account/settings?tab=security`
-                        )
-                      }
-                    >
-                      <i className='tabler-devices' />
-                      <Typography color='text.primary'>
-                        Perangkat &amp; Sesi
-                      </Typography>
-                    </MenuItem>
-                  )}
+                  <MenuItem
+                    className='mli-2 gap-3'
+                    onClick={e =>
+                      handleDropdownClose(
+                        e,
+                        `${panelPrefix}/account/settings?tab=security`
+                      )
+                    }
+                  >
+                    <i className='tabler-devices' />
+                    <Typography color='text.primary'>
+                      Perangkat &amp; Sesi
+                    </Typography>
+                  </MenuItem>
 
-                  {!isTrainer && (
-                    <MenuItem
-                      className='mli-2 gap-3'
-                      onClick={e =>
-                        handleDropdownClose(e, `${panelPrefix}/help`)
-                      }
-                    >
-                      <i className='tabler-help-circle' />
-                      <Typography color='text.primary'>
-                        Pusat Bantuan
-                      </Typography>
-                    </MenuItem>
-                  )}
+                  <MenuItem
+                    className='mli-2 gap-3'
+                    onClick={e =>
+                      handleDropdownClose(e, `${panelPrefix}/help`)
+                    }
+                  >
+                    <i className='tabler-help-circle' />
+                    <Typography color='text.primary'>
+                      Pusat Bantuan
+                    </Typography>
+                  </MenuItem>
 
                   <Divider className='mlb-1' />
 

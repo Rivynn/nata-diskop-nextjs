@@ -1,13 +1,10 @@
 // src/app/api/expertises/route.ts
 import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
+import { getAuthenticatedUserId } from '@/libs/auth-session'
 import { expertiseService, ExpertiseServiceError } from '@/services/expertise.service'
-
-const canManageExpertise = (req: Request) => {
-  const roleHeader = (req.headers.get('x-user-role') || '').toUpperCase()
-
-return roleHeader === 'ADMIN' || roleHeader === 'STAFF'
-}
+import { UserManagementService } from '@/services/user-management.service'
 
 export async function GET() {
   try {
@@ -34,9 +31,20 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    if (!canManageExpertise(req)) {
+    const actorId = await getAuthenticatedUserId(req)
+
+    if (!actorId) {
+      return NextResponse.json(
+        { success: false, message: 'Sesi tidak valid. Silakan login kembali.' },
+        { status: 401 }
+      )
+    }
+
+    const allowed = await UserManagementService.isAdminOrStaff(actorId)
+
+    if (!allowed) {
       return NextResponse.json(
         { success: false, message: 'Anda tidak memiliki izin mengelola master data keahlian.' },
         { status: 403 }
@@ -44,7 +52,6 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json().catch(() => null)
-    const actorId = req.headers.get('x-user-id')
 
     const created = await expertiseService.create({
       name: typeof body?.name === 'string' ? body.name : '',

@@ -33,7 +33,7 @@ const EmployeeDetails = ({
 
       {/* Right Content */}
       <Grid size={{ xs: 12, md: 8 }}>
-        <EmployeeRight employeeData={employeeData} />
+        <EmployeeRight employeeId={employeeId} />
       </Grid>
     </Grid>
   )

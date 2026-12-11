@@ -237,6 +237,16 @@ const CertificateDetailDrawer = ({ open, onClose, record }: Props) => {
               </Box>
             )}
 
+            <Box
+              className='p-3 rounded-lg border border-divider'
+              sx={{ bgcolor: 'action.hover' }}
+            >
+              <Typography variant='caption' color='text.secondary' display='block'>
+                Penerbitan dan pencabutan sertifikat dikelola oleh Admin / Pegawai. Pelatih dapat
+                memantau status sertifikat serta meninjau kelas terkait.
+              </Typography>
+            </Box>
+
             {/* Aksi */}
             <div className='flex flex-wrap items-center justify-end gap-3 pt-1'>
               {record.fileUrl && (
@@ -255,12 +265,12 @@ const CertificateDetailDrawer = ({ open, onClose, record }: Props) => {
 
               <Button
                 component={Link}
-                href={`/trainer/trainings/${record.trainingId}/certificates`}
+                href={`/trainer/trainings/${record.trainingId}`}
                 variant='contained'
-                startIcon={<i className='tabler-certificate' />}
+                startIcon={<i className='tabler-school' />}
                 onClick={onClose}
               >
-                Kelola Sertifikat Kelas
+                Lihat Kelas Pelatihan
               </Button>
             </div>
           </>

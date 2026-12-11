@@ -13,8 +13,8 @@ import LinearProgress from '@mui/material/LinearProgress'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import Snackbar from '@mui/material/Snackbar'
 
+import { notify } from '@/libs/toast'
 import CustomTabList from '@core/components/mui/TabList'
 
 import { useTrainingDetail } from '@/hooks/useTrainingDetail'
@@ -77,7 +77,7 @@ const TrainingDetailsWorkspace = ({
   const initialTab = queryTab && VALID_TABS.has(queryTab) ? queryTab : 'overview'
 
   const [activeTab, setActiveTab] = useState<string>(initialTab)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const setToastMessage = (message: string) => notify.success(message)
 
   useEffect(() => {
     if (queryTab && VALID_TABS.has(queryTab) && queryTab !== activeTab) {
@@ -349,6 +349,46 @@ const TrainingDetailsWorkspace = ({
     }
   }
 
+  const handleSoftDeleteParticipant = async (payload: {
+    participantId: string
+    reason?: string
+  }) => {
+    try {
+      const updated = await patchDetail({
+        action: 'soft_delete_participant',
+        participantId: payload.participantId,
+        reason: payload.reason
+      })
+      if (updated) {
+        setToastMessage('Peserta berhasil dihapus sementara (soft delete).')
+      }
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Gagal menghapus peserta.'
+      )
+      throw err
+    }
+  }
+
+  const handleRestoreParticipant = async (payload: {
+    participantId: string
+  }) => {
+    try {
+      const updated = await patchDetail({
+        action: 'restore_participant',
+        participantId: payload.participantId
+      })
+      if (updated) {
+        setToastMessage('Peserta berhasil dipulihkan ke daftar aktif.')
+      }
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : 'Gagal memulihkan peserta.'
+      )
+      throw err
+    }
+  }
+
   const handleApplicantDecision = async (payload: {
     applicantId: string
     status: 'approved' | 'rejected' | 'waiting' | 'revision'
@@ -397,8 +437,13 @@ const TrainingDetailsWorkspace = ({
       <ParticipantsTab
         data={currentData as unknown as any}
         busy={mutating}
-        onSubmitDecision={handleApplicantDecision}
-        onUpdateAttendance={handleParticipantAttendance}
+        canSoftDelete={!readOnly}
+        onSelectApplicantDecision={handleApplicantDecision}
+        onChangeParticipantAttendance={({ participantId, attendance }) =>
+          handleParticipantAttendance(participantId, attendance)
+        }
+        onSoftDeleteParticipant={handleSoftDeleteParticipant}
+        onRestoreParticipant={handleRestoreParticipant}
       />
     ),
     sessions: (
@@ -611,13 +656,6 @@ const TrainingDetailsWorkspace = ({
         </Grid>
       </Grid>
 
-      <Snackbar
-        open={Boolean(toastMessage)}
-        autoHideDuration={3500}
-        onClose={() => setToastMessage(null)}
-        message={toastMessage ?? ''}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      />
     </TabContext>
   )
 }

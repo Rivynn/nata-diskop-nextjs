@@ -14,7 +14,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
 
 // Third-party Imports
-import Swal from 'sweetalert2'
+import { notify } from '@/libs/toast'
 
 // Type Imports
 import type { VendorStatus, VendorType } from '@/types/apps/vendorTypes'
@@ -262,12 +262,7 @@ const VendorFormDrawer = ({
         onSuccessSaved?.(res.data, true)
       }
       onClose()
-      await Swal.fire({
-        title: 'Diperbarui!',
-        text: res.message,
-        icon: 'success',
-        confirmButtonColor: '#16805A'
-      })
+      notify.success(res.message || 'Data perusahaan mitra berhasil diperbarui.')
       return
     }
 
@@ -283,12 +278,7 @@ const VendorFormDrawer = ({
     }
     setFormState(emptyForm)
     onClose()
-    await Swal.fire({
-      title: 'Terdaftar!',
-      text: res.message,
-      icon: 'success',
-      confirmButtonColor: '#16805A'
-    })
+    notify.success(res.message || 'Perusahaan mitra baru berhasil didaftarkan.')
   }
 
   return (

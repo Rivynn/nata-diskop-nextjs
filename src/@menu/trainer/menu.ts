@@ -70,6 +70,32 @@ const trainerMenu: VerticalMenuDataType[] = [
       }
     ]
   },
+  {
+    label: 'Akun',
+    type: 'section',
+    children: [
+      {
+        label: 'Profil Akun',
+        href: '/trainer/account',
+        icon: 'tabler-user-circle'
+      },
+      {
+        label: 'Pengaturan',
+        href: '/trainer/account/settings',
+        icon: 'tabler-settings'
+      },
+      {
+        label: 'Ubah Password',
+        href: '/trainer/account/change-password',
+        icon: 'tabler-key'
+      },
+      {
+        label: 'Pusat Bantuan',
+        href: '/trainer/help',
+        icon: 'tabler-help-circle'
+      }
+    ]
+  }
 ]
 
 export default trainerMenu

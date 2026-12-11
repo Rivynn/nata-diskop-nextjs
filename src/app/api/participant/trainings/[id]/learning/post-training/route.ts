@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
-import { PostTrainingEmploymentStatus } from '@/generated/prisma/client'
+import type { PostTrainingEmploymentStatus } from '@/generated/prisma/client'
 import { getAuthenticatedUserId } from '@/libs/auth-session'
 import { ParticipantPostTrainingService } from '@/services/participant/participantPostTraining.service'
 
@@ -47,7 +48,7 @@ export async function GET(_req: NextRequest, context: Context) {
 
 export async function POST(req: NextRequest, context: Context) {
   try {
-    const userId = await getAuthenticatedUserId()
+    const userId = await getAuthenticatedUserId(req)
     if (!userId) {
       return NextResponse.json({ success: false, message: 'Sesi tidak valid.' }, { status: 401 })
     }
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest, context: Context) {
 
     const result = await ParticipantPostTrainingService.submitResponse(userId, id, {
       sessionId: typeof body?.sessionId === 'string' ? body.sessionId : '',
-      employmentStatus: body?.employmentStatus as PostTrainingEmploymentStatus,
+      employmentStatus: body?.employmentStatus as PostTrainingEmploymentStatus | 'ENTREPRENEUR',
       companyName: typeof body?.companyName === 'string' ? body.companyName : null,
       jobTitle: typeof body?.jobTitle === 'string' ? body.jobTitle : null,
       workSector: typeof body?.workSector === 'string' ? body.workSector : null,
@@ -68,7 +69,11 @@ export async function POST(req: NextRequest, context: Context) {
       obstacleDescription:
         typeof body?.obstacleDescription === 'string' ? body.obstacleDescription : null,
       supportNeeded: typeof body?.supportNeeded === 'string' ? body.supportNeeded : null,
-      additionalNotes: typeof body?.additionalNotes === 'string' ? body.additionalNotes : null
+      additionalNotes: typeof body?.additionalNotes === 'string' ? body.additionalNotes : null,
+      businessProgressNote:
+        typeof body?.businessProgressNote === 'string' ? body.businessProgressNote : null,
+      satisfactionScore:
+        typeof body?.satisfactionScore === 'number' ? body.satisfactionScore : null
     })
 
     if (!result.success) {

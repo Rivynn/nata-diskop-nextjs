@@ -17,11 +17,11 @@ import IconButton from '@mui/material/IconButton'
 import LinearProgress from '@mui/material/LinearProgress'
 import MenuItem from '@mui/material/MenuItem'
 import Skeleton from '@mui/material/Skeleton'
-import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
 // Core & Hook Imports
+import { notify } from '@/libs/toast'
 import CustomAvatar from '@core/components/mui/Avatar'
 import CustomTextField from '@core/components/mui/TextField'
 import type { ThemeColor } from '@core/types'
@@ -90,12 +90,6 @@ const TrainingScheduleView = ({ trainingId }: Props) => {
   const [editingSession, setEditingSession] = useState<TrainerTrainingSessionItem | null>(null)
   const [submitting, setSubmitting] = useState<boolean>(false)
 
-  const [snackbar, setSnackbar] = useState<{
-    open: boolean
-    message: string
-    severity: 'success' | 'error'
-  }>({ open: false, message: '', severity: 'success' })
-
   const filteredSessions = useMemo(() => {
     if (!data) return []
 
@@ -146,18 +140,10 @@ const TrainingScheduleView = ({ trainingId }: Props) => {
 
       setFormModalOpen(false)
       setEditingSession(null)
-      setSnackbar({
-        open: true,
-        message: json.message || (isEdit ? 'Perubahan sesi disimpan.' : 'Sesi baru ditambahkan.'),
-        severity: 'success'
-      })
+      notify.success(json.message || (isEdit ? 'Perubahan sesi disimpan.' : 'Sesi baru ditambahkan.'))
       await refetch()
     } catch (err) {
-      setSnackbar({
-        open: true,
-        message: err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan sesi.',
-        severity: 'error'
-      })
+      notify.error(err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan sesi.')
     } finally {
       setSubmitting(false)
     }
@@ -521,19 +507,6 @@ const TrainingScheduleView = ({ trainingId }: Props) => {
         }}
         onSubmit={handleSaveSession}
       />
-
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={3500}
-        onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
-      >
-        <Alert
-          severity={snackbar.severity}
-          onClose={() => setSnackbar(prev => ({ ...prev, open: false }))}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
     </>
   )
 }

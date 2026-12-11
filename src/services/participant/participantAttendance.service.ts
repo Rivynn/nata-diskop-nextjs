@@ -1,3 +1,7 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import crypto from 'node:crypto'
+
 import {
   AttendanceCheckInMethod,
   AuditAction,
@@ -361,7 +365,12 @@ export const ParticipantAttendanceService = {
     })
   },
 
-  async checkInByFace(userId: string, trainingId: string, probeDescriptors: unknown) {
+  async checkInByFace(
+    userId: string,
+    trainingId: string,
+    probeDescriptors: unknown,
+    fallbackImageBase64?: string | null
+  ) {
     const cleanTrainingId = trainingId.trim()
     if (!cleanTrainingId) {
       return {
@@ -396,36 +405,114 @@ export const ParticipantAttendanceService = {
       }
     }
 
-    const matchResult = await FaceBiometricService.verifyAndMatchForUser(userId, probeDescriptors)
-    if (!matchResult.success) {
+    const hasDescriptors = Array.isArray(probeDescriptors) && probeDescriptors.length > 0
+
+    if (hasDescriptors) {
+      const matchResult = await FaceBiometricService.verifyAndMatchForUser(userId, probeDescriptors)
+      if (!matchResult.success) {
+        return {
+          success: false as const,
+          statusCode: matchResult.statusCode,
+          message: matchResult.message,
+          data: undefined
+        }
+      }
+
+      const recorded = await this._recordVerifiedAttendance({
+        userId,
+        session: openSession,
+        method: AttendanceCheckInMethod.FACE_RECOGNITION,
+        notes: `Check-in via Face Recognition (kecocokan ${matchResult.data.confidence}%, jarak ${matchResult.data.distance})`,
+        actionName: 'PARTICIPANT_SESSION_CHECKIN_FACE',
+        extraMeta: {
+          verificationMode: 'FACE_DESCRIPTOR_128D',
+          confidence: matchResult.data.confidence,
+          distance: matchResult.data.distance
+        }
+      })
+
+      if (!recorded.success) {
+        return recorded
+      }
+
+      return {
+        ...recorded,
+        data: {
+          ...recorded.data,
+          verificationMode: 'FACE_DESCRIPTOR_128D',
+          confidence: matchResult.data.confidence,
+          distance: matchResult.data.distance
+        }
+      }
+    }
+
+    // Mode fallback mobile: simpan bukti swafoto bila client React Native belum mengekstrak vektor 128-d
+    const rawPhoto = typeof fallbackImageBase64 === 'string' ? fallbackImageBase64.trim() : ''
+    if (!rawPhoto) {
       return {
         success: false as const,
-        statusCode: matchResult.statusCode,
-        message: matchResult.message,
+        statusCode: 400,
+        message: 'Sampel vektor wajah atau foto verifikasi kamera wajib dikirimkan.',
         data: undefined
       }
     }
+
+    const biometric = await prisma.userFaceBiometric.findUnique({
+      where: { userId },
+      select: { isActive: true }
+    })
+
+    if (!biometric || !biometric.isActive) {
+      return {
+        success: false as const,
+        statusCode: 400,
+        message: 'Kamu belum mendaftarkan data wajah (Face ID) di profil.',
+        data: undefined
+      }
+    }
+
+    const dataUriMatch = rawPhoto.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i)
+    const ext = dataUriMatch ? (dataUriMatch[1].toLowerCase() === 'jpg' ? 'jpeg' : dataUriMatch[1].toLowerCase()) : 'jpeg'
+    const base64Payload = (dataUriMatch ? dataUriMatch[2] : rawPhoto).replace(/\s/g, '')
+    const buffer = Buffer.from(base64Payload, 'base64')
+
+    if (!buffer || buffer.byteLength < 1024 || buffer.byteLength > 6 * 1024 * 1024) {
+      return {
+        success: false as const,
+        statusCode: 400,
+        message: 'Ukuran foto verifikasi wajah tidak valid (minimal 1 KB, maksimal 6 MB).',
+        data: undefined
+      }
+    }
+
+    const uploadDir = path.resolve(process.cwd(), 'public', 'uploads', 'attendance-selfies')
+    await fs.mkdir(uploadDir, { recursive: true })
+    const fileName = `${userId}-${openSession.id}-${crypto.randomUUID().slice(0, 8)}.${ext}`
+    await fs.writeFile(path.join(uploadDir, fileName), buffer)
+    const selfieUrl = `/uploads/attendance-selfies/${fileName}`
 
     const recorded = await this._recordVerifiedAttendance({
       userId,
       session: openSession,
       method: AttendanceCheckInMethod.FACE_RECOGNITION,
-      notes: `Check-in via Face Recognition (kecocokan ${matchResult.data.confidence}%, jarak ${matchResult.data.distance})`,
+      notes: `Check-in swafoto mobile (${selfieUrl})`,
       actionName: 'PARTICIPANT_SESSION_CHECKIN_FACE',
       extraMeta: {
-        confidence: matchResult.data.confidence,
-        distance: matchResult.data.distance
+        verificationMode: 'MOBILE_SELFIE_PROOF',
+        selfieUrl
       }
     })
 
-    if (!recorded.success) return recorded
+    if (!recorded.success) {
+      return recorded
+    }
 
     return {
       ...recorded,
       data: {
         ...recorded.data,
-        confidence: matchResult.data.confidence,
-        distance: matchResult.data.distance
+        verificationMode: 'MOBILE_SELFIE_PROOF',
+        selfieUrl
       }
     }
   },

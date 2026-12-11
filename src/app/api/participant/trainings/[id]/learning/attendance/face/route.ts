@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
 import { getAuthenticatedUserId } from '@/libs/auth-session'
 import { ParticipantAttendanceService } from '@/services/participant/participantAttendance.service'
@@ -9,7 +10,7 @@ type Context = {
 
 export async function POST(req: NextRequest, context: Context) {
   try {
-    const userId = await getAuthenticatedUserId()
+    const userId = await getAuthenticatedUserId(req)
     if (!userId) {
       return NextResponse.json({ success: false, message: 'Sesi tidak valid.' }, { status: 401 })
     }
@@ -17,8 +18,21 @@ export async function POST(req: NextRequest, context: Context) {
     const { id } = await context.params
     const body = await req.json().catch(() => ({}))
     const probeDescriptors = body?.descriptors ?? body?.descriptor ?? []
+    const fallbackPhoto =
+      typeof body?.photoBase64 === 'string'
+        ? body.photoBase64
+        : typeof body?.imageBase64 === 'string'
+          ? body.imageBase64
+          : typeof body?.selfieBase64 === 'string'
+            ? body.selfieBase64
+            : null
 
-    const result = await ParticipantAttendanceService.checkInByFace(userId, id, probeDescriptors)
+    const result = await ParticipantAttendanceService.checkInByFace(
+      userId,
+      id,
+      probeDescriptors,
+      fallbackPhoto
+    )
 
     return NextResponse.json(
       {

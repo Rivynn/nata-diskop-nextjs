@@ -1,10 +1,10 @@
 import {
   ParticipantAttendanceStatus,
-  PostTrainingEmploymentStatus,
   PostTrainingSessionStatus,
   RegistrationStatus,
   TrainingHistoryAction
 } from '@/generated/prisma/client'
+import type { PostTrainingEmploymentStatus } from '@/generated/prisma/client'
 import { prisma } from '@/libs/prisma'
 
 export type PostTrainingEmploymentStatusValue =
@@ -87,18 +87,46 @@ export type ParticipantPostTrainingPageDTO = {
 }
 
 export type SubmitPostTrainingInput = {
-  sessionId: string
-  employmentStatus: PostTrainingEmploymentStatusValue
+  sessionId?: string
+  employmentStatus: PostTrainingEmploymentStatusValue | 'ENTREPRENEUR'
   companyName?: string | null
   jobTitle?: string | null
   workSector?: string | null
   workLocation?: string | null
   startedWorkingAt?: string | null
-  hasObstacle: boolean
+  hasObstacle?: boolean
   obstacleCategory?: string | null
   obstacleDescription?: string | null
   supportNeeded?: string | null
   additionalNotes?: string | null
+  businessProgressNote?: string | null
+  satisfactionScore?: number | null
+}
+
+export type ParticipantSurveyHistoryItemDTO = {
+  id: string
+  sessionId: string
+  trainingId: string
+  trainingCode: string
+  trainingTitle: string
+  batchLabel: string | null
+  surveyTitle: string
+  description: string | null
+  sessionStatus: PostTrainingSessionStatusValue
+  status: 'SUBMITTED' | 'PENDING'
+  submittedAt: string | null
+  dueDate: string | null
+  employmentStatus: PostTrainingEmploymentStatusValue | null
+  businessProgressNote: string | null
+  satisfactionScore: number | null
+  companyName: string | null
+  jobTitle: string | null
+  workSector: string | null
+  workLocation: string | null
+  hasObstacle: boolean
+  obstacleDescription: string | null
+  supportNeeded: string | null
+  additionalNotes: string | null
 }
 
 export type ServiceResult<T> =
@@ -111,6 +139,50 @@ function cleanText(value: string | null | undefined, maxLen?: number): string | 
   if (!trimmed) return null
 
   return maxLen ? trimmed.slice(0, maxLen) : trimmed
+}
+
+function normalizeEmploymentStatus(value: unknown): PostTrainingEmploymentStatusValue | null {
+  if (typeof value !== 'string') return null
+  const upper = value.trim().toUpperCase()
+  if (upper === 'ENTREPRENEUR') return 'SELF_EMPLOYED'
+  if (isPostTrainingEmploymentStatus(upper)) return upper
+  return null
+}
+
+const SATISFACTION_TAG_REGEX = /\[Skor Kepuasan:\s*(\d(?:\.\d+)?)\/5\]\s*/i
+
+function composeNotesWithSatisfaction(
+  additionalNotes?: string | null,
+  businessProgressNote?: string | null,
+  satisfactionScore?: number | null
+): string | null {
+  const baseText = cleanText(businessProgressNote) || cleanText(additionalNotes)
+  const score =
+    typeof satisfactionScore === 'number' &&
+    Number.isFinite(satisfactionScore) &&
+    satisfactionScore >= 1 &&
+    satisfactionScore <= 5
+      ? Math.round(satisfactionScore)
+      : null
+
+  if (!score) return baseText
+  const cleanedBase = baseText ? baseText.replace(SATISFACTION_TAG_REGEX, '').trim() : ''
+  return cleanedBase ? `[Skor Kepuasan: ${score}/5] ${cleanedBase}` : `[Skor Kepuasan: ${score}/5]`
+}
+
+function extractSatisfactionAndNote(rawNotes?: string | null): {
+  satisfactionScore: number | null
+  note: string | null
+} {
+  if (!rawNotes) return { satisfactionScore: null, note: null }
+  const match = rawNotes.match(SATISFACTION_TAG_REGEX)
+  const score = match ? Number(match[1]) : null
+  const cleaned = rawNotes.replace(SATISFACTION_TAG_REGEX, '').trim()
+
+  return {
+    satisfactionScore: score && Number.isFinite(score) ? score : null,
+    note: cleaned || null
+  }
 }
 
 export const ParticipantPostTrainingService = {
@@ -255,21 +327,22 @@ export const ParticipantPostTrainingService = {
   ): Promise<ServiceResult<{ id: string }>> {
     const cleanUserId = typeof userId === 'string' ? userId.trim() : ''
     const cleanTrainingId = typeof trainingId === 'string' ? trainingId.trim() : ''
-    const cleanSessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : ''
+    const rawSessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : ''
 
     if (!cleanUserId) {
       return { success: false, statusCode: 401, message: 'Sesi tidak valid.' }
     }
 
-    if (!cleanTrainingId || !cleanSessionId) {
+    if (!cleanTrainingId) {
       return {
         success: false,
         statusCode: 400,
-        message: 'Data pelatihan atau sesi pascapelatihan tidak lengkap.'
+        message: 'ID pelatihan wajib diisi.'
       }
     }
 
-    if (!isPostTrainingEmploymentStatus(input.employmentStatus)) {
+    const resolvedEmploymentStatus = normalizeEmploymentStatus(input.employmentStatus)
+    if (!resolvedEmploymentStatus) {
       return {
         success: false,
         statusCode: 400,
@@ -277,13 +350,22 @@ export const ParticipantPostTrainingService = {
       }
     }
 
-    const session = await prisma.postTrainingSession.findFirst({
-      where: {
-        id: cleanSessionId,
-        trainingId: cleanTrainingId,
-        training: { deletedAt: null }
-      }
-    })
+    const session = rawSessionId
+      ? await prisma.postTrainingSession.findFirst({
+          where: {
+            id: rawSessionId,
+            trainingId: cleanTrainingId,
+            training: { deletedAt: null }
+          }
+        })
+      : await prisma.postTrainingSession.findFirst({
+          where: {
+            trainingId: cleanTrainingId,
+            status: PostTrainingSessionStatus.OPEN,
+            training: { deletedAt: null }
+          },
+          orderBy: [{ openedAt: 'desc' }, { createdAt: 'desc' }]
+        })
 
     if (!session) {
       return {
@@ -337,8 +419,8 @@ export const ParticipantPostTrainingService = {
       }
     }
 
-    const employmentEnum = input.employmentStatus as PostTrainingEmploymentStatus
-    const isEmployed = isEmployedStatus(input.employmentStatus)
+    const employmentEnum = resolvedEmploymentStatus as PostTrainingEmploymentStatus
+    const isEmployed = isEmployedStatus(resolvedEmploymentStatus)
 
     let startedWorkingDate: Date | null = null
     if (input.startedWorkingAt && input.startedWorkingAt.trim()) {
@@ -349,6 +431,11 @@ export const ParticipantPostTrainingService = {
     }
 
     const hasObstacle = Boolean(input.hasObstacle)
+    const composedNotes = composeNotesWithSatisfaction(
+      input.additionalNotes,
+      input.businessProgressNote,
+      input.satisfactionScore
+    )
     const actorName = actorUser?.fullName || actorUser?.username || actorUser?.email || cleanUserId
 
     const saved = await prisma.$transaction(async tx => {
@@ -374,7 +461,7 @@ export const ParticipantPostTrainingService = {
           obstacleCategory: hasObstacle ? cleanText(input.obstacleCategory, 120) : null,
           obstacleDescription: hasObstacle ? cleanText(input.obstacleDescription) : null,
           supportNeeded: cleanText(input.supportNeeded),
-          additionalNotes: cleanText(input.additionalNotes)
+          additionalNotes: composedNotes
         },
         update: {
           employmentStatus: employmentEnum,
@@ -388,7 +475,7 @@ export const ParticipantPostTrainingService = {
           obstacleCategory: hasObstacle ? cleanText(input.obstacleCategory, 120) : null,
           obstacleDescription: hasObstacle ? cleanText(input.obstacleDescription) : null,
           supportNeeded: cleanText(input.supportNeeded),
-          additionalNotes: cleanText(input.additionalNotes)
+          additionalNotes: composedNotes
         }
       })
 
@@ -401,9 +488,12 @@ export const ParticipantPostTrainingService = {
           changedByName: actorName,
           newValue: {
             sessionId: session.id,
-            employmentStatus: input.employmentStatus,
+            employmentStatus: resolvedEmploymentStatus,
             isEmployed,
-            hasObstacle
+            hasObstacle,
+            ...(typeof input.satisfactionScore === 'number'
+              ? { satisfactionScore: input.satisfactionScore }
+              : {})
           }
         }
       })
@@ -417,5 +507,108 @@ export const ParticipantPostTrainingService = {
       message: 'Data pascapelatihan berhasil disimpan.',
       data: { id: saved.id }
     }
+  },
+
+  async listGlobalHistory(userId: string): Promise<ParticipantSurveyHistoryItemDTO[]> {
+    const participations = await prisma.trainingParticipant.findMany({
+      where: {
+        userId,
+        attendanceStatus: { not: ParticipantAttendanceStatus.CANCELLED },
+        training: { deletedAt: null }
+      },
+      select: {
+        id: true,
+        training: {
+          select: {
+            id: true,
+            code: true,
+            title: true,
+            batchLabel: true,
+            postTrainingSessions: {
+              orderBy: [{ openedAt: 'desc' }, { createdAt: 'desc' }],
+              select: {
+                id: true,
+                title: true,
+                description: true,
+                status: true,
+                openedAt: true,
+                closedAt: true,
+                createdAt: true
+              }
+            }
+          }
+        },
+        postTrainingResponses: {
+          select: {
+            id: true,
+            sessionId: true,
+            employmentStatus: true,
+            companyName: true,
+            jobTitle: true,
+            workSector: true,
+            workLocation: true,
+            hasObstacle: true,
+            obstacleDescription: true,
+            supportNeeded: true,
+            additionalNotes: true,
+            submittedAt: true
+          }
+        }
+      }
+    })
+
+    const items: ParticipantSurveyHistoryItemDTO[] = []
+
+    for (const part of participations) {
+      const responseBySessionId = new Map(
+        part.postTrainingResponses.map(r => [r.sessionId, r])
+      )
+
+      for (const session of part.training.postTrainingSessions) {
+        const resp = responseBySessionId.get(session.id) ?? null
+        if (session.status === PostTrainingSessionStatus.DRAFT && !resp) {
+          continue
+        }
+
+        const extracted = extractSatisfactionAndNote(resp?.additionalNotes)
+
+        items.push({
+          id: resp?.id || `pending-${session.id}`,
+          sessionId: session.id,
+          trainingId: part.training.id,
+          trainingCode: part.training.code,
+          trainingTitle: part.training.title,
+          batchLabel: part.training.batchLabel,
+          surveyTitle: session.title,
+          description: session.description,
+          sessionStatus: session.status as PostTrainingSessionStatusValue,
+          status: resp ? 'SUBMITTED' : 'PENDING',
+          submittedAt: resp ? resp.submittedAt.toISOString() : null,
+          dueDate: session.closedAt ? session.closedAt.toISOString() : null,
+          employmentStatus: (resp?.employmentStatus as PostTrainingEmploymentStatusValue) ?? null,
+          businessProgressNote: extracted.note,
+          satisfactionScore: extracted.satisfactionScore,
+          companyName: resp?.companyName ?? null,
+          jobTitle: resp?.jobTitle ?? null,
+          workSector: resp?.workSector ?? null,
+          workLocation: resp?.workLocation ?? null,
+          hasObstacle: Boolean(resp?.hasObstacle),
+          obstacleDescription: resp?.obstacleDescription ?? null,
+          supportNeeded: resp?.supportNeeded ?? null,
+          additionalNotes: resp?.additionalNotes ?? null
+        })
+      }
+    }
+
+    items.sort((a, b) => {
+      if (a.status !== b.status) {
+        return a.status === 'PENDING' ? -1 : 1
+      }
+      const aTime = new Date(a.submittedAt || a.dueDate || 0).getTime()
+      const bTime = new Date(b.submittedAt || b.dueDate || 0).getTime()
+      return bTime - aTime
+    })
+
+    return items
   }
 }
