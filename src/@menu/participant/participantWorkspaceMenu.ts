@@ -45,6 +45,16 @@ export const getParticipantWorkspaceMenu = (trainingId: string): VerticalMenuDat
           label: 'Absensi',
           href: `${learningPath}/attendance`,
           icon: 'tabler-qrcode'
+        },
+        {
+          label: 'Tugas & Projek',
+          href: `${learningPath}/tasks`,
+          icon: 'tabler-checklist'
+        },
+        {
+          label: 'Kuis & Arena',
+          href: `${learningPath}/quizzes`,
+          icon: 'tabler-device-gamepad-2'
         }
       ]
     },

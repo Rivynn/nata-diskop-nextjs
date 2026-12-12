@@ -9,9 +9,14 @@ export type AssessmentItemDTO = {
   id: string
   attendanceScore: number | null
   taskScore: number | null
+  autoTaskScore: number | null
+  manualTaskScore: number | null
   examScore: number | null
   practiceScore: number | null
   finalScore: number | null
+  manualFinalScore: number | null
+  finalScoreSource: 'AUTO' | 'MANUAL'
+  manualOverrideReason: string | null
   gradeLabel: string | null
   status: string
   isPassed: boolean
@@ -192,9 +197,14 @@ export const ParticipantAssessmentsService = {
       id: a.id,
       attendanceScore: toNumberOrNull(a.attendanceScore),
       taskScore: toNumberOrNull(a.taskScore),
+      autoTaskScore: toNumberOrNull(a.autoTaskScore),
+      manualTaskScore: toNumberOrNull(a.manualTaskScore),
       examScore: toNumberOrNull(a.examScore),
       practiceScore: toNumberOrNull(a.practiceScore),
       finalScore: toNumberOrNull(a.finalScore),
+      manualFinalScore: toNumberOrNull(a.manualFinalScore),
+      finalScoreSource: a.finalScoreSource === 'MANUAL' ? 'MANUAL' : 'AUTO',
+      manualOverrideReason: a.manualOverrideReason ?? null,
       gradeLabel: a.gradeLabel,
       status: a.status,
       isPassed: a.isPassed,

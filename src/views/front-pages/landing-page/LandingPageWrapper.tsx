@@ -12,6 +12,7 @@ import HeroSection from './HeroSection'
 import TrustSection from '@views/front-pages/landing-page/TrustSection'
 import AnnouncementsSection from '@views/front-pages/landing-page/AnnouncementsSection'
 import FeaturedTrainingSection from '@views/front-pages/landing-page/FeaturedTraining'
+import MobileAppsShowcaseSection from '@views/front-pages/landing-page/MobileAppsShowcaseSection'
 import PromotionSection from '@views/front-pages/landing-page/PromotionSection'
 import HowItWorks from '@views/front-pages/landing-page/HowItWorks'
 import PlatformStats from '@views/front-pages/landing-page/PlatformStats'
@@ -44,6 +45,7 @@ const LandingPageWrapper = ({ mode, cmsData }: LandingPageWrapperProps) => {
         <AnnouncementsSection />
         {data.sections.featuredTraining && <FeaturedTrainingSection />}
         {data.sections.promotion && <PromotionSection />}
+        {data.sections.mobileApps && <MobileAppsShowcaseSection />}
         {data.sections.howItWorks && <HowItWorks />}
         {data.sections.platformStats && <PlatformStats />}
         {data.sections.faqs && <Faqs />}

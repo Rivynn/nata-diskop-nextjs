@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 
 import { getAuthenticatedUserId } from '@/libs/auth-session'
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024 // 20 MB
 
 const ALLOWED_EXTENSIONS = new Set([
   '.png',
@@ -22,10 +22,17 @@ const ALLOWED_EXTENSIONS = new Set([
   '.pptx',
   '.txt',
   '.csv',
-  '.zip'
+  '.zip',
+  '.webm',
+  '.ogg',
+  '.mp3',
+  '.wav',
+  '.m4a',
+  '.aac'
 ])
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+const AUDIO_EXTENSIONS = new Set(['.webm', '.ogg', '.mp3', '.wav', '.m4a', '.aac'])
 
 export async function POST(request: Request) {
   try {
@@ -43,12 +50,25 @@ export async function POST(request: Request) {
 
     if (file.size <= 0 || file.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
-        { success: false, message: 'Ukuran file maksimal 10 MB.' },
+        { success: false, message: 'Ukuran file maksimal 20 MB.' },
         { status: 400 }
       )
     }
 
-    const ext = path.extname(file.name).toLowerCase()
+    const rawExt = path.extname(file.name).toLowerCase()
+    const inferredAudioExt =
+      !rawExt && file.type.startsWith('audio/')
+        ? file.type.includes('ogg')
+          ? '.ogg'
+          : file.type.includes('mp4') || file.type.includes('m4a')
+            ? '.m4a'
+            : file.type.includes('mpeg')
+              ? '.mp3'
+              : file.type.includes('wav')
+                ? '.wav'
+                : '.webm'
+        : ''
+    const ext = rawExt || inferredAudioExt
     if (!ALLOWED_EXTENSIONS.has(ext)) {
       return NextResponse.json(
         { success: false, message: `Format file ${ext || 'ini'} tidak didukung.` },
@@ -69,14 +89,18 @@ export async function POST(request: Request) {
     await writeFile(path.join(uploadDir, fileName), buffer)
 
     const isImage = IMAGE_EXTENSIONS.has(ext) || file.type.startsWith('image/')
+    const isAudio = AUDIO_EXTENSIONS.has(ext) || file.type.startsWith('audio/')
+    const resolvedMime =
+      file.type ||
+      (isAudio ? `audio/${ext.replace('.', '') || 'webm'}` : 'application/octet-stream')
 
     return NextResponse.json(
       {
         success: true,
         data: {
-          url: `/uploads/chat/${fileName}`,
-          name: file.name,
-          mime: file.type || 'application/octet-stream',
+          url: `/api/uploads/chat/${fileName}`,
+          name: file.name || fileName,
+          mime: resolvedMime,
           size: file.size,
           messageType: isImage ? ('IMAGE' as const) : ('FILE' as const)
         }

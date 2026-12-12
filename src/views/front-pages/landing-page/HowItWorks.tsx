@@ -94,13 +94,13 @@ const HowItWorks = () => {
           <Chip size='small' variant='tonal' color='primary' label={howItWorks.badge} />
 
           <div className='flex flex-col items-center gap-y-1 justify-center'>
-            <Typography color='text.primary' variant='h4' className='text-center'>
-              <span className='relative z-[1] font-extrabold'>
+            <Typography color='text.primary' variant='h4' className='text-center px-2'>
+              <span className='relative z-[1] font-extrabold inline-block'>
                 {howItWorks.headingHighlight}
                 <img
                   src='/images/front-pages/landing-page/bg-shape.png'
                   alt='bg-shape'
-                  className='absolute block-end-0 z-[1] bs-[40%] is-[125%] sm:is-[132%] -inline-start-[13%] sm:inline-start-[-19%] block-start-[17px]'
+                  className='absolute block-end-0 z-[1] bs-[40%] is-[105%] sm:is-[132%] inline-start-[-2.5%] sm:inline-start-[-19%] block-start-[17px] pointer-events-none'
                 />
               </span>{' '}
               {howItWorks.headingSuffix}
@@ -131,13 +131,15 @@ const HowItWorks = () => {
                 {renderStepIcon(item.iconKey)}
               </motion.div>
 
-              <Typography variant='h6' color='text.primary' className='font-semibold mbs-4'>
-                {item.title}
-              </Typography>
+              <div className={styles.stepBody}>
+                <Typography variant='h6' color='text.primary' className='font-semibold'>
+                  {item.title}
+                </Typography>
 
-              <Typography variant='body2' color='text.secondary' className='text-center max-is-[190px] mbs-1'>
-                {item.description}
-              </Typography>
+                <Typography variant='body2' color='text.secondary' className={styles.stepDesc}>
+                  {item.description}
+                </Typography>
+              </div>
             </MotionStaggerItem>
           ))}
         </MotionStagger>

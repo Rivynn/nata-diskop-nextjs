@@ -17,9 +17,15 @@ export type TrainerAssessmentItem = {
   attendedSessions: number
   totalSessions: number
   taskScore: number | null
+  autoTaskScore: number | null
+  manualTaskScore: number | null
   examScore: number | null
   practiceScore: number | null
+  computedFinalScore: number | null
+  manualFinalScore: number | null
   finalScore: number | null
+  finalScoreSource: 'AUTO' | 'MANUAL'
+  manualOverrideReason: string | null
   gradeLabel: string | null
   isPassed: boolean | null
   evaluationStatus: 'passed' | 'failed' | 'pending'
@@ -118,9 +124,14 @@ export const TrainerTrainingAssessmentsService = {
               orderBy: { updatedAt: 'desc' },
               select: {
                 taskScore: true,
+                autoTaskScore: true,
+                manualTaskScore: true,
                 examScore: true,
                 practiceScore: true,
+                manualFinalScore: true,
                 finalScore: true,
+                finalScoreSource: true,
+                manualOverrideReason: true,
                 gradeLabel: true,
                 isPassed: true,
                 feedback: true,
@@ -161,6 +172,42 @@ export const TrainerTrainingAssessmentsService = {
             ? 'passed'
             : 'failed'
 
+      const autoTaskScore =
+        att?.autoTaskScore !== null && att?.autoTaskScore !== undefined
+          ? Number(att.autoTaskScore)
+          : null
+      const manualTaskScore =
+        att?.manualTaskScore !== null && att?.manualTaskScore !== undefined
+          ? Number(att.manualTaskScore)
+          : null
+      const taskScore =
+        att?.taskScore !== null && att?.taskScore !== undefined
+          ? Number(att.taskScore)
+          : autoTaskScore
+      const examScore =
+        att?.examScore !== null && att?.examScore !== undefined
+          ? Number(att.examScore)
+          : null
+      const practiceScore =
+        att?.practiceScore !== null && att?.practiceScore !== undefined
+          ? Number(att.practiceScore)
+          : null
+
+      const computedFinalScore =
+        taskScore !== null || examScore !== null || practiceScore !== null
+          ? Number(
+              ((taskScore ?? 0) * 0.3 + (examScore ?? 0) * 0.3 + (practiceScore ?? 0) * 0.4).toFixed(2)
+            )
+          : null
+
+      const manualFinalScore =
+        att?.manualFinalScore !== null && att?.manualFinalScore !== undefined
+          ? Number(att.manualFinalScore)
+          : null
+
+      const finalScoreSource: 'AUTO' | 'MANUAL' =
+        att?.finalScoreSource === 'MANUAL' && manualFinalScore !== null ? 'MANUAL' : 'AUTO'
+
       return {
         participantId: p.id,
         userId: p.userId,
@@ -173,19 +220,16 @@ export const TrainerTrainingAssessmentsService = {
         attendancePercentage,
         attendedSessions,
         totalSessions,
-        taskScore:
-          att?.taskScore !== null && att?.taskScore !== undefined
-            ? Number(att.taskScore)
-            : null,
-        examScore:
-          att?.examScore !== null && att?.examScore !== undefined
-            ? Number(att.examScore)
-            : null,
-        practiceScore:
-          att?.practiceScore !== null && att?.practiceScore !== undefined
-            ? Number(att.practiceScore)
-            : null,
+        taskScore,
+        autoTaskScore,
+        manualTaskScore,
+        examScore,
+        practiceScore,
+        computedFinalScore,
+        manualFinalScore,
         finalScore,
+        finalScoreSource,
+        manualOverrideReason: att?.manualOverrideReason ?? null,
         gradeLabel: att?.gradeLabel ?? null,
         isPassed: att ? att.isPassed : null,
         evaluationStatus,
@@ -241,6 +285,10 @@ export const TrainerTrainingAssessmentsService = {
       examScore: number
       practiceScore: number
       feedback?: string | null
+      useAutoTaskScore?: boolean
+      finalScoreSource?: 'AUTO' | 'MANUAL'
+      manualFinalScore?: number | null
+      manualOverrideReason?: string | null
     }
   ): Promise<ServiceResult<{ participantId: string }>> {
     const training = await prisma.training.findFirst({
@@ -262,7 +310,15 @@ export const TrainerTrainingAssessmentsService = {
 
     const participant = await prisma.trainingParticipant.findFirst({
       where: { id: participantId, trainingId },
-      select: { id: true, user: { select: { fullName: true } } }
+      select: {
+        id: true,
+        user: { select: { fullName: true } },
+        assessments: {
+          orderBy: { updatedAt: 'desc' },
+          take: 1,
+          select: { autoTaskScore: true }
+        }
+      }
     })
 
     if (!participant) {
@@ -274,12 +330,34 @@ export const TrainerTrainingAssessmentsService = {
       select: { fullName: true }
     })
 
-    const taskScore = clampScore(payload.taskScore)
+    const savedAutoTask =
+      participant.assessments[0]?.autoTaskScore !== null &&
+      participant.assessments[0]?.autoTaskScore !== undefined
+        ? Number(participant.assessments[0].autoTaskScore)
+        : null
+
+    const useAutoTask = Boolean(payload.useAutoTaskScore) && savedAutoTask !== null
+    const manualTaskScore = useAutoTask ? null : clampScore(payload.taskScore)
+    const effectiveTaskScore = useAutoTask ? savedAutoTask : clampScore(payload.taskScore)
     const examScore = clampScore(payload.examScore)
     const practiceScore = clampScore(payload.practiceScore)
-    const finalScore = Number(
-      (taskScore * 0.3 + examScore * 0.3 + practiceScore * 0.4).toFixed(2)
+    const computedFinal = Number(
+      ((effectiveTaskScore ?? 0) * 0.3 + examScore * 0.3 + practiceScore * 0.4).toFixed(2)
     )
+
+    const nextSource: 'AUTO' | 'MANUAL' =
+      payload.finalScoreSource === 'MANUAL' &&
+      payload.manualFinalScore !== null &&
+      payload.manualFinalScore !== undefined
+        ? 'MANUAL'
+        : 'AUTO'
+
+    const manualFinalScore =
+      nextSource === 'MANUAL' ? clampScore(payload.manualFinalScore) : null
+
+    const finalScore = nextSource === 'MANUAL' && manualFinalScore !== null ? manualFinalScore : computedFinal
+    const manualOverrideReason =
+      nextSource === 'MANUAL' ? payload.manualOverrideReason?.trim() || null : null
     const { isPassed, gradeLabel } = computeGrade(finalScore, training.passingScore)
 
     await prisma.$transaction(async tx => {
@@ -291,9 +369,13 @@ export const TrainerTrainingAssessmentsService = {
           }
         },
         update: {
-          taskScore,
+          manualTaskScore,
+          taskScore: effectiveTaskScore,
           examScore,
           practiceScore,
+          manualFinalScore,
+          finalScoreSource: nextSource,
+          manualOverrideReason,
           finalScore,
           gradeLabel,
           isPassed,
@@ -305,9 +387,14 @@ export const TrainerTrainingAssessmentsService = {
         create: {
           trainingId,
           participantId: participant.id,
-          taskScore,
+          autoTaskScore: savedAutoTask,
+          manualTaskScore,
+          taskScore: effectiveTaskScore,
           examScore,
           practiceScore,
+          manualFinalScore,
+          finalScoreSource: nextSource,
+          manualOverrideReason,
           finalScore,
           gradeLabel,
           isPassed,
@@ -325,14 +412,16 @@ export const TrainerTrainingAssessmentsService = {
           newValue: {
             participantId: participant.id,
             participantName: participant.user.fullName,
-            taskScore,
+            taskScore: effectiveTaskScore,
+            autoTaskScore: savedAutoTask,
             examScore,
             practiceScore,
             finalScore,
+            finalScoreSource: nextSource,
             gradeLabel,
             isPassed
           },
-          description: `Nilai peserta ${participant.user.fullName} (${finalScore}) diperbarui oleh pelatih.`,
+          description: `Nilai peserta ${participant.user.fullName} (${finalScore} · ${nextSource === 'MANUAL' ? 'Manual Pelatih' : 'Otomatis Sistem'}) diperbarui oleh pelatih.`,
           changedById: userId,
           changedByName: actor?.fullName ?? 'Pelatih'
         }

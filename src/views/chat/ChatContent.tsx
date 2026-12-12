@@ -22,6 +22,7 @@ import type {
   ChatMessageItem,
   ChatRoomSummary
 } from '@/services/chat/chat.service'
+import type { ActiveCallSummary, CallMediaMode } from '@/services/chat/livekit-call.service'
 import AvatarWithBadge from './AvatarWithBadge'
 import ChatLog from './ChatLog'
 import SendMsgForm from './SendMsgForm'
@@ -38,6 +39,9 @@ type Props = {
   loadingMessages: boolean
   sending: boolean
   uploading: boolean
+  startingCall: boolean
+  activeRoomCall: ActiveCallSummary | null
+  isCallActiveInRoom: boolean
   backdropOpen: boolean
   setBackdropOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
@@ -54,6 +58,7 @@ type Props = {
     replyToId?: string | null
   }) => Promise<unknown>
   onDeleteMessage: (messageId: string) => void
+  onStartCall: (roomId: string, mode: CallMediaMode) => void
 }
 
 const ChatContent = (props: Props) => {
@@ -68,6 +73,9 @@ const ChatContent = (props: Props) => {
     loadingMessages,
     sending,
     uploading,
+    startingCall,
+    activeRoomCall,
+    isCallActiveInRoom,
     backdropOpen,
     setBackdropOpen,
     setSidebarOpen,
@@ -79,7 +87,8 @@ const ChatContent = (props: Props) => {
     onOpenDirectChat,
     onUploadAttachment,
     onSendMessage,
-    onDeleteMessage
+    onDeleteMessage,
+    onStartCall
   } = props
 
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false)
@@ -228,6 +237,42 @@ const ChatContent = (props: Props) => {
               </Tooltip>
             )}
 
+            <Tooltip title={isGroup ? 'Telepon Suara Grup' : 'Telepon Suara'}>
+              <span>
+                <IconButton
+                  size='small'
+                  disabled={startingCall}
+                  aria-label='Telepon suara'
+                  onClick={() => onStartCall(room.id, 'AUDIO')}
+                  sx={{
+                    bgcolor: 'success.lighterOpacity',
+                    color: 'success.main',
+                    '&:hover': { bgcolor: 'success.main', color: '#fff' }
+                  }}
+                >
+                  <i className='tabler-phone text-xl' />
+                </IconButton>
+              </span>
+            </Tooltip>
+
+            <Tooltip title={isGroup ? 'Video Call Grup' : 'Video Call'}>
+              <span>
+                <IconButton
+                  size='small'
+                  disabled={startingCall}
+                  aria-label='Video call'
+                  onClick={() => onStartCall(room.id, 'VIDEO')}
+                  sx={{
+                    bgcolor: 'primary.lighterOpacity',
+                    color: 'primary.main',
+                    '&:hover': { bgcolor: 'primary.main', color: '#fff' }
+                  }}
+                >
+                  <i className='tabler-video text-xl' />
+                </IconButton>
+              </span>
+            </Tooltip>
+
             <Tooltip title='Cari pesan dalam obrolan'>
               <IconButton
                 size='small'
@@ -254,6 +299,43 @@ const ChatContent = (props: Props) => {
             </Tooltip>
           </div>
         </div>
+
+        {/* Ongoing LiveKit Call Banner */}
+        {activeRoomCall?.active && !isCallActiveInRoom && (
+          <div className='shrink-0 flex flex-wrap items-center justify-between gap-3 border-be bg-emerald-500/10 px-4 py-2.5 sm:px-5'>
+            <div className='flex min-w-0 items-center gap-2.5'>
+              <span className='relative flex h-2.5 w-2.5 shrink-0'>
+                <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75' />
+                <span className='relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500' />
+              </span>
+              <Typography variant='body2' className='truncate font-medium text-textPrimary'>
+                <strong className='text-success'>
+                  {activeRoomCall.mode === 'VIDEO' ? 'Video Call' : 'Panggilan Suara'} sedang berlangsung
+                </strong>
+                {activeRoomCall.callerName ? ` · oleh ${activeRoomCall.callerName}` : ''} (
+                {activeRoomCall.participantCount} peserta)
+              </Typography>
+            </div>
+            <div className='flex items-center gap-2'>
+              <Button
+                size='small'
+                variant='contained'
+                color='success'
+                disabled={startingCall}
+                startIcon={
+                  <i
+                    className={
+                      activeRoomCall.mode === 'VIDEO' ? 'tabler-video' : 'tabler-phone-call'
+                    }
+                  />
+                }
+                onClick={() => onStartCall(room.id, activeRoomCall.mode)}
+              >
+                Gabung Sekarang
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* In-chat Search Bar */}
         {searchOpen && (

@@ -57,7 +57,7 @@ async function loadPublicTraining(rawSlug: string) {
         select: { companyName: true, city: true, address: true }
       },
       instructors: {
-        orderBy: [{ isLead: 'desc' }, { createdAt: 'asc' }],
+        orderBy: [{ isLead: 'desc' }, { assignedAt: 'asc' }],
         include: {
           trainerProfile: {
             include: {
@@ -131,13 +131,13 @@ const PublicTrainingDetailPage = async ({ params }: PageProps) => {
   const isComingSoon =
     training.status === TrainingStatus.DRAFT ||
     (!training.registrationOpen &&
-      training.status === TrainingStatus.PUBLISHED &&
+      training.status === TrainingStatus.OPEN &&
       notStartedWindow) ||
-    (training.status === TrainingStatus.PUBLISHED && notStartedWindow)
+    (training.status === TrainingStatus.OPEN && notStartedWindow)
 
   const canRegister =
     training.isPublished &&
-    training.status === TrainingStatus.PUBLISHED &&
+    training.status === TrainingStatus.OPEN &&
     training.registrationOpen &&
     !notStartedWindow &&
     !endedWindow &&

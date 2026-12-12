@@ -25,7 +25,14 @@ export async function PATCH(request: Request, context: RouteContext) {
         taskScore: body?.taskScore ?? 0,
         examScore: body?.examScore ?? 0,
         practiceScore: body?.practiceScore ?? 0,
-        feedback: body?.feedback ?? null
+        feedback: body?.feedback ?? null,
+        useAutoTaskScore: Boolean(body?.useAutoTaskScore),
+        finalScoreSource: body?.finalScoreSource === 'MANUAL' ? 'MANUAL' : 'AUTO',
+        manualFinalScore:
+          body?.manualFinalScore !== undefined && body?.manualFinalScore !== null
+            ? Number(body.manualFinalScore)
+            : null,
+        manualOverrideReason: body?.manualOverrideReason ?? null
       }
     )
 

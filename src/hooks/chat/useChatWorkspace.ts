@@ -9,6 +9,11 @@ import type {
   ChatRoomSummary,
   ChatWorkspacePayload
 } from '@/services/chat/chat.service'
+import type {
+  ActiveCallSummary,
+  CallMediaMode,
+  JoinCallPayload
+} from '@/services/chat/livekit-call.service'
 
 export type UploadedChatAttachment = {
   url: string
@@ -48,6 +53,9 @@ export function useChatWorkspace(initialRoomId?: string | null) {
   const [loadingMessages, setLoadingMessages] = useState<boolean>(false)
   const [sending, setSending] = useState<boolean>(false)
   const [uploading, setUploading] = useState<boolean>(false)
+  const [startingCall, setStartingCall] = useState<boolean>(false)
+  const [incomingCalls, setIncomingCalls] = useState<ActiveCallSummary[]>([])
+  const [activeRoomCall, setActiveRoomCall] = useState<ActiveCallSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const activeRoomIdRef = useRef<string | null>(activeRoomId)
@@ -222,12 +230,50 @@ export function useChatWorkspace(initialRoomId?: string | null) {
     }
   }, [])
 
+  const fetchIncomingCalls = useCallback(async () => {
+    try {
+      const res = await fetch('/api/chat/calls/active', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      })
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.success && Array.isArray(json.data)) {
+        setIncomingCalls(json.data as ActiveCallSummary[])
+      }
+    } catch {
+      // Abaikan jika LiveKit check sementara gagal
+    }
+  }, [])
+
+  const fetchRoomCallStatus = useCallback(async (roomId: string) => {
+    if (!roomId) {
+      setActiveRoomCall(null)
+      return
+    }
+    try {
+      const res = await fetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/call`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      })
+      const json = await res.json().catch(() => null)
+      if (activeRoomIdRef.current === roomId && res.ok && json?.success) {
+        setActiveRoomCall(json.data as ActiveCallSummary)
+      }
+    } catch {
+      // Abaikan kegagalan polling call room
+    }
+  }, [])
+
   useEffect(() => {
     void fetchWorkspace({ silent: false, sync: true })
-  }, [fetchWorkspace])
+    void fetchIncomingCalls()
+  }, [fetchWorkspace, fetchIncomingCalls])
 
   useEffect(() => {
     setRoomMembers([])
+    setActiveRoomCall(null)
     messagesSigRef.current = '0'
     if (!activeRoomId) {
       setMessages([])
@@ -236,7 +282,8 @@ export function useChatWorkspace(initialRoomId?: string | null) {
     }
 
     void fetchMessages(activeRoomId, false)
-  }, [activeRoomId, fetchMessages])
+    void fetchRoomCallStatus(activeRoomId)
+  }, [activeRoomId, fetchMessages, fetchRoomCallStatus])
 
   useEffect(() => {
     const msgTimer = window.setInterval(() => {
@@ -244,6 +291,15 @@ export function useChatWorkspace(initialRoomId?: string | null) {
         void fetchMessages(activeRoomIdRef.current, true)
       }
     }, 5000)
+
+    const callTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchIncomingCalls()
+        if (activeRoomIdRef.current) {
+          void fetchRoomCallStatus(activeRoomIdRef.current)
+        }
+      }
+    }, 6000)
 
     const roomTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -253,9 +309,10 @@ export function useChatWorkspace(initialRoomId?: string | null) {
 
     return () => {
       window.clearInterval(msgTimer)
+      window.clearInterval(callTimer)
       window.clearInterval(roomTimer)
     }
-  }, [fetchMessages, fetchWorkspace])
+  }, [fetchIncomingCalls, fetchMessages, fetchRoomCallStatus, fetchWorkspace])
 
   const selectRoom = useCallback((roomId: string) => {
     setError(null)
@@ -417,6 +474,55 @@ export function useChatWorkspace(initialRoomId?: string | null) {
     [fetchWorkspace]
   )
 
+  const startOrJoinCall = useCallback(
+    async (roomId: string, mode: CallMediaMode): Promise<JoinCallPayload> => {
+      setStartingCall(true)
+      setError(null)
+      try {
+        const res = await fetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/call`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode })
+        })
+
+        const json = await res.json().catch(() => null)
+        if (!res.ok || !json?.success || !json?.data) {
+          throw new Error(json?.message || 'Gagal memulai panggilan.')
+        }
+
+        if (activeRoomIdRef.current === roomId) {
+          void fetchMessages(roomId, true)
+        }
+        void fetchIncomingCalls()
+        return json.data as JoinCallPayload
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Gagal memulai panggilan.'
+        setError(message)
+        throw err
+      } finally {
+        setStartingCall(false)
+      }
+    },
+    [fetchIncomingCalls, fetchMessages]
+  )
+
+  const leaveOrEndCall = useCallback(
+    async (roomId: string) => {
+      try {
+        await fetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/call`, {
+          method: 'DELETE'
+        })
+      } finally {
+        void fetchIncomingCalls()
+        if (activeRoomIdRef.current === roomId) {
+          void fetchRoomCallStatus(roomId)
+          void fetchMessages(roomId, true)
+        }
+      }
+    },
+    [fetchIncomingCalls, fetchMessages, fetchRoomCallStatus]
+  )
+
   const activeRoom: ChatRoomSummary | null = useMemo(() => {
     if (!workspace || !activeRoomId) return null
     return workspace.rooms.find(r => r.id === activeRoomId) ?? null
@@ -437,6 +543,9 @@ export function useChatWorkspace(initialRoomId?: string | null) {
     loadingMessages,
     sending,
     uploading,
+    startingCall,
+    incomingCalls,
+    activeRoomCall,
     error,
     setError,
     refreshWorkspace: () => fetchWorkspace({ silent: false, sync: true }),
@@ -448,6 +557,8 @@ export function useChatWorkspace(initialRoomId?: string | null) {
     openTrainingGroup,
     uploadAttachment,
     sendMessage,
-    deleteMessage
+    deleteMessage,
+    startOrJoinCall,
+    leaveOrEndCall
   }
 }

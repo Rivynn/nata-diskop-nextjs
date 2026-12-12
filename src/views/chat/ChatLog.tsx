@@ -1,10 +1,13 @@
 'use client'
 
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
 import Avatar from '@mui/material/Avatar'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import Dialog from '@mui/material/Dialog'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
 import IconButton from '@mui/material/IconButton'
 import Skeleton from '@mui/material/Skeleton'
 import Tooltip from '@mui/material/Tooltip'
@@ -57,6 +60,20 @@ const formatFileSize = (bytes?: number | null) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+const formatAudioClock = (sec: number) => {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00'
+  const whole = Math.floor(sec)
+  const mins = Math.floor(whole / 60)
+  const rem = whole % 60
+  return `${mins}:${String(rem).padStart(2, '0')}`
+}
+
+const isAudioAttachment = (msg: ChatMessageItem) =>
+  msg.type === 'FILE' &&
+  (Boolean(msg.attachmentMime?.startsWith('audio/')) ||
+    /\.(webm|ogg|mp3|wav|m4a|aac)(\?|$)/i.test(msg.attachmentUrl || '') ||
+    /^voice-note-/i.test(msg.attachmentName || ''))
+
 const getSenderAccentColor = (roleLabel: string) => {
   const lower = roleLabel.toLowerCase()
   if (lower.includes('admin')) return 'error.main'
@@ -65,13 +82,141 @@ const getSenderAccentColor = (roleLabel: string) => {
   return 'primary.main'
 }
 
+const VoiceNotePlayer = ({
+  url,
+  isOwn
+}: {
+  url: string
+  isOwn: boolean
+}) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [rate, setRate] = useState<1 | 1.5 | 2>(1)
+
+  const togglePlay = async () => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (playing) {
+      audio.pause()
+      setPlaying(false)
+    } else {
+      try {
+        await audio.play()
+        setPlaying(true)
+      } catch {
+        setPlaying(false)
+      }
+    }
+  }
+
+  const cycleRate = () => {
+    const next: 1 | 1.5 | 2 = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1
+    setRate(next)
+    if (audioRef.current) {
+      audioRef.current.playbackRate = next
+    }
+  }
+
+  const progress = duration > 0 ? Math.min((currentTime / duration) * 100, 100) : 0
+
+  return (
+    <div
+      className={classnames(
+        'mb-1.5 flex min-w-[230px] sm:min-w-[260px] items-center gap-2.5 rounded-xl px-2.5 py-2',
+        isOwn ? 'bg-black/15 text-white' : 'bg-actionHover text-textPrimary'
+      )}
+    >
+      <audio
+        ref={audioRef}
+        preload='metadata'
+        src={url}
+        onLoadedMetadata={e => {
+          const d = e.currentTarget.duration
+          if (Number.isFinite(d) && d > 0) setDuration(d)
+        }}
+        onTimeUpdate={e => {
+          setCurrentTime(e.currentTarget.currentTime)
+          const d = e.currentTarget.duration
+          if (Number.isFinite(d) && d > 0 && duration === 0) setDuration(d)
+        }}
+        onEnded={() => {
+          setPlaying(false)
+          setCurrentTime(0)
+        }}
+      />
+
+      <IconButton
+        size='small'
+        onClick={() => void togglePlay()}
+        aria-label={playing ? 'Jeda pesan suara' : 'Putar pesan suara'}
+        sx={{
+          width: 34,
+          height: 34,
+          bgcolor: isOwn ? 'rgba(255,255,255,0.22)' : 'primary.main',
+          color: '#ffffff',
+          '&:hover': {
+            bgcolor: isOwn ? 'rgba(255,255,255,0.32)' : 'primary.dark'
+          }
+        }}
+      >
+        <i className={playing ? 'tabler-player-pause text-base' : 'tabler-player-play text-base'} />
+      </IconButton>
+
+      <div className='flex min-w-0 flex-1 flex-col gap-1'>
+        <div
+          className={classnames(
+            'relative h-1.5 w-full cursor-pointer overflow-hidden rounded-full',
+            isOwn ? 'bg-white/25' : 'bg-primary/20'
+          )}
+          onClick={e => {
+            const audio = audioRef.current
+            if (!audio || !duration) return
+            const rect = e.currentTarget.getBoundingClientRect()
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+            audio.currentTime = ratio * duration
+            setCurrentTime(audio.currentTime)
+          }}
+        >
+          <div
+            className={classnames(
+              'h-full rounded-full transition-all duration-100',
+              isOwn ? 'bg-white' : 'bg-primary'
+            )}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+
+        <div className='flex items-center justify-between text-[10px] opacity-85'>
+          <span className='flex items-center gap-1 font-mono'>
+            <i className='tabler-microphone text-[11px]' />
+            {formatAudioClock(playing || currentTime > 0 ? currentTime : duration)}
+          </span>
+          <button
+            type='button'
+            onClick={cycleRate}
+            className={classnames(
+              'rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors',
+              isOwn ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-primary/10 text-primary hover:bg-primary/20'
+            )}
+          >
+            {rate}x
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const MessageBubble = memo(function MessageBubble({
   msg,
   isGroup,
   isBelowMdScreen,
   isBelowSmScreen,
   onReplyMessage,
-  onDeleteMessage
+  onDeleteMessage,
+  onPreviewImage
 }: {
   msg: ChatMessageItem
   isGroup: boolean
@@ -79,7 +224,26 @@ const MessageBubble = memo(function MessageBubble({
   isBelowSmScreen: boolean
   onReplyMessage: (message: ChatMessageItem) => void
   onDeleteMessage: (messageId: string) => void
+  onPreviewImage: (payload: { url: string; name: string }) => void
 }) {
+  if (msg.type === 'SYSTEM') {
+    return (
+      <div className='my-1 flex justify-center'>
+        <Chip
+          size='small'
+          variant='tonal'
+          color='info'
+          icon={<i className='tabler-phone-call text-sm' />}
+          label={msg.body || 'Aktivitas sistem'}
+          sx={{ height: 'auto', py: 0.4, '& .MuiChip-label': { whiteSpace: 'normal', textAlign: 'center' } }}
+        />
+      </div>
+    )
+  }
+
+  const audioNote = isAudioAttachment(msg)
+  const fileExt = (msg.attachmentName?.split('.').pop() || 'FILE').toUpperCase().slice(0, 5)
+
   return (
     <div
       className={classnames('group flex items-end gap-2', {
@@ -150,34 +314,49 @@ const MessageBubble = memo(function MessageBubble({
           )}
 
           {msg.type === 'IMAGE' && msg.attachmentUrl && (
-            <a
-              href={msg.attachmentUrl}
-              target='_blank'
-              rel='noopener noreferrer'
-              className='mb-1.5 block overflow-hidden rounded-lg'
+            <button
+              type='button'
+              onClick={() =>
+                onPreviewImage({
+                  url: msg.attachmentUrl!,
+                  name: msg.attachmentName || 'Gambar Chat'
+                })
+              }
+              className='mb-1.5 block overflow-hidden rounded-xl border-0 bg-transparent p-0 text-left cursor-pointer'
             >
               <img
                 src={msg.attachmentUrl}
                 alt={msg.attachmentName || 'Gambar'}
                 loading='lazy'
-                className='max-h-[220px] w-auto rounded-lg object-cover'
+                className='max-h-[240px] w-auto rounded-xl object-cover transition-transform hover:scale-[1.01]'
               />
-            </a>
+            </button>
           )}
 
-          {msg.type === 'FILE' && msg.attachmentUrl && (
+          {audioNote && msg.attachmentUrl && (
+            <VoiceNotePlayer url={msg.attachmentUrl} isOwn={msg.isOwn} />
+          )}
+
+          {msg.type === 'FILE' && !audioNote && msg.attachmentUrl && (
             <a
               href={msg.attachmentUrl}
               target='_blank'
               rel='noopener noreferrer'
               download={msg.attachmentName || undefined}
               className={classnames(
-                'mb-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2 no-underline',
+                'mb-1.5 flex items-center gap-2.5 rounded-xl px-3 py-2.5 no-underline transition-opacity hover:opacity-90',
                 msg.isOwn ? 'bg-black/15 text-white' : 'bg-actionHover text-textPrimary'
               )}
             >
-              <i className='tabler-file-download text-xl shrink-0' />
-              <div className='min-w-0'>
+              <div
+                className={classnames(
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold',
+                  msg.isOwn ? 'bg-white/20 text-white' : 'bg-primary/10 text-primary'
+                )}
+              >
+                {fileExt}
+              </div>
+              <div className='min-w-0 flex-1'>
                 <Typography variant='body2' color='inherit' className='truncate font-medium'>
                   {msg.attachmentName || 'Unduh File'}
                 </Typography>
@@ -187,6 +366,7 @@ const MessageBubble = memo(function MessageBubble({
                   </Typography>
                 ) : null}
               </div>
+              <i className='tabler-download text-lg shrink-0 opacity-80' />
             </a>
           )}
 
@@ -274,6 +454,7 @@ const ChatLog = ({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const prevRoomIdRef = useRef<string>('')
   const prevLastMsgIdRef = useRef<string | null>(null)
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null)
 
   const filteredMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -311,99 +492,144 @@ const ChatLog = ({
   let previousDateKey = ''
 
   return (
-    <div
-      ref={scrollRef}
-      className='min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-6'
-      style={{
-        backgroundImage:
-          'radial-gradient(color-mix(in srgb, var(--mui-palette-text-primary) 6%, transparent) 1px, transparent 0)',
-        backgroundSize: '20px 20px'
-      }}
-    >
-      <div className='flex flex-col gap-2.5'>
-        {hasMore && (
-          <div className='flex justify-center pb-2'>
-            <Button
-              size='small'
-              variant='tonal'
-              color='secondary'
-              disabled={loadingOlder}
-              onClick={onLoadOlder}
-              startIcon={<i className='tabler-history' />}
-            >
-              {loadingOlder ? 'Memuat...' : 'Muat pesan sebelumnya'}
-            </Button>
-          </div>
-        )}
-
-        {isGroup && (
-          <div className='mx-auto mb-2 max-w-md rounded-xl border border-divider/60 bg-backgroundPaper/90 px-4 py-2.5 text-center shadow-xs'>
-            <Typography variant='caption' color='text.secondary' className='block'>
-              <strong className='text-textPrimary'>Grup Pelatihan</strong> — Terhubung otomatis untuk
-              admin, pegawai, pelatih, dan peserta pelatihan ini.
-            </Typography>
-          </div>
-        )}
-
-        {loading && filteredMessages.length === 0 ? (
-          <div className='flex flex-col gap-3 py-4'>
-            <Skeleton variant='rounded' width='55%' height={46} />
-            <Skeleton variant='rounded' width='45%' height={46} className='self-end' />
-            <Skeleton variant='rounded' width='62%' height={54} />
-          </div>
-        ) : filteredMessages.length === 0 ? (
-          <div className='my-auto py-16 text-center'>
-            <div className='mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-backgroundPaper shadow-xs'>
-              <i className='tabler-message-dots text-2xl text-primary' />
+    <>
+      <div
+        ref={scrollRef}
+        className='min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-6'
+        style={{
+          backgroundImage:
+            'radial-gradient(color-mix(in srgb, var(--mui-palette-text-primary) 6%, transparent) 1px, transparent 0)',
+          backgroundSize: '20px 20px'
+        }}
+      >
+        <div className='flex flex-col gap-2.5'>
+          {hasMore && (
+            <div className='flex justify-center pb-2'>
+              <Button
+                size='small'
+                variant='tonal'
+                color='secondary'
+                disabled={loadingOlder}
+                onClick={onLoadOlder}
+                startIcon={<i className='tabler-history' />}
+              >
+                {loadingOlder ? 'Memuat...' : 'Muat pesan sebelumnya'}
+              </Button>
             </div>
-            <Typography variant='body2' color='text.secondary'>
-              {searchQuery.trim()
-                ? 'Tidak ada pesan yang cocok dengan kata kunci.'
-                : 'Belum ada pesan. Kirim sapaan pertama Anda!'}
-            </Typography>
-          </div>
-        ) : (
-          filteredMessages.map(msg => {
-            const d = new Date(msg.createdAt)
-            const dayKey = Number.isNaN(d.getTime())
-              ? ''
-              : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
-            const showDateSeparator = Boolean(dayKey && dayKey !== previousDateKey)
-            if (dayKey) previousDateKey = dayKey
+          )}
 
-            return (
-              <div key={msg.id} className='flex flex-col gap-2'>
-                {showDateSeparator && (
-                  <div className='my-1.5 flex justify-center'>
-                    <Chip
-                      size='small'
-                      label={formatDayLabel(msg.createdAt)}
-                      variant='filled'
-                      sx={{
-                        height: 22,
-                        fontSize: '0.72rem',
-                        bgcolor: 'background.paper',
-                        color: 'text.secondary',
-                        boxShadow: 1
-                      }}
-                    />
-                  </div>
-                )}
+          {isGroup && (
+            <div className='mx-auto mb-2 max-w-md rounded-xl border border-divider/60 bg-backgroundPaper/90 px-4 py-2.5 text-center shadow-xs'>
+              <Typography variant='caption' color='text.secondary' className='block'>
+                <strong className='text-textPrimary'>Grup Pelatihan</strong> — Terhubung otomatis untuk
+                admin, pegawai, pelatih, dan peserta pelatihan ini.
+              </Typography>
+            </div>
+          )}
 
-                <MessageBubble
-                  msg={msg}
-                  isGroup={isGroup}
-                  isBelowMdScreen={isBelowMdScreen}
-                  isBelowSmScreen={isBelowSmScreen}
-                  onReplyMessage={onReplyMessage}
-                  onDeleteMessage={onDeleteMessage}
-                />
+          {loading && filteredMessages.length === 0 ? (
+            <div className='flex flex-col gap-3 py-4'>
+              <Skeleton variant='rounded' width='55%' height={46} />
+              <Skeleton variant='rounded' width='45%' height={46} className='self-end' />
+              <Skeleton variant='rounded' width='62%' height={54} />
+            </div>
+          ) : filteredMessages.length === 0 ? (
+            <div className='my-auto py-16 text-center'>
+              <div className='mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-backgroundPaper shadow-xs'>
+                <i className='tabler-message-dots text-2xl text-primary' />
               </div>
-            )
-          })
-        )}
+              <Typography variant='body2' color='text.secondary'>
+                {searchQuery.trim()
+                  ? 'Tidak ada pesan yang cocok dengan kata kunci.'
+                  : 'Belum ada pesan. Kirim sapaan pertama Anda!'}
+              </Typography>
+            </div>
+          ) : (
+            filteredMessages.map(msg => {
+              const d = new Date(msg.createdAt)
+              const dayKey = Number.isNaN(d.getTime())
+                ? ''
+                : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+              const showDateSeparator = Boolean(dayKey && dayKey !== previousDateKey)
+              if (dayKey) previousDateKey = dayKey
+
+              return (
+                <div key={msg.id} className='flex flex-col gap-2'>
+                  {showDateSeparator && (
+                    <div className='my-1.5 flex justify-center'>
+                      <Chip
+                        size='small'
+                        label={formatDayLabel(msg.createdAt)}
+                        variant='filled'
+                        sx={{
+                          height: 22,
+                          fontSize: '0.72rem',
+                          bgcolor: 'background.paper',
+                          color: 'text.secondary',
+                          boxShadow: 1
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <MessageBubble
+                    msg={msg}
+                    isGroup={isGroup}
+                    isBelowMdScreen={isBelowMdScreen}
+                    isBelowSmScreen={isBelowSmScreen}
+                    onReplyMessage={onReplyMessage}
+                    onDeleteMessage={onDeleteMessage}
+                    onPreviewImage={setLightboxImage}
+                  />
+                </div>
+              )
+            })
+          )}
+        </div>
       </div>
-    </div>
+
+      {/* Lightbox Pratinjau Gambar */}
+      <Dialog
+        open={Boolean(lightboxImage)}
+        onClose={() => setLightboxImage(null)}
+        maxWidth='md'
+        fullWidth
+      >
+        {lightboxImage && (
+          <>
+            <DialogTitle className='flex items-center justify-between gap-3'>
+              <Typography variant='subtitle1' className='truncate font-semibold'>
+                {lightboxImage.name}
+              </Typography>
+              <div className='flex items-center gap-1'>
+                <Button
+                  size='small'
+                  variant='tonal'
+                  component='a'
+                  href={lightboxImage.url}
+                  download={lightboxImage.name}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  startIcon={<i className='tabler-download' />}
+                >
+                  Unduh
+                </Button>
+                <IconButton size='small' onClick={() => setLightboxImage(null)}>
+                  <i className='tabler-x' />
+                </IconButton>
+              </div>
+            </DialogTitle>
+            <DialogContent dividers className='flex items-center justify-center bg-black/90 p-4'>
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.name}
+                className='max-h-[75vh] max-w-full rounded-lg object-contain'
+              />
+            </DialogContent>
+          </>
+        )}
+      </Dialog>
+    </>
   )
 }
 

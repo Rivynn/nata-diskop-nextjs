@@ -4,6 +4,8 @@
 import Grid from '@mui/material/Grid2'
 import Typography from '@mui/material/Typography'
 import IconButton from '@mui/material/IconButton'
+import Chip from '@mui/material/Chip'
+import Button from '@mui/material/Button'
 
 // Third-party Imports
 import classnames from 'classnames'
@@ -17,6 +19,8 @@ import Logo from '@components/layout/shared/Logo'
 
 // Hooks Imports
 import { useImageVariant } from '@core/hooks/useImageVariant'
+import { useLandingPageCms } from '@/hooks/useLandingPageCms'
+import type { MobileAppEntryCms } from '@views/front-pages/landing-page/defaultLandingData'
 
 // Util Imports
 import { frontLayoutClasses } from '@layouts/utils/layoutClasses'
@@ -31,6 +35,18 @@ const Footer = ({ mode }: { mode: Mode }) => {
 
   // Hooks
   const dashboardImage = useImageVariant(mode, footerImageLight, footerImageDark)
+  const { data: cmsData } = useLandingPageCms()
+  const mobileApps = cmsData.mobileApps
+  const footerApps: MobileAppEntryCms[] = mobileApps.showInFooter
+    ? [mobileApps.natata, mobileApps.natatih].filter(a => a.enabled && a.status !== 'DISABLED')
+    : []
+
+  const getFooterAppStatusLabel = (app: MobileAppEntryCms) => {
+    if (app.status === 'DEMO') return 'Demo'
+    if (app.status === 'LIVE') return 'Rilis'
+    if (app.status === 'MAINTENANCE') return 'Maintenance'
+    return 'Segera Hadir'
+  }
 
   return (
     <footer className={frontLayoutClasses.footer}>
@@ -42,9 +58,9 @@ const Footer = ({ mode }: { mode: Mode }) => {
         />
 
         <div className={classnames('plb-10 text-white', frontCommonStyles.layoutSpacing)}>
-          <Grid container rowSpacing={8} columnSpacing={10}>
+          <Grid container rowSpacing={8} columnSpacing={8}>
             {/* Brand */}
-            <Grid size={{ xs: 12, md: 5 }}>
+            <Grid size={{ xs: 12, md: footerApps.length > 0 ? 4 : 5 }}>
               <div className='flex flex-col items-start gap-4'>
                 <Link href='/' className='flex items-center'>
                   <Logo color='var(--mui-palette-common-white)' />
@@ -91,6 +107,10 @@ const Footer = ({ mode }: { mode: Mode }) => {
                 <Link href='/tentang' className='text-white opacity-[0.78] hover:opacity-100'>
                   Tentang
                 </Link>
+
+                <Link href='/catur' className='text-white opacity-[0.78] hover:opacity-100'>
+                  Arena Catur
+                </Link>
               </div>
             </Grid>
 
@@ -120,7 +140,7 @@ const Footer = ({ mode }: { mode: Mode }) => {
             </Grid>
 
             {/* Pemerintah */}
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Grid size={{ xs: 12, sm: 6, md: footerApps.length > 0 ? 2.5 : 3 }}>
               <Typography color='white' className='font-medium mbe-5 opacity-[0.92]'>
                 Pemerintah Kota Banjarbaru
               </Typography>
@@ -140,6 +160,94 @@ const Footer = ({ mode }: { mode: Mode }) => {
                 </Link>
               </div>
             </Grid>
+
+            {/* Aplikasi Mobile NataTa & NataTih */}
+            {footerApps.length > 0 && (
+              <Grid size={{ xs: 12, sm: 6, md: 3.5 }}>
+                <div className='flex items-center gap-2 mbe-3'>
+                  <i className='tabler-apps text-lg text-emerald-300' />
+                  <Typography color='white' className='font-semibold opacity-[0.96]'>
+                    Aplikasi Mobile Nata Series
+                  </Typography>
+                </div>
+
+                <Typography color='white' variant='caption' className='block mb-3 opacity-[0.76] leading-5'>
+                  Belum tersedia di Play Store karena masih dalam proses pengembangan. Dapatkan akses awal versi
+                  resmi di sini:
+                </Typography>
+
+                <div className='flex flex-col gap-2.5'>
+                  {footerApps.map(app => {
+                    const hasUrl = Boolean(app.apkDownloadUrl.trim())
+                    const downloadable = (app.status === 'LIVE' || app.status === 'DEMO') && hasUrl
+
+                    return (
+                      <div
+                        key={app.appId}
+                        className='flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 backdrop-blur-sm'
+                      >
+                        <div className='min-w-0'>
+                          <div className='flex items-center gap-1.5'>
+                            <Typography color='white' variant='subtitle2' className='font-bold'>
+                              {app.name}
+                            </Typography>
+                            <Chip
+                              size='small'
+                              label={getFooterAppStatusLabel(app)}
+                              sx={{
+                                height: 18,
+                                fontSize: '0.65rem',
+                                fontWeight: 700,
+                                bgcolor:
+                                  app.status === 'MAINTENANCE'
+                                    ? 'rgba(255, 159, 67, 0.25)'
+                                    : app.status === 'COMING_SOON'
+                                      ? 'rgba(115, 103, 240, 0.3)'
+                                      : 'rgba(40, 199, 111, 0.25)',
+                                color: '#FFFFFF'
+                              }}
+                            />
+                          </div>
+                          <Typography color='white' variant='caption' className='block opacity-[0.72] truncate'>
+                            {app.subtitle}
+                          </Typography>
+                        </div>
+
+                        {downloadable ? (
+                          <Button
+                            component='a'
+                            href={app.apkDownloadUrl}
+                            download={`${app.appId}-${app.versionLabel || 'latest'}.apk`}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            size='small'
+                            variant='contained'
+                            color={app.appId === 'natata' ? 'success' : 'primary'}
+                            startIcon={<i className='tabler-download text-sm' />}
+                            className='shrink-0'
+                          >
+                            Unduh
+                          </Button>
+                        ) : (
+                          <Button
+                            size='small'
+                            variant='tonal'
+                            color='secondary'
+                            component={Link}
+                            href='/#mobile-apps'
+                            startIcon={<i className='tabler-lock text-sm' />}
+                            sx={{ color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.2)' }}
+                            className='shrink-0'
+                          >
+                            Segera
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </Grid>
+            )}
           </Grid>
         </div>
       </div>

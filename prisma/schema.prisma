@@ -214,6 +214,82 @@ enum ParticipantAttendanceStatus {
   CANCELLED
 }
 
+enum AssignmentCategory {
+  SMALL_TASK
+  QUIZ
+  PRACTICE
+  FINAL_PROJECT
+}
+
+enum AssignmentSubmissionStatus {
+  PENDING
+  SUBMITTED
+  REVISION_REQUESTED
+  GRADED
+}
+
+enum AssignmentCommentScope {
+  CLASS
+  PRIVATE
+}
+
+enum QuizQuestionScope {
+  GLOBAL
+  TRAINING_SCOPED
+}
+
+enum QuizQuestionType {
+  MULTIPLE_CHOICE
+  ESSAY
+  WORD_BLANK
+  CARD_FLIP
+  GARTIC_CONCEPT
+}
+
+enum QuizLanguage {
+  ID
+  EN
+}
+
+enum QuizCategory {
+  EVALUATION
+  FUN_ARENA
+}
+
+enum QuizArenaStatus {
+  OPEN
+  LOCKED
+}
+
+enum QuizAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  REVIEWED
+}
+
+enum QuizQuestionModePolicy {
+  CONSISTENT
+  MIXED
+}
+
+enum QuizQuestionOrder {
+  SEQUENTIAL
+  RANDOM
+}
+
+enum QuizRoomStatus {
+  WAITING
+  PLAYING
+  FINISHED
+}
+
+enum QuizRoomMessageKind {
+  CHAT
+  SYSTEM
+  CORRECT_GUESS
+  CLOSE_HINT
+}
+
 enum TrainingLevel {
   BEGINNER
   INTERMEDIATE
@@ -490,6 +566,24 @@ model User {
 
 
   openedSessionAttendances    TrainingSession[]      @relation("TrainingSessionAttendanceOpenedBy")
+
+  // Assignments & Submissions
+  createdTrainingAssignments    TrainingAssignment[]           @relation("TrainingAssignmentCreatedBy")
+  updatedTrainingAssignments    TrainingAssignment[]           @relation("TrainingAssignmentUpdatedBy")
+  gradedAssignmentSubmissions   TrainingAssignmentSubmission[] @relation("AssignmentSubmissionGradedBy")
+  assignmentComments            TrainingAssignmentComment[]    @relation("AssignmentCommentAuthor")
+
+  // Interactive Quiz & Arena
+  createdQuizTemplates          QuizQuestionTemplate[]         @relation("QuizTemplateCreatedBy")
+  updatedQuizTemplates          QuizQuestionTemplate[]         @relation("QuizTemplateUpdatedBy")
+  createdQuizArenas             QuizArena[]                    @relation("QuizArenaCreatedBy")
+  updatedQuizArenas             QuizArena[]                    @relation("QuizArenaUpdatedBy")
+  quizAttempts                  QuizAttempt[]                  @relation("QuizAttemptUser")
+  reviewedQuizAttempts          QuizAttempt[]                  @relation("QuizAttemptReviewer")
+  hostedQuizRooms               QuizArenaRoom[]                @relation("QuizRoomHost")
+  activeDrawQuizRooms           QuizArenaRoom[]                @relation("QuizRoomCurrentDrawer")
+  quizRoomPlayers               QuizArenaRoomPlayer[]
+  quizRoomMessages              QuizArenaRoomMessage[]
 
   // Notifications
   notifications             Notification[]
@@ -1300,6 +1394,7 @@ model LandingPageConfig {
   platformStatsEnabled    Boolean  @default(true) @map("platform_stats_enabled")
   faqsEnabled             Boolean  @default(true) @map("faqs_enabled")
   contactUsEnabled        Boolean  @default(true) @map("contact_us_enabled")
+  mobileAppsEnabled       Boolean  @default(true) @map("mobile_apps_enabled")
 
   heroData                Json?    @map("hero_data")
   trustData               Json?    @map("trust_data")
@@ -1309,6 +1404,7 @@ model LandingPageConfig {
   platformStatsData       Json?    @map("platform_stats_data")
   faqsData                Json?    @map("faqs_data")
   contactUsData           Json?    @map("contact_us_data")
+  mobileAppsData          Json?    @map("mobile_apps_data")
 
   updatedById             String?  @map("updated_by_id")
   createdAt               DateTime @default(now()) @map("created_at")
@@ -1524,6 +1620,9 @@ model Training {
   ratings              TrainerRating[]
   chatRoom             ChatRoom?
   announcements        Announcement[]
+  assignments          TrainingAssignment[]
+  quizQuestionTemplates QuizQuestionTemplate[]
+  quizArenas            QuizArena[]
 
   @@index([categoryId])
   @@index([vendorId])
@@ -1556,6 +1655,7 @@ model TrainingSession {
   attendanceOpenedBy      User?                 @relation("TrainingSessionAttendanceOpenedBy", fields: [attendanceOpenedById], references: [id], onDelete: SetNull)
   materials               TrainingMaterial[]
   attendances             SessionAttendance[]
+  assignments             TrainingAssignment[]
 
   @@index([trainingId, sessionNumber])
   @@index([trainingId, sessionDate])
@@ -1600,6 +1700,9 @@ model TrainingParticipant {
   assessments                 TrainingAssessment[]
   certificates                TrainingCertificate[]
   postTrainingResponses       PostTrainingResponse[]
+  assignmentSubmissions       TrainingAssignmentSubmission[]
+  assignmentComments          TrainingAssignmentComment[]
+  quizAttempts                QuizAttempt[]
 
   @@unique([trainingId, userId])
   @@index([trainingId, attendanceStatus])
@@ -1846,22 +1949,27 @@ model SessionAttendance {
 }
 
 model TrainingAssessment {
-  id                  String              @id @default(cuid())
-  trainingId          String              @map("training_id")
-  participantId       String              @map("participant_id")
-  attendanceScore     Decimal?            @map("attendance_score") @db.Decimal(5, 2)
-  taskScore           Decimal?            @map("task_score") @db.Decimal(5, 2)
-  examScore           Decimal?            @map("exam_score") @db.Decimal(5, 2)
-  practiceScore       Decimal?            @map("practice_score") @db.Decimal(5, 2)
-  finalScore          Decimal?            @map("final_score") @db.Decimal(5, 2)
-  gradeLabel          String?             @map("grade_label") @db.VarChar(20)
-  isPassed            Boolean             @default(false) @map("is_passed")
-  status              AssessmentStatus    @default(DRAFT)
-  feedback            String?             @db.Text
-  gradedById          String?             @map("graded_by_id")
-  gradedAt            DateTime?           @map("graded_at")
-  createdAt           DateTime            @default(now()) @map("created_at")
-  updatedAt           DateTime            @updatedAt @map("updated_at")
+  id                   String              @id @default(cuid())
+  trainingId           String              @map("training_id")
+  participantId        String              @map("participant_id")
+  attendanceScore      Decimal?            @map("attendance_score") @db.Decimal(5, 2)
+  taskScore            Decimal?            @map("task_score") @db.Decimal(5, 2)
+  autoTaskScore        Decimal?            @map("auto_task_score") @db.Decimal(5, 2)
+  manualTaskScore      Decimal?            @map("manual_task_score") @db.Decimal(5, 2)
+  examScore            Decimal?            @map("exam_score") @db.Decimal(5, 2)
+  practiceScore        Decimal?            @map("practice_score") @db.Decimal(5, 2)
+  finalScore           Decimal?            @map("final_score") @db.Decimal(5, 2)
+  manualFinalScore     Decimal?            @map("manual_final_score") @db.Decimal(5, 2)
+  finalScoreSource     String              @default("AUTO") @map("final_score_source") @db.VarChar(20)
+  manualOverrideReason String?             @map("manual_override_reason") @db.Text
+  gradeLabel           String?             @map("grade_label") @db.VarChar(20)
+  isPassed             Boolean             @default(false) @map("is_passed")
+  status               AssessmentStatus    @default(DRAFT)
+  feedback             String?             @db.Text
+  gradedById           String?             @map("graded_by_id")
+  gradedAt             DateTime?           @map("graded_at")
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
 
   training            Training            @relation(fields: [trainingId], references: [id], onDelete: Cascade)
   participant         TrainingParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
@@ -1872,6 +1980,298 @@ model TrainingAssessment {
   @@index([trainingId, isPassed])
   @@index([participantId])
   @@map("training_assessments")
+}
+
+model TrainingAssignment {
+  id             String                         @id @default(cuid())
+  trainingId     String                         @map("training_id")
+  sessionId      String?                        @map("session_id")
+  title          String                         @db.VarChar(180)
+  description    String?                        @db.Text
+  category       AssignmentCategory             @default(SMALL_TASK)
+  weightPercent  Decimal                        @default(10) @map("weight_percent") @db.Decimal(5, 2)
+  maxScore       Int                            @default(100) @map("max_score")
+  dueDate        DateTime?                      @map("due_date")
+  attachmentUrl  String?                        @map("attachment_url") @db.VarChar(500)
+  attachmentName String?                        @map("attachment_name") @db.VarChar(255)
+  attachmentMime String?                        @map("attachment_mime") @db.VarChar(120)
+  attachmentSize Int?                           @map("attachment_size")
+  isPublished    Boolean                        @default(true) @map("is_published")
+  allowResubmit  Boolean                        @default(true) @map("allow_resubmit")
+  createdById    String?                        @map("created_by_id")
+  updatedById    String?                        @map("updated_by_id")
+  createdAt      DateTime                       @default(now()) @map("created_at")
+  updatedAt      DateTime                       @updatedAt @map("updated_at")
+
+  training       Training                       @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  session        TrainingSession?               @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  createdBy      User?                          @relation("TrainingAssignmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy      User?                          @relation("TrainingAssignmentUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  submissions    TrainingAssignmentSubmission[]
+  comments       TrainingAssignmentComment[]
+
+  @@index([trainingId, isPublished, createdAt])
+  @@index([sessionId])
+  @@map("training_assignments")
+}
+
+model TrainingAssignmentSubmission {
+  id            String                     @id @default(cuid())
+  assignmentId  String                     @map("assignment_id")
+  participantId String                     @map("participant_id")
+  notes         String?                    @db.Text
+  fileUrl       String?                    @map("file_url") @db.VarChar(500)
+  fileName      String?                    @map("file_name") @db.VarChar(255)
+  fileMime      String?                    @map("file_mime") @db.VarChar(120)
+  fileSize      Int?                       @map("file_size")
+  score         Decimal?                   @db.Decimal(5, 2)
+  feedback      String?                    @db.Text
+  status        AssignmentSubmissionStatus @default(SUBMITTED)
+  submittedAt   DateTime                   @default(now()) @map("submitted_at")
+  gradedAt      DateTime?                  @map("graded_at")
+  gradedById    String?                    @map("graded_by_id")
+  createdAt     DateTime                   @default(now()) @map("created_at")
+  updatedAt     DateTime                   @updatedAt @map("updated_at")
+
+  assignment    TrainingAssignment         @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  participant   TrainingParticipant        @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  gradedBy      User?                      @relation("AssignmentSubmissionGradedBy", fields: [gradedById], references: [id], onDelete: SetNull)
+
+  @@unique([assignmentId, participantId])
+  @@index([participantId, status])
+  @@index([assignmentId, status])
+  @@map("training_assignment_submissions")
+}
+
+model TrainingAssignmentComment {
+  id            String                 @id @default(cuid())
+  assignmentId  String                 @map("assignment_id")
+  participantId String?                @map("participant_id")
+  authorUserId  String                 @map("author_user_id")
+  scope         AssignmentCommentScope @default(CLASS)
+  content       String                 @db.Text
+  isReturnNote  Boolean                @default(false) @map("is_return_note")
+  createdAt     DateTime               @default(now()) @map("created_at")
+  updatedAt     DateTime               @updatedAt @map("updated_at")
+
+  assignment    TrainingAssignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  participant   TrainingParticipant?   @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  author        User                   @relation("AssignmentCommentAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, scope, createdAt])
+  @@index([assignmentId, participantId, scope, createdAt])
+  @@map("training_assignment_comments")
+}
+
+model QuizQuestionTemplate {
+  id               String             @id @default(cuid())
+  scope            QuizQuestionScope  @default(GLOBAL)
+  trainingId       String?            @map("training_id")
+  type             QuizQuestionType
+  language         QuizLanguage       @default(ID)
+  title            String?            @db.VarChar(180)
+  prompt           String             @db.Text
+  clue             String?            @db.Text
+  optionsJson      Json?              @map("options_json")
+  rubricJson       Json?              @map("rubric_json")
+  points           Int                @default(100)
+  timerSeconds     Int?               @map("timer_seconds")
+  tags             Json?
+  sourceTemplateId String?            @map("source_template_id")
+  createdById      String?            @map("created_by_id")
+  updatedById      String?            @map("updated_by_id")
+  deletedAt        DateTime?          @map("deleted_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  training         Training?          @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  sourceTemplate   QuizQuestionTemplate? @relation("QuizTemplateSnapshot", fields: [sourceTemplateId], references: [id], onDelete: SetNull)
+  clonedTemplates  QuizQuestionTemplate[] @relation("QuizTemplateSnapshot")
+  createdBy        User?              @relation("QuizTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy        User?              @relation("QuizTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  quizItems        QuizItem[]
+
+  @@index([scope, deletedAt, type])
+  @@index([trainingId, scope, deletedAt])
+  @@index([sourceTemplateId])
+  @@map("quiz_question_templates")
+}
+
+model QuizArena {
+  id                    String           @id @default(cuid())
+  trainingId            String           @map("training_id")
+  title                 String           @db.VarChar(180)
+  description           String?          @db.Text
+  category              QuizCategory           @default(EVALUATION)
+  status                QuizArenaStatus        @default(OPEN)
+  language              QuizLanguage           @default(ID)
+  questionModePolicy    QuizQuestionModePolicy @default(CONSISTENT) @map("question_mode_policy")
+  consistentType        QuizQuestionType?      @map("consistent_type")
+  questionOrder         QuizQuestionOrder      @default(SEQUENTIAL) @map("question_order")
+  streakBonusEnabled    Boolean                @default(true) @map("streak_bonus_enabled")
+  allowRetry            Boolean          @default(true) @map("allow_retry")
+  passingScore          Int              @default(70) @map("passing_score")
+  maxAttempts           Int?             @map("max_attempts")
+  activeGarticDataUrl   String?          @map("active_gartic_data_url") @db.LongText
+  activeGarticPromptId  String?          @map("active_gartic_prompt_id")
+  activeGarticDrawerId  String?          @map("active_gartic_drawer_id")
+  activeGarticUpdatedAt DateTime?        @map("active_gartic_updated_at")
+  createdById           String?          @map("created_by_id")
+  updatedById           String?          @map("updated_by_id")
+  deletedAt             DateTime?        @map("deleted_at")
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  training              Training         @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  createdBy             User?            @relation("QuizArenaCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy             User?            @relation("QuizArenaUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  items                 QuizItem[]
+  attempts              QuizAttempt[]
+  rooms                 QuizArenaRoom[]
+
+  @@index([trainingId, status, deletedAt])
+  @@index([category, status])
+  @@map("quiz_arenas")
+}
+
+model QuizItem {
+  id                 String               @id @default(cuid())
+  quizArenaId        String               @map("quiz_arena_id")
+  questionTemplateId String               @map("question_template_id")
+  orderIndex         Int                  @default(0) @map("order_index")
+  pointsOverride     Int?                 @map("points_override")
+  timerOverride      Int?                 @map("timer_override")
+  createdAt          DateTime             @default(now()) @map("created_at")
+
+  quizArena          QuizArena            @relation(fields: [quizArenaId], references: [id], onDelete: Cascade)
+  questionTemplate   QuizQuestionTemplate @relation(fields: [questionTemplateId], references: [id], onDelete: Cascade)
+  answers            QuizAnswer[]
+
+  @@unique([quizArenaId, questionTemplateId])
+  @@index([quizArenaId, orderIndex])
+  @@map("quiz_items")
+}
+
+model QuizAttempt {
+  id               String            @id @default(cuid())
+  quizArenaId      String            @map("quiz_arena_id")
+  userId           String            @map("user_id")
+  participantId    String?           @map("participant_id")
+  status           QuizAttemptStatus @default(IN_PROGRESS)
+  autoScore        Decimal           @default(0) @map("auto_score") @db.Decimal(7, 2)
+  manualScore      Decimal?          @map("manual_score") @db.Decimal(7, 2)
+  finalScore       Decimal           @default(0) @map("final_score") @db.Decimal(7, 2)
+  maxPossibleScore Int               @default(0) @map("max_possible_score")
+  percentageScore  Decimal           @default(0) @map("percentage_score") @db.Decimal(5, 2)
+  xpEarned         Int               @default(0) @map("xp_earned")
+  maxStreak        Int               @default(0) @map("max_streak")
+  durationSeconds  Int               @default(0) @map("duration_seconds")
+  needsReview      Boolean           @default(false) @map("needs_review")
+  reviewedById     String?           @map("reviewed_by_id")
+  reviewedAt       DateTime?         @map("reviewed_at")
+  startedAt        DateTime          @default(now()) @map("started_at")
+  submittedAt      DateTime?         @map("submitted_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  quizArena        QuizArena         @relation(fields: [quizArenaId], references: [id], onDelete: Cascade)
+  user             User              @relation("QuizAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+  participant      TrainingParticipant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+  reviewedBy       User?             @relation("QuizAttemptReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  answers          QuizAnswer[]
+
+  @@index([quizArenaId, userId])
+  @@index([quizArenaId, status])
+  @@index([participantId])
+  @@map("quiz_attempts")
+}
+
+model QuizAnswer {
+  id                  String      @id @default(cuid())
+  attemptId           String      @map("attempt_id")
+  quizItemId          String      @map("quiz_item_id")
+  answerJson          Json?       @map("answer_json")
+  isCorrect           Boolean?    @map("is_correct")
+  matchedKeywordsJson Json?       @map("matched_keywords_json")
+  autoScore           Decimal     @default(0) @map("auto_score") @db.Decimal(7, 2)
+  manualScore         Decimal?    @map("manual_score") @db.Decimal(7, 2)
+  finalScore          Decimal     @default(0) @map("final_score") @db.Decimal(7, 2)
+  needsReview         Boolean     @default(false) @map("needs_review")
+  reviewerNote        String?     @map("reviewer_note") @db.Text
+  answeredAt          DateTime    @default(now()) @map("answered_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  attempt             QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  quizItem            QuizItem    @relation(fields: [quizItemId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, quizItemId])
+  @@index([attemptId, needsReview])
+  @@map("quiz_answers")
+}
+
+model QuizArenaRoom {
+  id                  String                @id @default(cuid())
+  quizArenaId         String                @map("quiz_arena_id")
+  roomCode            String                @unique @map("room_code") @db.VarChar(20)
+  name                String                @db.VarChar(140)
+  hostUserId          String                @map("host_user_id")
+  status              QuizRoomStatus        @default(WAITING)
+  isSoloDemo          Boolean               @default(false) @map("is_solo_demo")
+  maxPlayers          Int                   @default(12) @map("max_players")
+  totalRounds         Int                   @default(4) @map("total_rounds")
+  currentRound        Int                   @default(0) @map("current_round")
+  drawDurationSec     Int                   @default(60) @map("draw_duration_sec")
+  currentPromptItemId String?               @map("current_prompt_item_id")
+  currentDrawerUserId String?               @map("current_drawer_user_id")
+  canvasDataUrl       String?               @map("canvas_data_url") @db.LongText
+  canvasUpdatedAt     DateTime?             @map("canvas_updated_at")
+  roundEndsAt         DateTime?             @map("round_ends_at")
+  promptQueueJson     Json?                 @map("prompt_queue_json")
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+
+  quizArena           QuizArena             @relation(fields: [quizArenaId], references: [id], onDelete: Cascade)
+  hostUser            User                  @relation("QuizRoomHost", fields: [hostUserId], references: [id], onDelete: Cascade)
+  currentDrawerUser   User?                 @relation("QuizRoomCurrentDrawer", fields: [currentDrawerUserId], references: [id], onDelete: SetNull)
+  players             QuizArenaRoomPlayer[]
+  messages            QuizArenaRoomMessage[]
+
+  @@index([quizArenaId, status, updatedAt])
+  @@map("quiz_arena_rooms")
+}
+
+model QuizArenaRoomPlayer {
+  id              String        @id @default(cuid())
+  roomId          String        @map("room_id")
+  userId          String        @map("user_id")
+  score           Int           @default(0)
+  xpEarned        Int           @default(0) @map("xp_earned")
+  streak          Int           @default(0)
+  maxStreak       Int           @default(0) @map("max_streak")
+  guessedRound    Int           @default(0) @map("guessed_round")
+  joinedAt        DateTime      @default(now()) @map("joined_at")
+
+  room            QuizArenaRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId, score])
+  @@map("quiz_arena_room_players")
+}
+
+model QuizArenaRoomMessage {
+  id        String              @id @default(cuid())
+  roomId    String              @map("room_id")
+  userId    String?             @map("user_id")
+  kind      QuizRoomMessageKind @default(CHAT)
+  content   String              @db.Text
+  roundNo   Int                 @default(0) @map("round_no")
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  room      QuizArenaRoom       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+  @@map("quiz_arena_room_messages")
 }
 
 model TrainingCertificate {
@@ -2040,4 +2440,43 @@ model AnnouncementRead {
   @@unique([announcementId, userId])
   @@index([userId, readAt])
   @@map("announcement_reads")
+}
+
+// ==========================================
+// PUBLIC CHESS ARENA (GUEST & USER PVP)
+// ==========================================
+
+enum PublicChessRoomStatus {
+  WAITING
+  PLAYING
+  FINISHED
+}
+
+model PublicChessRoom {
+  id           String                @id @default(cuid())
+  roomCode     String                @unique @map("room_code") @db.VarChar(20)
+  title        String                @db.VarChar(120)
+  status       PublicChessRoomStatus @default(WAITING)
+  fen          String                @db.Text
+  pgn          String?               @db.LongText
+  moveCount    Int                   @default(0) @map("move_count")
+  lastMoveSan  String?               @map("last_move_san") @db.VarChar(24)
+  lastMoveFrom String?               @map("last_move_from") @db.VarChar(8)
+  lastMoveTo   String?               @map("last_move_to") @db.VarChar(8)
+  whiteToken   String?               @map("white_token") @db.VarChar(80)
+  whiteName    String?               @map("white_name") @db.VarChar(80)
+  whiteIsGuest Boolean               @default(true) @map("white_is_guest")
+  blackToken   String?               @map("black_token") @db.VarChar(80)
+  blackName    String?               @map("black_name") @db.VarChar(80)
+  blackIsGuest Boolean               @default(true) @map("black_is_guest")
+  hostToken    String                @map("host_token") @db.VarChar(80)
+  drawOfferedBy String?              @map("draw_offered_by") @db.VarChar(10)
+  winnerSide   String?               @map("winner_side") @db.VarChar(12)
+  resultReason String?               @map("result_reason") @db.VarChar(80)
+  chatJson     Json?                 @map("chat_json")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  @@index([status, updatedAt])
+  @@map("public_chess_rooms")
 }

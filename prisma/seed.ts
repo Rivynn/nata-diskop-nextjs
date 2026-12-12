@@ -21,6 +21,8 @@ import { seedPostTraining } from './seed/post-training'
 import { seedInstructorDiskopData } from './seed/seed-instructor-diskop'
 import { seedParticipantDiskopData } from './seed/seed-participant'
 import { seedVendorDiskopData } from './seed/seed-vendor'
+import { seedAssignmentsDemo } from './seed/seed-assignments-demo'
+import { seedQuizzesDemo } from './seed/seed-quizzes-demo'
 
 const prisma = new PrismaClient()
 
@@ -83,6 +85,8 @@ async function main() {
   }
 
   await seedAssessments(prisma, adminUserId)
+  await seedAssignmentsDemo(prisma, { adminUserId })
+  await seedQuizzesDemo(prisma, { adminUserId })
   await seedCertificates(prisma)
   await seedPostTraining(prisma, adminUserId)
   await seedLandingPageConfig(prisma, adminUserId)

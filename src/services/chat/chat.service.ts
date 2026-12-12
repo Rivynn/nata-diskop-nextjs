@@ -161,12 +161,19 @@ const buildPreviewText = (input: {
   type: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM'
   body?: string | null
   attachmentName?: string | null
+  attachmentMime?: string | null
 }) => {
   const cleanBody = input.body?.trim()
   if (input.type === 'IMAGE') {
     return cleanBody ? `📷 ${cleanBody}` : `📷 ${input.attachmentName || 'Foto'}`
   }
   if (input.type === 'FILE') {
+    const isAudio =
+      Boolean(input.attachmentMime?.startsWith('audio/')) ||
+      /^voice-note-/i.test(input.attachmentName || '')
+    if (isAudio) {
+      return cleanBody ? `🎤 Pesan suara · ${cleanBody}` : '🎤 Pesan suara'
+    }
     return cleanBody ? `📎 ${cleanBody}` : `📎 ${input.attachmentName || 'Lampiran'}`
   }
   return (cleanBody || '').slice(0, 240)
@@ -574,7 +581,8 @@ export class ChatService {
               ? buildPreviewText({
                   type: latestMsg.type,
                   body: latestMsg.body,
-                  attachmentName: latestMsg.attachmentName
+                  attachmentName: latestMsg.attachmentName,
+                  attachmentMime: latestMsg.attachmentMime
                 })
               : null),
           lastMessageSenderName: latestMsg?.sender?.fullName ?? null,
@@ -1096,7 +1104,8 @@ export class ChatService {
     const preview = buildPreviewText({
       type: messageType,
       body: cleanBody,
-      attachmentName: input.attachmentName
+      attachmentName: input.attachmentName,
+      attachmentMime: input.attachmentMime
     })
 
     const created = await prisma.$transaction(async tx => {
@@ -1319,7 +1328,13 @@ export class ChatService {
     const latestRemaining = await prisma.chatMessage.findFirst({
       where: { roomId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
-      select: { type: true, body: true, attachmentName: true, createdAt: true }
+      select: {
+        type: true,
+        body: true,
+        attachmentName: true,
+        attachmentMime: true,
+        createdAt: true
+      }
     })
 
     await prisma.chatRoom.update({
@@ -1330,7 +1345,8 @@ export class ChatService {
           ? buildPreviewText({
               type: latestRemaining.type,
               body: latestRemaining.body,
-              attachmentName: latestRemaining.attachmentName
+              attachmentName: latestRemaining.attachmentName,
+              attachmentMime: latestRemaining.attachmentMime
             })
           : null
       }

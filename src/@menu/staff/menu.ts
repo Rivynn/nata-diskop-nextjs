@@ -36,6 +36,10 @@ const staffMenu = [
           {
             label: 'Jadwal',
             href: '/staff/trainings/schedules'
+          },
+          {
+            label: 'Kuis & Arena',
+            href: '/staff/quizzes'
           }
         ]
       },

@@ -5,7 +5,7 @@ import { ALL_SESSION_COOKIES, AUTH_TOKEN_COOKIE, clearAuthCookies } from '@/libs
 import { verifyToken } from '@/libs/jwt'
 import { getDashboardUrlByRole, isRoleAllowedInPath } from '@/libs/role-redirect'
 
-const publicRoutes = ['/auth/login', '/auth/register', '/', '/trainings']
+const publicRoutes = ['/auth/login', '/auth/register', '/', '/trainings', '/catur']
 const protectedPrefixes = [
   '/admin',
   '/staff',
@@ -58,7 +58,7 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
   const token = req.cookies.get(AUTH_TOKEN_COOKIE)?.value
 
-  const isPublicRoute = publicRoutes.includes(pathname)
+  const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/catur')
   const isProtectedRoute = protectedPrefixes.some(prefix => pathname.startsWith(prefix))
 
   if (isPublicRoute) {

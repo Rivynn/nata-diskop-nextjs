@@ -61,6 +61,10 @@ export function useTrainerTrainingAssessments(trainingId: string) {
         examScore: number
         practiceScore: number
         feedback?: string | null
+        useAutoTaskScore?: boolean
+        finalScoreSource?: 'AUTO' | 'MANUAL'
+        manualFinalScore?: number | null
+        manualOverrideReason?: string | null
       }
     ): Promise<{ ok: boolean; message: string }> => {
       try {

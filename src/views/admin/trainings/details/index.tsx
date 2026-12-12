@@ -30,6 +30,8 @@ import EvaluationTab from './tabs/EvaluationTab'
 import CertificatesTab from './tabs/CertificatesTab'
 import PostTrainingTab from './tabs/PostTrainingTab'
 import HistoryTab from './tabs/HistoryTab'
+import TrainingAssignmentsWorkspace from '@/views/trainer/trainings/workspace/tasks/TrainingAssignmentsWorkspace'
+import QuizArenaManagementWorkspace from '@/views/quizzes/QuizArenaManagementWorkspace'
 
 import Sidebar from '@views/admin/trainings/details/Sidebar'
 
@@ -45,6 +47,8 @@ const VALID_TABS = new Set([
   'sessions',
   'instructors',
   'attendance',
+  'tasks',
+  'quizzes',
   'assessment',
   'evaluation',
   'certificates',
@@ -391,27 +395,30 @@ const TrainingDetailsWorkspace = ({
 
   const handleApplicantDecision = async (payload: {
     applicantId: string
-    status: 'approved' | 'rejected' | 'waiting' | 'revision'
+    status: 'pending' | 'approved' | 'rejected' | 'waiting' | 'revision'
     reviewerName: string
     decisionNote?: string
     documents?: Array<{ id: string; status: 'pending' | 'verified' | 'invalid' | 'missing' }>
-  }) => {
-    const updated = await submitApplicantDecision(payload)
+  }): Promise<void> => {
+    if (payload.status === 'pending') return
+
+    const updated = await submitApplicantDecision({
+      ...payload,
+      status: payload.status
+    })
     if (updated) {
       setToastMessage('Keputusan seleksi pendaftar berhasil disimpan.')
     }
-    return updated
   }
 
   const handleParticipantAttendance = async (
     participantId: string,
     attendance: 'registered' | 'confirmed' | 'attended' | 'absent'
-  ) => {
+  ): Promise<void> => {
     const updated = await updateParticipantAttendance(participantId, attendance)
     if (updated) {
       setToastMessage('Status keikutsertaan peserta diperbarui.')
     }
-    return updated
   }
 
   const registeredCount = currentData.registration?.registered ?? 0
@@ -472,6 +479,13 @@ const TrainingDetailsWorkspace = ({
         onSaveSessionSchedule={handleSaveSessionSchedule}
       />
     ),
+    tasks: (
+      <TrainingAssignmentsWorkspace
+        trainingId={currentData.id}
+        readOnly={readOnly}
+      />
+    ),
+    quizzes: <QuizArenaManagementWorkspace trainingId={currentData.id} />,
     assessment: (
       <AssessmentTab
         data={currentData}
@@ -589,6 +603,20 @@ const TrainingDetailsWorkspace = ({
                     icon={<i className='tabler-calendar-check' />}
                     value='attendance'
                     label='Absensi'
+                    iconPosition='start'
+                  />
+
+                  <Tab
+                    icon={<i className='tabler-checklist' />}
+                    value='tasks'
+                    label='Tugas & Pengumpulan'
+                    iconPosition='start'
+                  />
+
+                  <Tab
+                    icon={<i className='tabler-device-gamepad-2' />}
+                    value='quizzes'
+                    label='Kuis & Arena'
                     iconPosition='start'
                   />
 

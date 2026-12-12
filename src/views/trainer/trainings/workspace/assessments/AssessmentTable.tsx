@@ -14,7 +14,6 @@ import Typography from '@mui/material/Typography'
 import type { TextFieldProps } from '@mui/material/TextField'
 
 import classnames from 'classnames'
-import Swal from 'sweetalert2'
 import { rankItem } from '@tanstack/match-sorter-utils'
 import {
   createColumnHelper,
@@ -28,6 +27,8 @@ import {
   type FilterFn,
   type RankingInfo
 } from '@tanstack/react-table'
+
+import { notify } from '@/libs/toast'
 
 import CustomAvatar from '@core/components/mui/Avatar'
 import CustomTextField from '@core/components/mui/TextField'
@@ -64,6 +65,10 @@ type Props = {
       examScore: number
       practiceScore: number
       feedback?: string | null
+      useAutoTaskScore?: boolean
+      finalScoreSource?: 'AUTO' | 'MANUAL'
+      manualFinalScore?: number | null
+      manualOverrideReason?: string | null
     }
   ) => Promise<{ ok: boolean; message: string }>
 }
@@ -162,15 +167,19 @@ const AssessmentTable = ({
         examScore: number
         practiceScore: number
         feedback: string
+        useAutoTaskScore: boolean
+        finalScoreSource: 'AUTO' | 'MANUAL'
+        manualFinalScore: number | null
+        manualOverrideReason: string | null
       }
     ) => {
       const res = await onSaveScore(participantId, payload)
       if (!res.ok) {
-        await Swal.fire('Gagal', res.message, 'error')
+        notify.error(res.message)
         return
       }
       setSelectedItem(null)
-      await Swal.fire('Tersimpan', res.message, 'success')
+      notify.success(res.message)
     },
     [onSaveScore]
   )
@@ -234,9 +243,32 @@ const AssessmentTable = ({
       }),
       columnHelper.accessor('taskScore', {
         header: 'Tugas',
-        cell: ({ row }) => (
-          <Typography variant='body2'>{row.original.taskScore ?? '-'}</Typography>
-        )
+        cell: ({ row }) => {
+          const { taskScore, autoTaskScore, manualTaskScore } = row.original
+          return (
+            <div className='flex flex-col gap-0.5'>
+              <div className='flex items-center gap-1'>
+                <Typography variant='body2' fontWeight={600}>
+                  {taskScore ?? '-'}
+                </Typography>
+                {taskScore !== null && (
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color={manualTaskScore !== null ? 'warning' : 'primary'}
+                    label={manualTaskScore !== null ? 'Manual' : 'Tugas'}
+                    sx={{ height: 18, fontSize: '0.62rem' }}
+                  />
+                )}
+              </div>
+              {manualTaskScore !== null && autoTaskScore !== null && (
+                <Typography variant='caption' color='text.secondary'>
+                  Dari Tugas: {autoTaskScore}
+                </Typography>
+              )}
+            </div>
+          )
+        }
       }),
       columnHelper.accessor('examScore', {
         header: 'Ujian',
@@ -253,27 +285,52 @@ const AssessmentTable = ({
       columnHelper.accessor('finalScore', {
         header: 'Nilai Akhir',
         cell: ({ row }) => {
-          const { finalScore, gradeLabel, isPassed } = row.original
+          const {
+            finalScore,
+            gradeLabel,
+            isPassed,
+            finalScoreSource,
+            computedFinalScore,
+            manualOverrideReason
+          } = row.original
           return (
-            <div className='flex items-center gap-2 whitespace-nowrap'>
-              <Typography
-                variant='h6'
-                color={
-                  finalScore === null
-                    ? 'text.secondary'
-                    : isPassed
-                      ? 'success.main'
-                      : 'error.main'
-                }
-              >
-                {finalScore ?? '-'}
-              </Typography>
-              <Chip
-                size='small'
-                variant='tonal'
-                color={gradeColor(gradeLabel)}
-                label={gradeLabel ?? '-'}
-              />
+            <div className='flex flex-col gap-0.5 whitespace-nowrap'>
+              <div className='flex items-center gap-2'>
+                <Typography
+                  variant='h6'
+                  color={
+                    finalScore === null
+                      ? 'text.secondary'
+                      : isPassed
+                        ? 'success.main'
+                        : 'error.main'
+                  }
+                >
+                  {finalScore ?? '-'}
+                </Typography>
+                <Chip
+                  size='small'
+                  variant='tonal'
+                  color={gradeColor(gradeLabel)}
+                  label={gradeLabel ?? '-'}
+                />
+                {finalScore !== null && (
+                  <Tooltip title={manualOverrideReason || (finalScoreSource === 'MANUAL' ? 'Diubah manual oleh pelatih' : 'Kalkulasi otomatis sistem')}>
+                    <Chip
+                      size='small'
+                      variant='tonal'
+                      color={finalScoreSource === 'MANUAL' ? 'warning' : 'success'}
+                      label={finalScoreSource === 'MANUAL' ? 'Manual Pelatih' : 'Auto'}
+                      sx={{ height: 18, fontSize: '0.62rem' }}
+                    />
+                  </Tooltip>
+                )}
+              </div>
+              {finalScoreSource === 'MANUAL' && computedFinalScore !== null && (
+                <Typography variant='caption' color='text.secondary'>
+                  Auto Sistem: {computedFinalScore}
+                </Typography>
+              )}
             </div>
           )
         }

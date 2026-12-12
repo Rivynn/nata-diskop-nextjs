@@ -200,7 +200,7 @@ export const CardVerifyService = {
             where: {
               training: { deletedAt: null }
             },
-            orderBy: { createdAt: 'desc' },
+            orderBy: { assignedAt: 'desc' },
             take: 10,
             include: {
               training: {

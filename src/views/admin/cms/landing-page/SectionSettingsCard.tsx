@@ -23,7 +23,12 @@ const SECTION_TOGGLE_ITEMS: { key: SectionKey; label: string; description: strin
   { key: 'howItWorks', label: 'Alur Kompetensi', description: '5 langkah perjalanan peserta' },
   { key: 'platformStats', label: 'Statistik Platform', description: '4 metrik ringkas capaian' },
   { key: 'faqs', label: 'Pertanyaan Umum (FAQ)', description: 'Daftar tanya jawab accordion' },
-  { key: 'contactUs', label: 'Hubungi Kami (Contact Us)', description: 'Kontak dinas & form pesan masuk' }
+  { key: 'contactUs', label: 'Hubungi Kami (Contact Us)', description: 'Kontak dinas & form pesan masuk' },
+  {
+    key: 'mobileApps',
+    label: 'Aplikasi Mobile (NataTa & NataTih)',
+    description: 'Showcase promosi & link unduh langsung NataTa / NataTih'
+  }
 ]
 
 type SectionSettingsCardProps = {

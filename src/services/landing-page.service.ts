@@ -62,6 +62,7 @@ type LandingPageRecord = {
   platformStatsEnabled: boolean
   faqsEnabled: boolean
   contactUsEnabled: boolean
+  mobileAppsEnabled: boolean
   heroData: unknown
   trustData: unknown
   featuredTrainingData: unknown
@@ -70,6 +71,7 @@ type LandingPageRecord = {
   platformStatsData: unknown
   faqsData: unknown
   contactUsData: unknown
+  mobileAppsData: unknown
   updatedAt: Date
 }
 
@@ -576,6 +578,7 @@ export class LandingPageService {
           platformStatsEnabled: merged.sections.platformStats,
           faqsEnabled: merged.sections.faqs,
           contactUsEnabled: merged.sections.contactUs,
+          mobileAppsEnabled: merged.sections.mobileApps,
           heroData: merged.hero,
           trustData: merged.trust,
           featuredTrainingData: merged.featuredTraining,
@@ -584,6 +587,7 @@ export class LandingPageService {
           platformStatsData: merged.platformStats,
           faqsData: merged.faqs,
           contactUsData: merged.contactUs,
+          mobileAppsData: merged.mobileApps,
           updatedById: adminId
         },
         update: {
@@ -697,6 +701,7 @@ export class LandingPageService {
           platformStatsEnabled: merged.sections.platformStats,
           faqsEnabled: merged.sections.faqs,
           contactUsEnabled: merged.sections.contactUs,
+          mobileAppsEnabled: merged.sections.mobileApps,
           heroData: merged.hero,
           trustData: merged.trust,
           featuredTrainingData: merged.featuredTraining,
@@ -705,6 +710,7 @@ export class LandingPageService {
           platformStatsData: merged.platformStats,
           faqsData: merged.faqs,
           contactUsData: merged.contactUs,
+          mobileAppsData: merged.mobileApps,
           updatedById: adminId
         },
         update: {
@@ -718,6 +724,7 @@ export class LandingPageService {
           platformStatsEnabled: merged.sections.platformStats,
           faqsEnabled: merged.sections.faqs,
           contactUsEnabled: merged.sections.contactUs,
+          mobileAppsEnabled: merged.sections.mobileApps,
           heroData: merged.hero,
           trustData: merged.trust,
           featuredTrainingData: merged.featuredTraining,
@@ -726,6 +733,7 @@ export class LandingPageService {
           platformStatsData: merged.platformStats,
           faqsData: merged.faqs,
           contactUsData: merged.contactUs,
+          mobileAppsData: merged.mobileApps,
           updatedById: adminId
         }
       })
@@ -739,6 +747,113 @@ export class LandingPageService {
           metadata: {
             pageTitle: merged.pageTitle.trim(),
             sections: merged.sections
+          },
+          ipAddress: meta.ipAddress ?? null,
+          userAgent: meta.userAgent ?? null
+        }
+      })
+
+      return record
+    })
+
+    const [result, promotionTrainings] = await Promise.all([
+      Promise.resolve(mergeLandingData(saved as unknown as Record<string, unknown>)),
+      this.getPromotionTrainings(PROMOTION_TRAINING_LIMIT)
+    ])
+
+    return {
+      ...result,
+      promotionTrainings,
+      updatedAt: saved.updatedAt ? saved.updatedAt.toISOString() : null
+    }
+  }
+
+  static async saveMobileAppsSettings(
+    adminId: string,
+    input: {
+      mobileAppsEnabled?: boolean
+      mobileApps?: Record<string, unknown>
+    },
+    meta: RequestMeta = {}
+  ): Promise<LandingPageDTO> {
+    const delegate = getLandingPageDelegate()
+
+    if (!delegate?.upsert) {
+      throw new SystemIntegrationError(
+        'Model database LandingPageConfig belum siap. Jalankan migrasi dan prisma generate terlebih dahulu.',
+        500
+      )
+    }
+
+    const current = await this.getLandingPage()
+    const merged = mergeLandingData({
+      ...current,
+      sections: {
+        ...current.sections,
+        ...(typeof input.mobileAppsEnabled === 'boolean'
+          ? { mobileApps: input.mobileAppsEnabled }
+          : {})
+      },
+      mobileApps: input.mobileApps ?? current.mobileApps
+    })
+
+    const saved = await prisma.$transaction(async tx => {
+      const txClient = tx as unknown as {
+        landingPageConfig: {
+          upsert: (args: {
+            where: { key: string }
+            create: Record<string, unknown>
+            update: Record<string, unknown>
+          }) => Promise<LandingPageRecord>
+        }
+      }
+
+      const record = await txClient.landingPageConfig.upsert({
+        where: { key: 'DEFAULT' },
+        create: {
+          key: 'DEFAULT',
+          pageTitle: merged.pageTitle.trim(),
+          metaDescription: merged.metaDescription.trim(),
+          heroEnabled: merged.sections.hero,
+          trustEnabled: merged.sections.trust,
+          featuredTrainingEnabled: merged.sections.featuredTraining,
+          promotionEnabled: merged.sections.promotion,
+          howItWorksEnabled: merged.sections.howItWorks,
+          platformStatsEnabled: merged.sections.platformStats,
+          faqsEnabled: merged.sections.faqs,
+          contactUsEnabled: merged.sections.contactUs,
+          mobileAppsEnabled: merged.sections.mobileApps,
+          heroData: merged.hero,
+          trustData: merged.trust,
+          featuredTrainingData: merged.featuredTraining,
+          promotionData: merged.promotion,
+          howItWorksData: merged.howItWorks,
+          platformStatsData: merged.platformStats,
+          faqsData: merged.faqs,
+          contactUsData: merged.contactUs,
+          mobileAppsData: merged.mobileApps,
+          updatedById: adminId
+        },
+        update: {
+          mobileAppsEnabled: merged.sections.mobileApps,
+          mobileAppsData: merged.mobileApps,
+          updatedById: adminId
+        }
+      })
+
+      await tx.activityLog.create({
+        data: {
+          userId: adminId,
+          action: 'LANDING_MOBILE_APPS_UPDATED',
+          module: 'CMS_LANDING_PAGE',
+          description: `Memperbarui konfigurasi Aplikasi Mobile (NaTata: ${merged.mobileApps.natata.status}, NaTatih: ${merged.mobileApps.natatih.status})`,
+          metadata: {
+            mobileAppsEnabled: merged.sections.mobileApps,
+            showInFooter: merged.mobileApps.showInFooter,
+            natataStatus: merged.mobileApps.natata.status,
+            natataVersion: merged.mobileApps.natata.versionLabel,
+            natatihStatus: merged.mobileApps.natatih.status,
+            natatihVersion: merged.mobileApps.natatih.versionLabel
           },
           ipAddress: meta.ipAddress ?? null,
           userAgent: meta.userAgent ?? null

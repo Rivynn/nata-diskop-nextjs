@@ -1,13 +1,19 @@
 'use client'
 
 // React Imports
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState, type MouseEvent } from 'react'
 
 // Next Imports
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 
 // MUI Imports
+import Chip from '@mui/material/Chip'
+import Collapse from '@mui/material/Collapse'
+import Divider from '@mui/material/Divider'
+import ListItemIcon from '@mui/material/ListItemIcon'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
 import Drawer from '@mui/material/Drawer'
 import useMediaQuery from '@mui/material/useMediaQuery'
@@ -22,6 +28,8 @@ import type { Mode } from '@core/types'
 
 // Hook Imports
 import { useIntersection } from '@/hooks/useIntersection'
+import { useLandingPageCms } from '@/hooks/useLandingPageCms'
+import type { MobileAppEntryCms } from '@/views/front-pages/landing-page/defaultLandingData'
 
 type Props = {
   mode: Mode
@@ -155,8 +163,33 @@ const FrontMenu = (props: Props) => {
 
   const { intersections } = useIntersection()
 
+  const { data: cmsData } = useLandingPageCms()
+  const natataApp = cmsData.mobileApps.natata
+  const natatihApp = cmsData.mobileApps.natatih
+
   const [sessionAuth, setSessionAuth] = useState<boolean>(false)
   const [roleDashboardHref, setRoleDashboardHref] = useState<string>('/admin')
+  const [productAnchorEl, setProductAnchorEl] = useState<null | HTMLElement>(null)
+  const [mobileProductOpen, setMobileProductOpen] = useState(false)
+
+  const handleOpenProductMenu = (event: MouseEvent<HTMLElement>) => {
+    setProductAnchorEl(event.currentTarget)
+  }
+
+  const handleCloseProductMenu = () => {
+    setProductAnchorEl(null)
+  }
+
+  const isAppDownloadable = (app: MobileAppEntryCms) =>
+    app.enabled && (app.status === 'LIVE' || app.status === 'DEMO') && Boolean(app.apkDownloadUrl.trim())
+
+  const getAppBadgeLabel = (app: MobileAppEntryCms) => {
+    if (isAppDownloadable(app)) {
+      return app.status === 'DEMO' ? 'Demo' : 'Unduh'
+    }
+    if (app.status === 'MAINTENANCE') return 'Maintenance'
+    return 'Segera'
+  }
 
   const detectAuthAndRole = useCallback(async () => {
     try {
@@ -368,6 +401,249 @@ const FrontMenu = (props: Props) => {
       >
         Kontak
       </Typography>
+
+      {/* ============================================
+          PRODUCT DROPDOWN (NataTa, NataTih & Catur)
+          ============================================ */}
+      {isBelowLgScreen ? (
+        <div className='flex flex-col'>
+          <button
+            type='button'
+            onClick={() => setMobileProductOpen(prev => !prev)}
+            className='flex items-center justify-between plb-3 pli-1.5 text-left font-medium text-textPrimary hover:text-primary bg-transparent border-0 cursor-pointer'
+          >
+            <span className='inline-flex items-center gap-1.5'>
+              <i className='tabler-apps text-base opacity-80' />
+              <span>Product</span>
+            </span>
+            <i className={mobileProductOpen ? 'tabler-chevron-up text-base' : 'tabler-chevron-down text-base'} />
+          </button>
+
+          <Collapse in={mobileProductOpen}>
+            <div className='flex flex-col gap-1 ps-4 pb-2'>
+              {[natataApp, natatihApp].map(app => {
+                const ready = isAppDownloadable(app)
+                const content = (
+                  <>
+                    <span className='inline-flex items-center gap-2 text-sm text-textPrimary font-medium'>
+                      <i
+                        className={
+                          ready
+                            ? 'tabler-download text-base text-success'
+                            : 'tabler-lock text-base text-textSecondary'
+                        }
+                      />
+                      <span>Download {app.name}</span>
+                    </span>
+                    <Chip
+                      size='small'
+                      color={ready ? 'success' : 'secondary'}
+                      variant='tonal'
+                      label={getAppBadgeLabel(app)}
+                      sx={{ height: 20, fontSize: '0.68rem' }}
+                    />
+                  </>
+                )
+
+                return ready ? (
+                  <a
+                    key={app.appId}
+                    href={app.apkDownloadUrl}
+                    download={`${app.appId}-${app.versionLabel || 'latest'}.apk`}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    onClick={() => setIsDrawerOpen(false)}
+                    className='flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-actionHover no-underline'
+                  >
+                    {content}
+                  </a>
+                ) : (
+                  <Link
+                    key={app.appId}
+                    href='/#mobile-apps'
+                    onClick={() => setIsDrawerOpen(false)}
+                    className='flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-actionHover no-underline'
+                  >
+                    {content}
+                  </Link>
+                )
+              })}
+
+              <Link
+                href='/catur'
+                onClick={() => setIsDrawerOpen(false)}
+                className='flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-actionHover no-underline'
+              >
+                <span className='inline-flex items-center gap-2 text-sm text-textPrimary font-medium'>
+                  <i className='tabler-chess-knight text-base text-warning' />
+                  <span>Catur (Bot &amp; Mabar)</span>
+                </span>
+                <Chip
+                  size='small'
+                  color='success'
+                  variant='tonal'
+                  label='Main'
+                  sx={{ height: 20, fontSize: '0.68rem' }}
+                />
+              </Link>
+            </div>
+          </Collapse>
+        </div>
+      ) : (
+        <>
+          <Typography
+            component='button'
+            type='button'
+            color='text.primary'
+            onClick={handleOpenProductMenu}
+            aria-haspopup='true'
+            aria-expanded={Boolean(productAnchorEl)}
+            className='inline-flex items-center gap-1 font-medium plb-3 pli-1.5 hover:text-primary bg-transparent border-0 cursor-pointer'
+          >
+            <span>Product</span>
+            <i className='tabler-chevron-down text-sm opacity-70' />
+          </Typography>
+
+          <Menu
+            anchorEl={productAnchorEl}
+            open={Boolean(productAnchorEl)}
+            onClose={handleCloseProductMenu}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+            slotProps={{
+              paper: {
+                className: 'min-w-[275px] mt-1.5 rounded-xl shadow-lg'
+              }
+            }}
+          >
+            <div className='px-3.5 py-2 flex items-center justify-between gap-2'>
+              <Typography variant='caption' color='text.secondary' className='font-bold uppercase tracking-wider'>
+                Ekosistem Product Nata
+              </Typography>
+              <Chip
+                size='small'
+                color='primary'
+                variant='tonal'
+                label='DISKOP'
+                sx={{ height: 18, fontSize: '0.65rem' }}
+              />
+            </div>
+
+            <Divider />
+
+            {[natataApp, natatihApp].map(app => {
+              const ready = isAppDownloadable(app)
+              const iconClass =
+                app.appId === 'natata' ? 'tabler-device-mobile text-xl text-success' : 'tabler-chalkboard text-xl text-primary'
+
+              return ready ? (
+                <MenuItem
+                  key={app.appId}
+                  component='a'
+                  href={app.apkDownloadUrl}
+                  download={`${app.appId}-${app.versionLabel || 'latest'}.apk`}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  onClick={() => {
+                    handleCloseProductMenu()
+                    setIsDrawerOpen(false)
+                  }}
+                  className='gap-3 py-2.5'
+                >
+                  <ListItemIcon className='min-w-0'>
+                    <i className={iconClass} />
+                  </ListItemIcon>
+                  <div className='flex-1 min-w-0'>
+                    <div className='flex items-center justify-between gap-2'>
+                      <Typography variant='body2' className='font-semibold'>
+                        Download {app.name}
+                      </Typography>
+                      <Chip
+                        size='small'
+                        color='success'
+                        variant='tonal'
+                        icon={<i className='tabler-download text-xs' />}
+                        label={getAppBadgeLabel(app)}
+                        sx={{ height: 20, fontSize: '0.68rem' }}
+                      />
+                    </div>
+                    <Typography variant='caption' color='text.secondary' className='block truncate'>
+                      {app.subtitle}
+                    </Typography>
+                  </div>
+                </MenuItem>
+              ) : (
+                <MenuItem
+                  key={app.appId}
+                  component={Link}
+                  href='/#mobile-apps'
+                  onClick={() => {
+                    handleCloseProductMenu()
+                    setIsDrawerOpen(false)
+                  }}
+                  className='gap-3 py-2.5'
+                >
+                  <ListItemIcon className='min-w-0'>
+                    <i className={iconClass} />
+                  </ListItemIcon>
+                  <div className='flex-1 min-w-0'>
+                    <div className='flex items-center justify-between gap-2'>
+                      <Typography variant='body2' className='font-semibold'>
+                        Download {app.name}
+                      </Typography>
+                      <Chip
+                        size='small'
+                        color='secondary'
+                        variant='tonal'
+                        icon={<i className='tabler-lock text-xs' />}
+                        label={getAppBadgeLabel(app)}
+                        sx={{ height: 20, fontSize: '0.68rem' }}
+                      />
+                    </div>
+                    <Typography variant='caption' color='text.secondary' className='block truncate'>
+                      {app.subtitle}
+                    </Typography>
+                  </div>
+                </MenuItem>
+              )
+            })}
+
+            <Divider />
+
+            <MenuItem
+              component={Link}
+              href='/catur'
+              onClick={() => {
+                handleCloseProductMenu()
+                setIsDrawerOpen(false)
+              }}
+              className='gap-3 py-2.5'
+            >
+              <ListItemIcon className='min-w-0'>
+                <i className='tabler-chess-knight text-xl text-warning' />
+              </ListItemIcon>
+              <div className='flex-1 min-w-0'>
+                <div className='flex items-center justify-between gap-2'>
+                  <Typography variant='body2' className='font-semibold'>
+                    Catur (Bot &amp; PvP)
+                  </Typography>
+                  <Chip
+                    size='small'
+                    color='success'
+                    variant='tonal'
+                    icon={<i className='tabler-player-play text-xs' />}
+                    label='Main'
+                    sx={{ height: 20, fontSize: '0.68rem' }}
+                  />
+                </div>
+                <Typography variant='caption' color='text.secondary' className='block truncate'>
+                  Lawan Bot AI atau Mabar Guest Real-Time
+                </Typography>
+              </div>
+            </MenuItem>
+          </Menu>
+        </>
+      )}
 
       {/* ============================================
           DASHBOARD (Hanya tampil saat sudah login)

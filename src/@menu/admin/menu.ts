@@ -48,6 +48,10 @@ const adminMenu = [
           {
             label: 'Materi',
             href: '/admin/materials'
+          },
+          {
+            label: 'Kuis & Arena',
+            href: '/admin/quizzes'
           }
         ]
       },
@@ -208,6 +212,10 @@ const adminMenu = [
           {
             label: 'Alur, Statistik & FAQ',
             href: '/admin/cms/journey-faq'
+          },
+          {
+            label: 'NataTa & NataTih',
+            href: '/admin/cms/mobile-apps'
           }
         ]
       },

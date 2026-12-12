@@ -172,6 +172,41 @@ export type ContactUsCmsData = {
   submitLabel: string
 }
 
+export type MobileAppReleaseStatus = 'LIVE' | 'DEMO' | 'MAINTENANCE' | 'COMING_SOON' | 'DISABLED'
+
+export type MobileAppEntryCms = {
+  appId: 'natata' | 'natatih'
+  enabled: boolean
+  name: string
+  subtitle: string
+  badge: string
+  acronymMeaning: string
+  targetAudience: string
+  description: string
+  versionLabel: string
+  fileSizeLabel: string
+  previewImageUrl: string
+  status: MobileAppReleaseStatus
+  statusMessage: string
+  apkDownloadUrl: string
+  ctaLabel: string
+  releaseNotes: string
+  features: string[]
+}
+
+export type MobileAppsCmsData = {
+  badge: string
+  headingPrefix: string
+  headingHighlight: string
+  subheading: string
+  distributionTitle: string
+  distributionNotice: string
+  showInFooter: boolean
+  installSteps: string[]
+  natata: MobileAppEntryCms
+  natatih: MobileAppEntryCms
+}
+
 export type LandingPageFullData = {
   pageTitle: string
   metaDescription: string
@@ -184,6 +219,7 @@ export type LandingPageFullData = {
     platformStats: boolean
     faqs: boolean
     contactUs: boolean
+    mobileApps: boolean
   }
   hero: HeroCmsData
   trust: TrustCmsData
@@ -193,6 +229,7 @@ export type LandingPageFullData = {
   platformStats: PlatformStatsCmsData
   faqs: FaqsCmsData
   contactUs: ContactUsCmsData
+  mobileApps: MobileAppsCmsData
 }
 
 export type LandingPageDTO = LandingPageFullData & {
@@ -212,7 +249,8 @@ export const DEFAULT_LANDING_DATA: LandingPageFullData = {
     howItWorks: true,
     platformStats: true,
     faqs: true,
-    contactUs: true
+    contactUs: true,
+    mobileApps: true
   },
   hero: {
     titleLine1: 'Tingkatkan Kompetensi,',
@@ -437,6 +475,76 @@ export const DEFAULT_LANDING_DATA: LandingPageFullData = {
     phone: '(0511) XXX XXXX',
     serviceImage: '/images/front-pages/landing-page/customer-service.png',
     submitLabel: 'Kirim Permintaan'
+  },
+  mobileApps: {
+    badge: 'EKOSISTEM PRODUCT MOBILE · NATA SERIES',
+    headingPrefix: 'Mengenal Lebih Dekat',
+    headingHighlight: 'NataTa & NataTih',
+    subheading:
+      'Nata adalah singkatan dari Navigation and Training — hadir dalam dua aplikasi pendamping: NataTa (Peserta) dan NataTih (Pelatih) agar pengalaman pelatihan terasa lebih cepat, praktis, dan menyenangkan.',
+    distributionTitle: 'Dalam Proses Pengembangan Menuju Play Store & App Store',
+    distributionNotice:
+      'Aplikasi NataTa & NataTih saat ini belum tersedia di Google Play Store maupun App Store karena masih dalam proses pengembangan & penyempurnaan. Anda tetap bisa mencoba rilis resminya lebih awal dengan mengunduh paket aplikasi langsung dari halaman ini secara aman.',
+    showInFooter: true,
+    installSteps: [
+      'Tekan tombol Unduh NataTa atau Unduh NataTih yang tersedia di halaman ini.',
+      'Buka berkas aplikasi (.apk) yang selesai diunduh pada perangkat Android Anda.',
+      'Konfirmasi pemasangan bila diminta oleh sistem, lalu masuk menggunakan akun DISKOP Anda.'
+    ],
+    natata: {
+      appId: 'natata',
+      enabled: true,
+      name: 'NataTa',
+      subtitle: 'Navigation and Training · Peserta',
+      badge: 'TA = PESERTA',
+      acronymMeaning: 'Nata (Navigation and Training) + Ta (Peserta)',
+      targetAudience: 'Khusus Peserta Pelatihan & UMKM',
+      description:
+        'Pendamping belajar pribadi untuk peserta: temukan pelatihan terbaik, lakukan presensi lebih praktis, kumpulkan tugas tepat waktu, hingga pantau e-Sertifikat resmi kapan saja.',
+      versionLabel: 'v1.0.0 Preview',
+      fileSizeLabel: '~45 MB',
+      previewImageUrl: '/images/front-pages/natata-app-product.png',
+      status: 'DEMO',
+      statusMessage:
+        'Versi Demo Preview sudah dapat dicoba lebih awal sambil menunggu perilisan resmi di toko aplikasi.',
+      apkDownloadUrl: '',
+      ctaLabel: 'Download NataTa',
+      releaseNotes:
+        'Pembaruan awal NataTa: beranda katalog pelatihan, presensi cerdas, pengumpulan tugas, chat kelas, dan akses sertifikat.',
+      features: [
+        'Eksplorasi kategori pelatihan & beasiswa dengan tampilan ringkas',
+        'Presensi QR & verifikasi kehadiran langsung dari smartphone',
+        'Kirim tugas, pantau nilai pelatih, dan terima notifikasi kelas',
+        'Simpan & akses e-Sertifikat pelatihan resmi dalam satu aplikasi'
+      ]
+    },
+    natatih: {
+      appId: 'natatih',
+      enabled: true,
+      name: 'NataTih',
+      subtitle: 'Navigation and Training · Pelatih',
+      badge: 'TIH = PELATIH',
+      acronymMeaning: 'Nata (Navigation and Training) + Tih (Pelatih)',
+      targetAudience: 'Khusus Pelatih & Instruktur Kelas',
+      description:
+        'Asisten mengajar praktis untuk instruktur: kelola sesi presensi peserta, tinjau pengumpulan tugas, berikan penilaian, dan kirim pengumuman kelas langsung dari genggaman.',
+      versionLabel: 'v1.0.0 Preview',
+      fileSizeLabel: '~44 MB',
+      previewImageUrl: '',
+      status: 'COMING_SOON',
+      statusMessage:
+        'NataTih sedang dalam tahap pengembangan & uji coba internal agar semakin optimal saat dirilis untuk para pelatih.',
+      apkDownloadUrl: '',
+      ctaLabel: 'Download NataTih',
+      releaseNotes:
+        'Persiapan rilis NataTih: manajemen sesi presensi kelas, evaluasi tugas cepat, dan penyiaran pengumuman peserta.',
+      features: [
+        'Buka & pantau presensi peserta secara langsung dari ruang kelas',
+        'Tinjau kiriman tugas peserta dan berikan penilaian dengan cepat',
+        'Kirim pengumuman penting & pengingat jadwal ke seluruh peserta',
+        'Pantau progres dan rekap kelulusan kelas dengan lebih efisien'
+      ]
+    }
   }
 }
 
@@ -448,6 +556,81 @@ export const DEFAULT_LANDING_PAGE_DTO: LandingPageDTO = {
 
 function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val)
+}
+
+const VALID_MOBILE_STATUSES = new Set<MobileAppReleaseStatus>([
+  'LIVE',
+  'DEMO',
+  'MAINTENANCE',
+  'COMING_SOON',
+  'DISABLED'
+])
+
+function mergeMobileAppEntry(base: MobileAppEntryCms, override: unknown): MobileAppEntryCms {
+  if (!isPlainObject(override)) return base
+  const rawStatus =
+    typeof override.status === 'string' ? override.status.trim().toUpperCase() : base.status
+  const status: MobileAppReleaseStatus = VALID_MOBILE_STATUSES.has(
+    rawStatus as MobileAppReleaseStatus
+  )
+    ? (rawStatus as MobileAppReleaseStatus)
+    : base.status
+
+  const features = Array.isArray(override.features)
+    ? override.features
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map(item => item.trim())
+    : base.features
+
+  return {
+    ...base,
+    enabled: typeof override.enabled === 'boolean' ? override.enabled : base.enabled,
+    name: typeof override.name === 'string' && override.name.trim() ? override.name.trim() : base.name,
+    subtitle: typeof override.subtitle === 'string' ? override.subtitle : base.subtitle,
+    badge: typeof override.badge === 'string' ? override.badge : base.badge,
+    acronymMeaning:
+      typeof override.acronymMeaning === 'string' ? override.acronymMeaning : base.acronymMeaning,
+    targetAudience:
+      typeof override.targetAudience === 'string' ? override.targetAudience : base.targetAudience,
+    description: typeof override.description === 'string' ? override.description : base.description,
+    versionLabel: typeof override.versionLabel === 'string' ? override.versionLabel : base.versionLabel,
+    fileSizeLabel: typeof override.fileSizeLabel === 'string' ? override.fileSizeLabel : base.fileSizeLabel,
+    previewImageUrl:
+      typeof override.previewImageUrl === 'string' ? override.previewImageUrl.trim() : base.previewImageUrl,
+    status,
+    statusMessage: typeof override.statusMessage === 'string' ? override.statusMessage : base.statusMessage,
+    apkDownloadUrl:
+      typeof override.apkDownloadUrl === 'string' ? override.apkDownloadUrl.trim() : base.apkDownloadUrl,
+    ctaLabel: typeof override.ctaLabel === 'string' ? override.ctaLabel : base.ctaLabel,
+    releaseNotes: typeof override.releaseNotes === 'string' ? override.releaseNotes : base.releaseNotes,
+    features: features.length > 0 ? features : base.features
+  }
+}
+
+function mergeMobileAppsData(base: MobileAppsCmsData, override: unknown): MobileAppsCmsData {
+  if (!isPlainObject(override)) return base
+  const installSteps = Array.isArray(override.installSteps)
+    ? override.installSteps
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map(item => item.trim())
+    : base.installSteps
+
+  return {
+    ...base,
+    badge: typeof override.badge === 'string' ? override.badge : base.badge,
+    headingPrefix: typeof override.headingPrefix === 'string' ? override.headingPrefix : base.headingPrefix,
+    headingHighlight:
+      typeof override.headingHighlight === 'string' ? override.headingHighlight : base.headingHighlight,
+    subheading: typeof override.subheading === 'string' ? override.subheading : base.subheading,
+    distributionTitle:
+      typeof override.distributionTitle === 'string' ? override.distributionTitle : base.distributionTitle,
+    distributionNotice:
+      typeof override.distributionNotice === 'string' ? override.distributionNotice : base.distributionNotice,
+    showInFooter: typeof override.showInFooter === 'boolean' ? override.showInFooter : base.showInFooter,
+    installSteps: installSteps.length > 0 ? installSteps : base.installSteps,
+    natata: mergeMobileAppEntry(base.natata, override.natata),
+    natatih: mergeMobileAppEntry(base.natatih, override.natatih)
+  }
 }
 
 export function mergeLandingData(raw?: Partial<Record<string, unknown>> | null): LandingPageFullData {
@@ -484,7 +667,11 @@ export function mergeLandingData(raw?: Partial<Record<string, unknown>> | null):
           : Boolean(sectionsOverride.platformStats ?? true),
       faqs: typeof raw.faqsEnabled === 'boolean' ? raw.faqsEnabled : Boolean(sectionsOverride.faqs ?? true),
       contactUs:
-        typeof raw.contactUsEnabled === 'boolean' ? raw.contactUsEnabled : Boolean(sectionsOverride.contactUs ?? true)
+        typeof raw.contactUsEnabled === 'boolean' ? raw.contactUsEnabled : Boolean(sectionsOverride.contactUs ?? true),
+      mobileApps:
+        typeof raw.mobileAppsEnabled === 'boolean'
+          ? raw.mobileAppsEnabled
+          : Boolean(sectionsOverride.mobileApps ?? true)
     },
     hero: mergeSection(DEFAULT_LANDING_DATA.hero, raw.heroData ?? raw.hero),
     trust: mergeSection(DEFAULT_LANDING_DATA.trust, raw.trustData ?? raw.trust),
@@ -496,6 +683,7 @@ export function mergeLandingData(raw?: Partial<Record<string, unknown>> | null):
     howItWorks: mergeSection(DEFAULT_LANDING_DATA.howItWorks, raw.howItWorksData ?? raw.howItWorks),
     platformStats: mergeSection(DEFAULT_LANDING_DATA.platformStats, raw.platformStatsData ?? raw.platformStats),
     faqs: mergeSection(DEFAULT_LANDING_DATA.faqs, raw.faqsData ?? raw.faqs),
-    contactUs: mergeSection(DEFAULT_LANDING_DATA.contactUs, raw.contactUsData ?? raw.contactUs)
+    contactUs: mergeSection(DEFAULT_LANDING_DATA.contactUs, raw.contactUsData ?? raw.contactUs),
+    mobileApps: mergeMobileAppsData(DEFAULT_LANDING_DATA.mobileApps, raw.mobileAppsData ?? raw.mobileApps)
   }
 }

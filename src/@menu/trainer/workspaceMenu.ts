@@ -52,6 +52,16 @@ export const getTrainerWorkspaceMenu = (trainingId: string): VerticalMenuDataTyp
       type: 'section',
       children: [
         {
+          label: 'Tugas & Pengumpulan',
+          href: `${basePath}/tasks`,
+          icon: 'tabler-checklist'
+        },
+        {
+          label: 'Kuis & Arena',
+          href: `${basePath}/quizzes`,
+          icon: 'tabler-device-gamepad-2'
+        },
+        {
           label: 'Penilaian Peserta',
           href: `${basePath}/assessments`,
           icon: 'tabler-clipboard-check'

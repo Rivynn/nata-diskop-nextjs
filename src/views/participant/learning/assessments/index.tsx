@@ -195,6 +195,16 @@ const ParticipantLearningAssessmentsView = ({ trainingId, initialData = null }: 
               <div className='flex flex-wrap items-center gap-2'>
                 <Button
                   component={Link}
+                  href={`${learningBasePath}/tasks`}
+                  variant='tonal'
+                  color='info'
+                  size='small'
+                  startIcon={<i className='tabler-checklist' />}
+                >
+                  Tugas &amp; Projek
+                </Button>
+                <Button
+                  component={Link}
                   href={learningBasePath}
                   variant='tonal'
                   color='secondary'
@@ -258,8 +268,29 @@ const ParticipantLearningAssessmentsView = ({ trainingId, initialData = null }: 
                 {latest?.gradeLabel && (
                   <Chip size='medium' color='primary' label={`Grade ${latest.gradeLabel}`} />
                 )}
+                {latest && (
+                  <Chip
+                    size='small'
+                    variant='tonal'
+                    color={latest.finalScoreSource === 'MANUAL' ? 'warning' : 'success'}
+                    label={
+                      latest.finalScoreSource === 'MANUAL'
+                        ? 'Nilai Manual Pelatih'
+                        : 'Dari Tugas & Sistem'
+                    }
+                  />
+                )}
               </Box>
             </div>
+
+            {latest?.autoTaskScore !== null && latest?.autoTaskScore !== undefined && (
+              <Alert severity='info' className='py-1'>
+                Nilai Tugas Terbobot dari pengumpulan tugas: <strong>{latest.autoTaskScore}</strong>
+                {latest.finalScoreSource === 'MANUAL' && latest.manualOverrideReason
+                  ? ` • Catatan Penyesuaian Pelatih: ${latest.manualOverrideReason}`
+                  : ''}
+              </Alert>
+            )}
 
             {latest ? (
               <>
